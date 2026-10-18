@@ -25,7 +25,24 @@ internal sealed class LocalHttpServer : IDisposable
     /// <summary>When true, a <c>Range: bytes=a-b</c> request gets a 206 with that slice, and HEAD advertises ranges.</summary>
     public bool HonorRanges { get; set; }
 
+    /// <summary>Sent as a <c>Retry-After</c> header on every error response (status 400 and up) when set.</summary>
+    public string? RetryAfter { get; set; }
+
     public int RequestCount => Volatile.Read(ref _requestCount);
+
+    /// <summary>Every request received so far, in order; <c>Range</c> is the <c>bytes=</c> value, when sent.</summary>
+    public IReadOnlyList<ServedRequest> Requests
+    {
+        get
+        {
+            lock (_requests)
+                return [.. _requests];
+        }
+    }
+
+    private readonly List<ServedRequest> _requests = [];
+
+    internal sealed record ServedRequest(string Method, string Path, string? Range);
 
     public LocalHttpServer()
     {
@@ -74,9 +91,13 @@ internal sealed class LocalHttpServer : IDisposable
                 var parts = requestLine.Split(' ');
                 var method = parts.Length > 0 ? parts[0] : "GET";
                 var path = parts.Length > 1 ? parts[1].TrimStart('/') : string.Empty;
+                lock (_requests)
+                    _requests.Add(new ServedRequest(method, path, range));
                 var (status, body) = Respond(path);
 
                 var extraHeaders = HonorRanges ? "Accept-Ranges: bytes\r\n" : string.Empty;
+                if (status >= 400 && RetryAfter is not null)
+                    extraHeaders += $"Retry-After: {RetryAfter}\r\n";
                 if (HonorRanges && range is not null && status == 200)
                 {
                     var bounds = range.Split('-');

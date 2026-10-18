@@ -1,0 +1,131 @@
+using Microsoft.Extensions.Options;
+using StoreListings.Library;
+
+namespace Raven.Core.Downloads;
+
+internal enum PlannedAction
+{
+    /// <summary>The file on disk matches the published digest.</summary>
+    Reuse,
+
+    /// <summary>Download the whole file.</summary>
+    Full,
+
+    /// <summary>Patch the file on disk from a block map, downloading only what changed (or all of it when there is no file).</summary>
+    Delta,
+}
+
+/// <param name="ExpectedHash">The published digest the file must match: FE3's SHA-1 or an installer's SHA-256.</param>
+/// <param name="StoredHash">The recorded hash of a <see cref="PlannedAction.Reuse"/> file.</param>
+/// <param name="BlockmapCacheDirectory">Where the block-map CAB and XML for a <see cref="PlannedAction.Delta"/> file are kept.</param>
+internal sealed record PlannedFile(
+    FileEntry Entry,
+    string TargetPath,
+    bool IsMain,
+    string? ExpectedHash,
+    PlannedAction Action,
+    string? StoredHash,
+    string BlockmapCacheDirectory
+);
+
+internal sealed record DownloadPlan(string DownloadDirectory, string DependenciesDirectory, IReadOnlyList<PlannedFile> Files)
+{
+    public string MainPackagePath => Files.Single(f => f.IsMain).TargetPath;
+
+    public IEnumerable<string> DependencyPaths => Files.Where(f => !f.IsMain).Select(f => f.TargetPath);
+}
+
+/// <summary>
+/// Decides what a download involves: which files (dependencies first, de-duplicated by URL), where
+/// each goes, and whether it is reused, patched from a block map or downloaded in full.
+/// </summary>
+internal sealed class DownloadPlanner
+{
+    // Block-map CAB and XML caches live next to the files they describe, so removing an app's
+    // download removes them too.
+    private const string BlockmapCacheFolderName = ".blockmaps";
+
+    private readonly IDownloadRecordStore _records;
+    private readonly string _downloadsRoot;
+
+    public DownloadPlanner(IDownloadRecordStore records, IOptions<PackageDownloaderOptions> options)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(options.Value.DownloadsRoot, nameof(options));
+        _records = records;
+        _downloadsRoot = options.Value.DownloadsRoot;
+    }
+
+    /// <summary>Plans the download and tells the record store which files it expects, so records of other files are dropped.</summary>
+    public DownloadPlan Plan(FileEntry entry, DownloadRecordSnapshot record)
+    {
+        var appFolderName = SanitizeFolderName(record.Title);
+        if (string.IsNullOrWhiteSpace(appFolderName))
+            appFolderName = record.ProductId;
+
+        var baseDirectory = Path.Combine(_downloadsRoot, appFolderName);
+        var dependenciesDirectory = Path.Combine(baseDirectory, "Dependencies");
+
+        var flattened = new List<FileEntry>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        void Visit(FileEntry node)
+        {
+            foreach (var dependency in node.Dependencies)
+                Visit(dependency);
+
+            if (seen.Add(node.Url))
+                flattened.Add(node);
+        }
+
+        Visit(entry);
+
+        bool IsMain(FileEntry file) => file.Url.Equals(entry.Url, StringComparison.OrdinalIgnoreCase);
+        string TargetPath(FileEntry file) =>
+            Path.Combine(IsMain(file) ? baseDirectory : dependenciesDirectory, Path.GetFileName(file.FileName));
+
+        _records.DownloadStarted(
+            record.ProductId,
+            baseDirectory,
+            flattened.Select(TargetPath).ToHashSet(StringComparer.OrdinalIgnoreCase));
+
+        var isUnpackaged = record.InstallerType == InstallerType.Unpackaged;
+        var files = flattened.Select(file =>
+        {
+            var targetPath = TargetPath(file);
+            var expectedHash = isUnpackaged ? file.Sha256 : file.Digest;
+
+            // A file on disk whose recorded hash is the published one is reused.
+            string? storedHash = null;
+            var reuse = false;
+            if (File.Exists(targetPath) && !string.IsNullOrWhiteSpace(expectedHash))
+            {
+                storedHash = _records.GetFileHash(record.ProductId, targetPath);
+                reuse = !string.IsNullOrWhiteSpace(storedHash)
+                    && string.Equals(storedHash.Trim(), expectedHash.Trim(), StringComparison.OrdinalIgnoreCase);
+            }
+
+            var hasBlockmap = !string.IsNullOrWhiteSpace(file.BlockmapUrl) && !string.IsNullOrWhiteSpace(file.BlockmapCabFileDigest);
+            return new PlannedFile(
+                file,
+                targetPath,
+                IsMain(file),
+                expectedHash,
+                reuse ? PlannedAction.Reuse : hasBlockmap ? PlannedAction.Delta : PlannedAction.Full,
+                storedHash,
+                Path.Combine(baseDirectory, BlockmapCacheFolderName, Path.GetFileName(targetPath)));
+        }).ToList();
+
+        return new DownloadPlan(baseDirectory, dependenciesDirectory, files);
+    }
+
+    private static string SanitizeFolderName(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            return string.Empty;
+
+        var invalid = Path.GetInvalidFileNameChars();
+        var cleaned = new string(name.Select(c => invalid.Contains(c) ? '_' : c).ToArray()).Trim();
+
+        // Avoid super-long paths.
+        return cleaned.Length <= 80 ? cleaned : cleaned[..80];
+    }
+}

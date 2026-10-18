@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Diagnostics;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Raven.Contracts.Services;
@@ -12,9 +11,11 @@ public partial class DownloadsViewModel : ObservableObject
 {
     private readonly INavigationService _navigationService;
     private readonly DownloadManagerService _downloads;
+    private readonly ShellLauncher _shell;
 
-    public DownloadsViewModel(INavigationService navigationService, DownloadManagerService downloads)
+    public DownloadsViewModel(INavigationService navigationService, DownloadManagerService downloads, ShellLauncher shell)
     {
+        _shell = shell;
         _navigationService = navigationService;
         _downloads = downloads;
     }
@@ -36,6 +37,6 @@ public partial class DownloadsViewModel : ObservableObject
     {
         var folder = _downloads.DownloadsRootFolder;
         Directory.CreateDirectory(folder);
-        Process.Start(new ProcessStartInfo { FileName = folder, UseShellExecute = true });
+        _shell.Open(folder);
     }
 }

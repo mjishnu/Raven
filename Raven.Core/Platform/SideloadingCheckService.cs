@@ -13,8 +13,25 @@ namespace Raven.Core.Platform;
 ///      - Build < 19041 (pre-2004): treat as Disabled (sideloading was off by default).
 ///      - Build >= 19041 (2004+):   treat as Enabled (sideloading on by default, toggle removed).
 /// </summary>
-public static class SideloadingCheckService
+public sealed class SideloadingCheckService
 {
+    private readonly ILogger<SideloadingCheckService> _logger;
+    private readonly Func<string, string, object?> _readRegistry;
+    private readonly int _osBuild;
+
+    public SideloadingCheckService(ILogger<SideloadingCheckService> logger)
+        : this(logger, (key, name) => Registry.GetValue(key, name, null), Environment.OSVersion.Version.Build)
+    {
+    }
+
+    /// <summary>For tests: the registry and the OS build are supplied.</summary>
+    internal SideloadingCheckService(ILogger<SideloadingCheckService> logger, Func<string, string, object?> readRegistry, int osBuild)
+    {
+        _logger = logger;
+        _readRegistry = readRegistry;
+        _osBuild = osBuild;
+    }
+
     private const string PolicyKey = @"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\Appx";
     private const string AppModelUnlockKey = @"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock";
     private const string ValueName = "AllowAllTrustedApps";
@@ -27,18 +44,18 @@ public static class SideloadingCheckService
     /// Returns <c>true</c> if sideloading is enabled, <c>false</c> if disabled.
     /// On any unexpected error, returns <c>true</c> to avoid blocking the user.
     /// </summary>
-    public static bool IsSideloadingEnabled(ILogger? logger = null)
+    public bool IsSideloadingEnabled()
     {
         try
         {
             // Step 1: Check Group Policy key (highest precedence).
-            var policyValue = Registry.GetValue(PolicyKey, ValueName, null);
+            var policyValue = _readRegistry(PolicyKey, ValueName);
             if (policyValue is int policyInt)
             {
                 var policyEnabled = policyInt == 1;
-                if (logger?.IsEnabled(LogLevel.Information) == true)
+                if (_logger.IsEnabled(LogLevel.Information))
                 {
-                    logger.LogInformation(
+                    _logger.LogInformation(
                         "Sideloading: Group Policy key present, AllowAllTrustedApps={Value} → {State}",
                         policyInt, policyEnabled ? "Enabled" : "Disabled");
                 }
@@ -46,13 +63,13 @@ public static class SideloadingCheckService
             }
 
             // Step 2: Check local AppModelUnlock key.
-            var localValue = Registry.GetValue(AppModelUnlockKey, ValueName, null);
+            var localValue = _readRegistry(AppModelUnlockKey, ValueName);
             if (localValue is int localInt)
             {
                 var localEnabled = localInt == 1;
-                if (logger?.IsEnabled(LogLevel.Information) == true)
+                if (_logger.IsEnabled(LogLevel.Information))
                 {
-                    logger.LogInformation(
+                    _logger.LogInformation(
                         "Sideloading: AppModelUnlock key present, AllowAllTrustedApps={Value} → {State}",
                         localInt, localEnabled ? "Enabled" : "Disabled");
                 }
@@ -60,12 +77,12 @@ public static class SideloadingCheckService
             }
 
             // Step 3: Neither key present — infer from OS build.
-            var osBuild = Environment.OSVersion.Version.Build;
+            var osBuild = _osBuild;
             var defaultEnabled = osBuild >= SideloadingDefaultEnabledBuild;
 
-            if (logger?.IsEnabled(LogLevel.Information) == true)
+            if (_logger.IsEnabled(LogLevel.Information))
             {
-                logger.LogInformation(
+                _logger.LogInformation(
                     "Sideloading: No registry key found. OS Build={Build} → treating as {State}",
                     osBuild, defaultEnabled ? "Enabled" : "Disabled");
             }
@@ -74,7 +91,7 @@ public static class SideloadingCheckService
         }
         catch (Exception ex)
         {
-            logger?.LogWarning(ex, "Sideloading: Failed to read registry, assuming enabled");
+            _logger.LogWarning(ex, "Sideloading: Failed to read registry, assuming enabled");
             return true;
         }
     }
@@ -88,42 +105,42 @@ public static class SideloadingCheckService
     ///   3. Neither present -> Developer Mode is OFF by default -> false.
     /// On unexpected error, returns <c>true</c> to avoid blocking the user.
     /// </summary>
-    public static bool IsDeveloperModeEnabled(ILogger? logger = null)
+    public bool IsDeveloperModeEnabled()
     {
         try
         {
-            var policyValue = Registry.GetValue(PolicyKey, DeveloperModeValueName, null);
+            var policyValue = _readRegistry(PolicyKey, DeveloperModeValueName);
             if (policyValue is int policyInt)
             {
                 var enabled = policyInt == 1;
-                if (logger?.IsEnabled(LogLevel.Information) == true)
+                if (_logger.IsEnabled(LogLevel.Information))
                 {
-                    logger.LogInformation(
+                    _logger.LogInformation(
                         "DeveloperMode: Group Policy key present, {Value} → {State}",
                         DeveloperModeValueName, enabled ? "Enabled" : "Disabled");
                 }
                 return enabled;
             }
 
-            var localValue = Registry.GetValue(AppModelUnlockKey, DeveloperModeValueName, null);
+            var localValue = _readRegistry(AppModelUnlockKey, DeveloperModeValueName);
             if (localValue is int localInt)
             {
                 var enabled = localInt == 1;
-                if (logger?.IsEnabled(LogLevel.Information) == true)
+                if (_logger.IsEnabled(LogLevel.Information))
                 {
-                    logger.LogInformation(
+                    _logger.LogInformation(
                         "DeveloperMode: AppModelUnlock key present, {Value} → {State}",
                         DeveloperModeValueName, enabled ? "Enabled" : "Disabled");
                 }
                 return enabled;
             }
 
-            logger?.LogInformation("DeveloperMode: No registry key found → Disabled");
+            _logger.LogInformation("DeveloperMode: No registry key found → Disabled");
             return false;
         }
         catch (Exception ex)
         {
-            logger?.LogWarning(ex, "DeveloperMode: Failed to read registry, assuming enabled");
+            _logger.LogWarning(ex, "DeveloperMode: Failed to read registry, assuming enabled");
             return true;
         }
     }

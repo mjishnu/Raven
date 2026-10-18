@@ -15,9 +15,16 @@ public sealed partial class MainViewModel : CardListViewModel
     private static readonly Category[] Categories =
         [Category.TopFree, Category.TopPaid, Category.TopTrending, Category.Deal, Category.TopGrossing];
 
-    public MainViewModel(ILocaleService localeService, INavigationService navigationService, ILogger<MainViewModel> logger)
+    private readonly StoreSearchService _store;
+
+    public MainViewModel(
+        ILocaleService localeService,
+        INavigationService navigationService,
+        StoreSearchService store,
+        ILogger<MainViewModel> logger)
         : base(localeService, navigationService, logger)
     {
+        _store = store;
         RefreshLocalizedFilters();
     }
 
@@ -25,16 +32,8 @@ public sealed partial class MainViewModel : CardListViewModel
     [ObservableProperty]
     public partial string HeaderText { get; private set; } = string.Empty;
 
-    protected override Task<IReadOnlyList<Card>> QueryAsync(Market market, Lang language, int skip, CancellationToken ct) => GetCardsAsync(
-        StoreEdgeFDQuery.GetRecommendations(
-            Categories[Filter2Index],
-            DeviceFamily.Desktop,
-            market,
-            language,
-            MediaTypes[Filter1Index],
-            skip,
-            cancellationToken: ct
-        ));
+    protected override Task<IReadOnlyList<Card>> QueryAsync(Market market, Lang language, int skip, CancellationToken ct) =>
+        _store.GetRecommendationsAsync(Categories[Filter2Index], MediaTypes[Filter1Index], market, language, skip, ct);
 
     protected override void OnFiltersChanged() => UpdateHeader();
 

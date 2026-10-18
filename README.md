@@ -119,7 +119,6 @@ Raven.slnx
 | [Microsoft.WindowsAppSDK](https://github.com/microsoft/WindowsAppSDK) | WinUI 3 framework |
 | [CommunityToolkit.Mvvm](https://github.com/CommunityToolkit/dotnet) | MVVM source generators & helpers |
 | [CommunityToolkit.WinUI](https://github.com/CommunityToolkit/Windows) | WinUI media controls & effects |
-| [Downloader](https://github.com/bezzad/Downloader) | Multi-part file download engine |
 | [WinUIEx](https://github.com/dotMorten/WinUIEx) | Window management extensions |
 | [Serilog](https://serilog.net/) | Structured logging |
 | [StoreListings](https://github.com/mjishnu/StoreListings) | Microsoft Store API wrapper (submodule) |

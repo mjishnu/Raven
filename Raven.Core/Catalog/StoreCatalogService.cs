@@ -15,18 +15,18 @@ public sealed class StoreCatalogService
     private readonly IArchitectureSelectorService _architecture;
     private readonly IInstalledPackages _installed;
     private readonly UpdateDetector _updates;
-    private readonly TimeProvider _time;
+    private readonly DcatPrefetchCache _prefetch;
 
     public StoreCatalogService(
         IArchitectureSelectorService architecture,
         IInstalledPackages installed,
         UpdateDetector updates,
-        TimeProvider time)
+        DcatPrefetchCache prefetch)
     {
         _architecture = architecture;
         _installed = installed;
         _updates = updates;
-        _time = time;
+        _prefetch = prefetch;
     }
 
     public async Task<Product> ProductOrBundleAsync(
@@ -46,7 +46,7 @@ public sealed class StoreCatalogService
                 language,
                 includeNeutral: true,
                 cancellationToken
-            );
+            ).ConfigureAwait(false);
 
             if (!dcatResult.IsSuccess)
                 throw dcatResult.Exception;
@@ -54,11 +54,11 @@ public sealed class StoreCatalogService
             var packages = dcatResult.Value.Where(p => p != null).ToList();
 
             if (packages.Count == 0)
-                throw new Exception("No packages found for this product.");
+                throw new StoreCatalogException(StoreCatalogFailure.NoPackages, "No packages found for this product.");
 
             // Remember this catalog response so an Install/Update click on the page we are
             // about to open can skip re-fetching the identical DCAT data (5-minute TTL).
-            DcatPrefetchCache.Store(productId, market, language, packages, _time);
+            _prefetch.Store(productId, market, language, packages);
 
             // The desktop build for the preferred architecture (Xbox .70 / Core / Mobile builds are
             // ignored, so the shown version is the desktop one).
@@ -69,7 +69,10 @@ public sealed class StoreCatalogService
             );
 
             if (best == null)
-                throw new Exception("Unable to determine a valid package for this product.");
+                throw new StoreCatalogException(
+                    StoreCatalogFailure.NoSuitablePackage,
+                    "Unable to determine a valid package for this product."
+                );
 
             // ---------------------------------------------------------
             // Product Construction
@@ -84,7 +87,7 @@ public sealed class StoreCatalogService
                     market,
                     language,
                     cancellationToken
-                );
+                ).ConfigureAwait(false);
 
                 if (bundlesResult.IsSuccess)
                 {
@@ -105,7 +108,7 @@ public sealed class StoreCatalogService
                         market,
                         language,
                         cancellationToken
-                    );
+                    ).ConfigureAwait(false);
                 }
 
                 return new Product(productData, null);
@@ -119,7 +122,7 @@ public sealed class StoreCatalogService
                 market,
                 language,
                 cancellationToken
-            );
+            ).ConfigureAwait(false);
 
             if (!pageResult.IsSuccess)
                 throw pageResult.Exception;
@@ -141,13 +144,13 @@ public sealed class StoreCatalogService
         CancellationToken cancellationToken
     )
     {
-        var installed = await _installed.FindAsync(productData.PackageFamilyName, cancellationToken);
+        var installed = await _installed.FindAsync(productData.PackageFamilyName, cancellationToken).ConfigureAwait(false);
         if (installed is null)
             return;
 
         // Show the version the detector compared (the installed architecture's build, verified by FE3
         // when it looked newer), so the page never offers an update the detector didn't confirm.
-        var check = await _updates.CheckAsync(productData.ProductId, installed, prefetchedPackages, market, language, cancellationToken);
+        var check = await _updates.CheckAsync(productData.ProductId, installed, prefetchedPackages, market, language, cancellationToken).ConfigureAwait(false);
         if (check.IsVerified || check.StoreVersion is not null)
             productData.Version = check.StoreVersion;
     }

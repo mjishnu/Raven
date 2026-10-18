@@ -20,13 +20,14 @@ public static class DeltaDownloadHelper
     {
         using var resp = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, token)
             .ConfigureAwait(false);
-        resp.EnsureSuccessStatusCode();
+        HttpStatusException.ThrowIfNotSuccess(resp);
 
         var totalBytes = resp.Content.Headers.ContentLength ?? 0;
         long downloadedBytes = 0;
 
-        await using var src = await resp.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
-        await using var dst = new FileStream(
+        var src = await resp.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
+        await using var srcScope = src.ConfigureAwait(false);
+        var dst = new FileStream(
             destinationPath,
             FileMode.Create,
             FileAccess.Write,
@@ -34,6 +35,7 @@ public static class DeltaDownloadHelper
             bufferSize: 81920,
             useAsync: true
         );
+        await using var dstScope = dst.ConfigureAwait(false);
 
         var buffer = new byte[81920];
         int read;
@@ -80,7 +82,8 @@ public static class DeltaDownloadHelper
                 return false;
             }
 
-            await using var stream = File.OpenRead(cabPath);
+            var stream = File.OpenRead(cabPath);
+            await using var streamScope = stream.ConfigureAwait(false);
             var localSha1 = await SHA1.HashDataAsync(stream, token).ConfigureAwait(false);
             return localSha1.AsSpan().SequenceEqual(serviceBytes);
         }
@@ -150,16 +153,15 @@ public static class DeltaDownloadHelper
         // Compute local SHA256 per block and determine which blocks differ.
         // Blocks beyond the local file length are automatically marked as changed.
         var changed = new List<int>();
-        await using (
-            var fs = new FileStream(
-                destinationPath,
-                FileMode.Open,
-                FileAccess.Read,
-                FileShare.ReadWrite | FileShare.Delete,
-                bufferSize: blockMap.BlockSize,
-                useAsync: true
-            )
-        )
+        var localFile = new FileStream(
+            destinationPath,
+            FileMode.Open,
+            FileAccess.Read,
+            FileShare.ReadWrite | FileShare.Delete,
+            bufferSize: blockMap.BlockSize,
+            useAsync: true
+        );
+        await using (localFile.ConfigureAwait(false))
         {
             var buffer = new byte[blockMap.BlockSize];
             for (var i = 0; i < expectedBlocks; i++)
@@ -175,7 +177,7 @@ public static class DeltaDownloadHelper
                     break;
                 }
 
-                var read = await ReadExactlyOrLessAsync(fs, buffer, 0, blockMap.BlockSize, token)
+                var read = await ReadExactlyOrLessAsync(localFile, buffer, 0, blockMap.BlockSize, token)
                     .ConfigureAwait(false);
                 if (read == 0)
                 {
@@ -220,16 +222,15 @@ public static class DeltaDownloadHelper
         long downloadedRangeBytes = 0;
         progress?.Report((0, totalRangeBytes));
 
-        await using (
-            var fs = new FileStream(
-                destinationPath,
-                FileMode.OpenOrCreate,
-                FileAccess.ReadWrite,
-                FileShare.None,
-                bufferSize: blockMap.BlockSize,
-                useAsync: true
-            )
-        )
+        var patchedFile = new FileStream(
+            destinationPath,
+            FileMode.OpenOrCreate,
+            FileAccess.ReadWrite,
+            FileShare.None,
+            bufferSize: blockMap.BlockSize,
+            useAsync: true
+        );
+        await using (patchedFile.ConfigureAwait(false))
         {
             var buffer = new byte[blockMap.BlockSize];
             var blockScratch = new byte[blockMap.BlockSize];
@@ -243,9 +244,10 @@ public static class DeltaDownloadHelper
 
                 using var resp = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, token)
                     .ConfigureAwait(false);
-                resp.EnsureSuccessStatusCode();
+                HttpStatusException.ThrowIfNotSuccess(resp);
 
-                await using var src = await resp.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
+                var src = await resp.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
+                await using var srcScope = src.ConfigureAwait(false);
 
                 var remaining = patch.Length;
                 var currentPos = patch.Offset;
@@ -285,16 +287,16 @@ public static class DeltaDownloadHelper
                             if (!string.Equals(remoteB64, blockMap.BlockHashes[globalBlockIndex], StringComparison.Ordinal))
                                 throw new InvalidDataException("Remote block hash does not match blockmap.");
 
-                            fs.Position = blockStart;
-                            await fs.WriteAsync(buffer.AsMemory(0, expectedLen), token).ConfigureAwait(false);
+                            patchedFile.Position = blockStart;
+                            await patchedFile.WriteAsync(buffer.AsMemory(0, expectedLen), token).ConfigureAwait(false);
                         }
                         else
                         {
                             // Slow path: fill missing bytes by combining existing local data with newly downloaded bytes,
                             // then verify the full reconstructed block.
-                            fs.Position = blockStart;
+                            patchedFile.Position = blockStart;
                             var gotLocal = await ReadExactlyOrLessAsync(
-                                    fs,
+                                    patchedFile,
                                     blockScratch,
                                     0,
                                     expectedLen,
@@ -312,8 +314,8 @@ public static class DeltaDownloadHelper
                             if (!string.Equals(remoteB64, blockMap.BlockHashes[globalBlockIndex], StringComparison.Ordinal))
                                 throw new InvalidDataException("Remote block hash does not match blockmap.");
 
-                            fs.Position = blockStart;
-                            await fs.WriteAsync(blockScratch.AsMemory(0, expectedLen), token).ConfigureAwait(false);
+                            patchedFile.Position = blockStart;
+                            await patchedFile.WriteAsync(blockScratch.AsMemory(0, expectedLen), token).ConfigureAwait(false);
                         }
                     }
 
@@ -327,8 +329,8 @@ public static class DeltaDownloadHelper
                 }
             }
 
-            if (remoteLength is long length && fs.Length > length)
-                fs.SetLength(length);
+            if (remoteLength is long length && patchedFile.Length > length)
+                patchedFile.SetLength(length);
         }
     }
 
@@ -337,7 +339,8 @@ public static class DeltaDownloadHelper
         if (remoteLength is not long length)
             return;
 
-        await using var fs = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.None, 1, useAsync: true);
+        var fs = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.None, 1, useAsync: true);
+        await using var fsScope = fs.ConfigureAwait(false);
         if (fs.Length > length)
             fs.SetLength(length);
     }

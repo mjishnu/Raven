@@ -79,4 +79,76 @@ public class LocaleServiceTests
         Assert.Equal(LocaleService.DetectMarketFromSystem().ToString(), _settings.Values["AppMarket"]);
         Assert.Equal(LocaleService.DetectLanguageFromSystem().ToString(), _settings.Values["AppLanguage"]);
     }
+
+    // Card view models subscribe to LocaleChanged and touch UI state, so it must be raised on the caller's context
+    // even when the settings write completes on another thread.
+    [Fact]
+    public async Task LocaleChanged_IsRaisedOnTheCallersContext_WhenTheSettingIsSavedOnAnotherThread()
+    {
+        var service = new LocaleService(new SlowSettingsStore(), _override);
+        using var context = new SingleThreadContext();
+        var raisedOn = new TaskCompletionSource<int>();
+        service.LocaleChanged += (_, _) => raisedOn.TrySetResult(Environment.CurrentManagedThreadId);
+
+        var callerThread = await context.RunAsync(async () =>
+        {
+            await service.SetMarketAsync(Market.GB);
+            return Environment.CurrentManagedThreadId;
+        });
+
+        Assert.Equal(context.ThreadId, callerThread);
+        Assert.Equal(context.ThreadId, await raisedOn.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>Saves on the thread pool, like the real store, which doesn't resume on the caller's context.</summary>
+    private sealed class SlowSettingsStore : ISettingsStore
+    {
+        public Task<T> GetAsync<T>(Setting<T> setting) => Task.FromResult(setting.Default);
+
+        public async Task SetAsync<T>(Setting<T> setting, T value) => await Task.Delay(20).ConfigureAwait(false);
+    }
+
+    /// <summary>One thread with a SynchronizationContext, like the UI thread.</summary>
+    private sealed class SingleThreadContext : SynchronizationContext, IDisposable
+    {
+        private readonly System.Collections.Concurrent.BlockingCollection<(SendOrPostCallback Callback, object? State)> _queue = [];
+        private readonly Thread _thread;
+
+        public SingleThreadContext()
+        {
+            _thread = new Thread(Pump) { IsBackground = true };
+            _thread.Start();
+            ThreadId = _thread.ManagedThreadId;
+        }
+
+        public int ThreadId { get; }
+
+        public override void Post(SendOrPostCallback d, object? state) => _queue.Add((d, state));
+
+        public Task<T> RunAsync<T>(Func<Task<T>> action)
+        {
+            var result = new TaskCompletionSource<T>();
+            Post(async _ =>
+            {
+                try
+                {
+                    result.SetResult(await action());
+                }
+                catch (Exception ex)
+                {
+                    result.SetException(ex);
+                }
+            }, null);
+            return result.Task;
+        }
+
+        private void Pump()
+        {
+            SetSynchronizationContext(this);
+            foreach (var (callback, state) in _queue.GetConsumingEnumerable())
+                callback(state);
+        }
+
+        public void Dispose() => _queue.CompleteAdding();
+    }
 }

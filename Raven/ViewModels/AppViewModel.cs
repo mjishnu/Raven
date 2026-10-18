@@ -1,5 +1,4 @@
 ﻿using System.ComponentModel;
-using System.Diagnostics;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
@@ -21,8 +20,11 @@ namespace Raven.ViewModels;
 public sealed partial class AppViewModel : ObservableObject
 {
     private readonly StoreCatalogService _catalog;
-    private readonly VersionCheckService _versionCheck;
+    private readonly Fe3CatalogClient _fe3;
     private readonly IInstalledPackages _installed;
+    private readonly Win32AppDiscovery _win32;
+    private readonly PackagedAppLauncher _launcher;
+    private readonly ShellLauncher _shell;
     private readonly PackageJobRunner _runner;
     private readonly DownloadManagerService _downloads;
     private readonly ILocaleService _locale;
@@ -43,8 +45,11 @@ public sealed partial class AppViewModel : ObservableObject
 
     public AppViewModel(
         StoreCatalogService catalog,
-        VersionCheckService versionCheck,
+        Fe3CatalogClient fe3,
         IInstalledPackages installed,
+        Win32AppDiscovery win32,
+        PackagedAppLauncher launcher,
+        ShellLauncher shell,
         PackageJobRunner runner,
         DownloadManagerService downloads,
         ILocaleService locale,
@@ -53,8 +58,11 @@ public sealed partial class AppViewModel : ObservableObject
     )
     {
         _catalog = catalog;
-        _versionCheck = versionCheck;
+        _fe3 = fe3;
         _installed = installed;
+        _win32 = win32;
+        _launcher = launcher;
+        _shell = shell;
         _runner = runner;
         _downloads = downloads;
         _locale = locale;
@@ -326,12 +334,11 @@ public sealed partial class AppViewModel : ObservableObject
         IsLoading = true;
         try
         {
-            var latestVersion = await _versionCheck.GetLatestVersionAsync(
+            var latestVersion = await _fe3.GetLatestVersionAsync(
                 product.ProductId,
                 product.InstallerType,
-                _pageCts.Token,
-                market: _locale.Market,
-                language: _locale.Language
+                new Fe3QueryOptions(_locale.Market, _locale.Language),
+                _pageCts.Token
             );
 
             if (latestVersion is null)
@@ -554,20 +561,20 @@ public sealed partial class AppViewModel : ObservableObject
 
         if (product.InstallerType != InstallerType.Unpackaged)
         {
-            var launch = await PackagedAppDiscovery.TryLaunchDetailedAsync(product.PackageFamilyName);
+            var launch = await _launcher.TryLaunchAsync(product.PackageFamilyName);
             if (!launch.Success)
             {
                 await _dialogs.ShowMessageAsync(title, launch.FailureReason switch
                 {
-                    PackagedAppDiscovery.LaunchFailureReason.NotInstalled => "AppPage_Error_NotInstalledPackaged".GetLocalized(),
-                    PackagedAppDiscovery.LaunchFailureReason.NoAppEntries => "AppPage_Error_NoAppEntries".GetLocalized(),
+                    PackagedLaunchFailure.NotInstalled => "AppPage_Error_NotInstalledPackaged".GetLocalized(),
+                    PackagedLaunchFailure.NoAppEntries => "AppPage_Error_NoAppEntries".GetLocalized(),
                     _ => "AppPage_Error_CantOpen".GetLocalized(),
                 });
             }
             return;
         }
 
-        var win32Launch = await Win32AppDiscovery.TryLaunchDetailedAsync(product.Title);
+        var win32Launch = await _win32.TryLaunchDetailedAsync(product.Title);
         if (win32Launch.Success)
             return;
 
@@ -611,12 +618,7 @@ public sealed partial class AppViewModel : ObservableObject
 
         try
         {
-            Process.Start(new ProcessStartInfo
-            {
-                FileName = installerPath,
-                UseShellExecute = true,
-                WorkingDirectory = Path.GetDirectoryName(installerPath) ?? Environment.CurrentDirectory,
-            });
+            _shell.Open(installerPath);
         }
         catch (Exception ex)
         {
@@ -626,9 +628,9 @@ public sealed partial class AppViewModel : ObservableObject
 
     // ── Installed state ──────────────────────────────────────────
 
-    private static bool IsInstalled(ProductData product) =>
+    private bool IsInstalled(ProductData product) =>
         product.InstallerType == InstallerType.Unpackaged
-            ? Win32AppDiscovery.GetInstalledInfo(product.Title).IsInstalled
+            ? _win32.GetInstalledInfo(product.Title).IsInstalled
             : PackagedAppDiscovery.IsInstalled(product.PackageFamilyName);
 
     /// <summary>The installed version is older than the Store's (the download's, else the page's).</summary>
@@ -644,7 +646,7 @@ public sealed partial class AppViewModel : ObservableObject
         if (product.InstallerType != InstallerType.Unpackaged)
             return VersionComparison.IsStoreNewer(storeVersion, PackagedAppDiscovery.GetInstalledVersion(product.PackageFamilyName));
 
-        var installedVersion = Win32AppDiscovery.GetInstalledInfo(product.Title).InstalledVersion;
+        var installedVersion = _win32.GetInstalledInfo(product.Title).InstalledVersion;
         if (string.IsNullOrWhiteSpace(installedVersion))
             return false;
 

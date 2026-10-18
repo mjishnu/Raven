@@ -17,14 +17,13 @@ internal sealed class FakeResolver : IDownloadUrlResolver
     public bool WasCalled { get; private set; }
     public string? LastArchRid { get; private set; }
 
-    public Task<FileEntry?> ResolveAsync(
+    public Task<DownloadUrlResolution> ResolveAsync(
         string productId,
         InstallerType installerType,
         Market market,
         Lang language,
         bool ignoreDependencyFilter = false,
         string? archRid = null,
-        Action<DownloadUrlFailureReason>? onFailure = null,
         CancellationToken cancellationToken = default
     )
     {
@@ -35,12 +34,7 @@ internal sealed class FakeResolver : IDownloadUrlResolver
             throw new IOException("Product lookup failed");
         if (Throw is not null)
             throw Throw;
-        if (Reason is { } reason)
-        {
-            onFailure?.Invoke(reason);
-            return Task.FromResult<FileEntry?>(null);
-        }
-        return Task.FromResult(Entry);
+        return Task.FromResult(Reason is { } reason ? DownloadUrlResolution.Fail(reason) : new DownloadUrlResolution(Entry));
     }
 }
 

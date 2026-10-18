@@ -40,22 +40,22 @@ public enum DownloadUrlFailureReason
 /// </summary>
 public sealed class DownloadUrlResolver : IDownloadUrlResolver
 {
-    private readonly VersionCheckService _versionCheck;
+    private readonly Fe3CatalogClient _fe3;
     private readonly IArchitectureSelectorService _architecture;
     private readonly ILogger<DownloadUrlResolver> _logger;
-    private readonly TimeProvider _time;
+    private readonly DcatPrefetchCache _prefetch;
 
     public DownloadUrlResolver(
-        VersionCheckService versionCheck,
+        Fe3CatalogClient fe3,
         IArchitectureSelectorService architecture,
         ILogger<DownloadUrlResolver> logger,
-        TimeProvider time
+        DcatPrefetchCache prefetch
     )
     {
-        _versionCheck = versionCheck;
+        _fe3 = fe3;
         _architecture = architecture;
         _logger = logger;
-        _time = time;
+        _prefetch = prefetch;
     }
 
     private static bool IsLikelyResourceOnlyPackage(string? fileName)
@@ -169,26 +169,20 @@ public sealed class DownloadUrlResolver : IDownloadUrlResolver
         return Array.Empty<FE3Handler.SyncUpdatesResponse.Update>();
     }
 
-    public async Task<FileEntry?> ResolveAsync(
+    public async Task<DownloadUrlResolution> ResolveAsync(
         string productId,
         InstallerType installerType,
         Market market,
         Lang language,
         bool ignoreDependencyFilter = false,
         string? archRid = null,
-        Action<DownloadUrlFailureReason>? onFailure = null,
         CancellationToken cancellationToken = default
     )
     {
-        const DeviceFamily deviceFamily = DeviceFamily.Desktop;
-        const string flightRing = "Retail";
-        const string flightingBranchName = "Retail";
-        const string currentBranch = "ge_release";
-
         var OSVersion = SystemInfo.GetExactWindowsVersion();
         archRid ??= _architecture.SelectedArchRid;
 
-        void Fail(DownloadUrlFailureReason reason)
+        DownloadUrlResolution Fail(DownloadUrlFailureReason reason)
         {
             _logger.LogWarning(
                 "Download URL resolution failed | Reason={Reason} | ProductId={ProductId} | InstallerType={InstallerType} | OSVersion={OSVersion} | Arch={Arch}",
@@ -198,35 +192,29 @@ public sealed class DownloadUrlResolver : IDownloadUrlResolver
                 OSVersion,
                 archRid
             );
-            onFailure?.Invoke(reason);
+            return DownloadUrlResolution.Fail(reason);
         }
 
         switch (installerType)
         {
             case InstallerType.Packaged:
                 {
-                    var contextFailure = DownloadUrlFailureReason.StoreQueryFailed;
-                    var selectionContext = await _versionCheck.GetPackagedSelectionContextAsync(
+                    var context = await _fe3.GetPackagedSelectionContextAsync(
                         productId,
-                        cancellationToken,
                         // Reuse the catalog response fetched when the product page opened
                         // (same product/market/language within 5 min) instead of re-downloading it.
-                        prefetchedPackages: DcatPrefetchCache.TryGet(productId, market, language, _time),
-                        deviceFamily,
-                        market,
-                        language,
-                        flightRing,
-                        flightingBranchName,
-                        currentBranch,
-                        OSVersion,
-                        archRid,
-                        onFailure: r => contextFailure = r
-                    );
+                        new Fe3QueryOptions(
+                            market,
+                            language,
+                            archRid,
+                            _prefetch.TryGet(productId, market, language)
+                        ),
+                        cancellationToken
+                    ).ConfigureAwait(false);
 
-                    if (selectionContext is null)
+                    if (context.Value is not { } selectionContext)
                     {
-                        Fail(contextFailure);
-                        return null;
+                        return Fail(context.Failure);
                     }
 
                     // Helper func to fetch the download URL + blockmap for one update and package it into a FileEntry
@@ -242,29 +230,25 @@ public sealed class DownloadUrlResolver : IDownloadUrlResolver
                             update.Digest,
                             language,
                             market,
-                            currentBranch,
-                            flightRing,
-                            flightingBranchName,
+                            Fe3Defaults.CurrentBranch,
+                            Fe3Defaults.FlightRing,
+                            Fe3Defaults.FlightingBranchName,
                             selectionContext.OsVersion,
-                            deviceFamily,
+                            Fe3Defaults.DeviceFamily,
                             cancellationToken,
                             selectionContext.OsArch
-                        );
+                        ).ConfigureAwait(false);
 
                         if (!info.IsSuccess)
                             return null;
-
-                        update.SetDownloadInfoPackageDigest(info.Value.Package.Digest);
-                        update.SetDownloadInfoBlockmapUrl(info.Value.BlockmapCab?.Url);
-                        update.SetDownloadInfoBlockmapDigest(info.Value.BlockmapCab?.Digest);
 
                         return new FileEntry(
                             FileName: update.FileName,
                             Url: info.Value.Package.Url,
                             Dependencies: dependencies,
-                            Digest: update.GetDownloadInfoPackageDigest(),
-                            BlockmapUrl: update.GetDownloadInfoBlockmapUrl(),
-                            BlockmapCabFileDigest: update.GetDownloadInfoBlockmapDigest()
+                            Digest: info.Value.Package.Digest,
+                            BlockmapUrl: info.Value.BlockmapCab?.Url,
+                            BlockmapCabFileDigest: info.Value.BlockmapCab?.Digest
                         );
                     }
 
@@ -278,8 +262,7 @@ public sealed class DownloadUrlResolver : IDownloadUrlResolver
 
                     if (orderedCandidates.Count == 0)
                     {
-                        Fail(DownloadUrlFailureReason.ArchitectureIncompatible);
-                        return null;
+                        return Fail(DownloadUrlFailureReason.ArchitectureIncompatible);
                     }
 
                     foreach (var main in orderedCandidates)
@@ -322,7 +305,7 @@ public sealed class DownloadUrlResolver : IDownloadUrlResolver
                             requiredDepUpdates.Select(depUpdate =>
                                 ResolveDownloadEntry(depUpdate, Array.Empty<FileEntry>())
                             )
-                        );
+                        ).ConfigureAwait(false);
 
                         if (depResults.Any(r => r is null))
                             continue; // A dependency URL failed; try the next candidate.
@@ -330,46 +313,39 @@ public sealed class DownloadUrlResolver : IDownloadUrlResolver
                         var depEntries = depResults.Select(r => r!).ToList();
 
                         // Get url for the main file.
-                        var mainEntry = await ResolveDownloadEntry(main, depEntries);
+                        var mainEntry = await ResolveDownloadEntry(main, depEntries).ConfigureAwait(false);
 
                         if (mainEntry is null)
                             continue; // Main URL failed; try the next candidate.
 
-                        return mainEntry;
+                        return new DownloadUrlResolution(mainEntry);
                     }
 
-                    Fail(DownloadUrlFailureReason.DownloadInfoUnavailable);
-                    return null;
+                    return Fail(DownloadUrlFailureReason.DownloadInfoUnavailable);
                 }
             case InstallerType.Unpackaged:
                 {
-                    var contextFailure = DownloadUrlFailureReason.NoInstallerAvailable;
-                    var selectionContext = await _versionCheck.GetUnpackagedSelectionContextAsync(
+                    var context = await _fe3.GetUnpackagedSelectionContextAsync(
                         productId,
-                        cancellationToken,
-                        market,
-                        language,
-                        archRid,
-                        onFailure: r => contextFailure = r
-                    );
+                        new Fe3QueryOptions(market, language, archRid),
+                        cancellationToken
+                    ).ConfigureAwait(false);
 
-                    if (selectionContext is null)
+                    if (context.Value is not { } selectionContext)
                     {
-                        Fail(contextFailure);
-                        return null;
+                        return Fail(context.Failure);
                     }
 
-                    return new FileEntry(
+                    return new DownloadUrlResolution(new FileEntry(
                         FileName: selectionContext.FileName,
                         Url: selectionContext.InstallerUrl,
                         Dependencies: Array.Empty<FileEntry>(),
                         Sha256: selectionContext.InstallerSha256
-                    );
+                    ));
                 }
 
             default:
-                Fail(DownloadUrlFailureReason.UnsupportedInstallerType);
-                return null;
+                return Fail(DownloadUrlFailureReason.UnsupportedInstallerType);
         }
     }
 }

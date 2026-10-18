@@ -9,7 +9,8 @@ namespace Raven.Core.Installation;
 /// running apps are closed or the registration is deferred comes only from the request's
 /// <see cref="InstallPolicy"/>.
 /// </summary>
-public sealed class MsixPackageInstaller(ILogger<MsixPackageInstaller> logger, IInstalledPackages installed) : IPackageInstaller
+public sealed class MsixPackageInstaller(ILogger<MsixPackageInstaller> logger, IInstalledPackages installed, PackageDeployer deployer)
+    : IPackageInstaller
 {
     private static readonly string[] SupportedExtensions = [".msix", ".appx", ".msixbundle", ".appxbundle"];
 
@@ -57,7 +58,7 @@ public sealed class MsixPackageInstaller(ILogger<MsixPackageInstaller> logger, I
         }
         else
         {
-            var addPackageOptions = BuildAddPackageOptions(
+            var addPackageOptions = PackageDeployer.BuildAddPackageOptions(
                 forceAppShutdown,
                 options.ForceUpdateFromAnyVersion,
                 deferRegistration,
@@ -122,93 +123,18 @@ public sealed class MsixPackageInstaller(ILogger<MsixPackageInstaller> logger, I
         return SupportedExtensions.Any(e => ext.Equals(e, StringComparison.OrdinalIgnoreCase));
     }
 
-    private static AddPackageOptions BuildAddPackageOptions(
-        bool forceAppShutdown,
-        bool forceUpdateFromAnyVersion,
-        bool deferRegistration,
-        IEnumerable<Uri>? dependencyPackageUris = null
-    )
-    {
-        var options = new AddPackageOptions
-        {
-            ForceAppShutdown = forceAppShutdown,
-            ForceUpdateFromAnyVersion = forceUpdateFromAnyVersion,
-            DeferRegistrationWhenPackagesAreInUse = deferRegistration,
-        };
-
-        if (dependencyPackageUris != null)
-        {
-            foreach (var dep in dependencyPackageUris)
-            {
-                options.DependencyPackageUris.Add(dep);
-            }
-        }
-
-        return options;
-    }
-
-    private static async Task<DeploymentResult> AddPackageAsync(
+    private static Task<DeploymentResult> AddPackageAsync(
         PackageManager packageManager,
         string packagePath,
         IProgress<int> progress,
         AddPackageOptions addPackageOptions,
         CancellationToken cancellationToken
-    )
-    {
-        var packageUri = new Uri(Path.GetFullPath(packagePath));
-
-        var deploymentOperation = packageManager.AddPackageByUriAsync(packageUri, addPackageOptions);
-
-        deploymentOperation.Progress = (_, p) =>
-        {
-            if (cancellationToken.IsCancellationRequested)
-                return;
-
-            progress.Report((int)Math.Clamp(p.percentage, 0, 100));
-        };
-
-        try
-        {
-            var result = await deploymentOperation.AsTask(cancellationToken).ConfigureAwait(false);
-
-            if (result.ErrorText is { Length: > 0 })
-                throw new InvalidOperationException(result.ErrorText);
-
-            return result;
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            // When the deployment engine fails, the raw COMException only carries an
-            // HRESULT (e.g. 0x80073CF9). The actual diagnostic detail — such as missing
-            // framework dependencies, disk errors, or signature issues — lives in the
-            // DeploymentResult attached to the async operation. Extract it so callers
-            // (and logs) see the real reason for the failure.
-            string? deploymentErrorText = null;
-            int? extendedHResult = null;
-
-            try
-            {
-                var result = deploymentOperation.GetResults();
-                if (result?.ErrorText is { Length: > 0 })
-                    deploymentErrorText = result.ErrorText;
-                if (result?.ExtendedErrorCode != null)
-                    extendedHResult = result.ExtendedErrorCode.HResult;
-            }
-            catch
-            {
-                // Best-effort; if we can't read the result, fall through with the original exception.
-            }
-
-            if (!string.IsNullOrWhiteSpace(deploymentErrorText))
-                throw new PackageDeploymentException(ex.HResult, extendedHResult, deploymentErrorText, ex);
-
-            throw;
-        }
-    }
+    ) =>
+        PackageDeployer.RunAsync(
+            packageManager.AddPackageByUriAsync(new Uri(Path.GetFullPath(packagePath)), addPackageOptions),
+            progress.Report,
+            cancellationToken
+        );
 
     /// <summary>
     /// Installs each dependency as its own standalone package (best-effort), then installs the main
@@ -229,59 +155,21 @@ public sealed class MsixPackageInstaller(ILogger<MsixPackageInstaller> logger, I
         CancellationToken cancellationToken
     )
     {
-        // Install dependencies first, each as an independent package. Per-package failures are logged
-        // and skipped so an incompatible-arch or older variant never aborts the run.
-        for (var i = 0; i < dependencyUris.Count; i++)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            var depUri = dependencyUris[i];
-
-            // Offer the other selected packages as available dependencies so a framework that depends
-            // on another selected framework still resolves regardless of install order.
-            var siblings = dependencyUris.Where((_, idx) => idx != i).ToList();
-
-            var depOptions = BuildAddPackageOptions(
-                forceAppShutdown,
-                forceUpdateFromAnyVersion,
-                deferRegistration,
-                siblings
-            );
-
-            try
-            {
-                var depResult = await packageManager
-                    .AddPackageByUriAsync(depUri, depOptions)
-                    .AsTask(cancellationToken)
-                    .ConfigureAwait(false);
-
-                if (depResult.ErrorText is { Length: > 0 })
-                    logger.LogWarning(
-                        "Bypass install: dependency add reported an error for {Dep}: {Error}",
-                        depUri.LocalPath,
-                        depResult.ErrorText
-                    );
-            }
-            catch (OperationCanceledException)
-            {
-                throw;
-            }
-            catch (Exception ex)
-            {
-                logger.LogWarning(
-                    ex,
-                    "Bypass install: dependency add failed or skipped for {Dep}",
-                    depUri.LocalPath
-                );
-            }
-
-            // Reserve the last slice of the bar for the main package.
-            progress.Report((int)((i + 1) / (double)(dependencyUris.Count + 1) * 100));
-        }
+        // Reserve the last slice of the bar for the main package.
+        await deployer.InstallDependenciesAsync(
+            packageManager,
+            dependencyUris,
+            forceAppShutdown,
+            forceUpdateFromAnyVersion,
+            deferRegistration,
+            skipInstalled: false,
+            onInstalled: (done, total) => progress.Report((int)(done / (double)(total + 1) * 100)),
+            cancellationToken
+        ).ConfigureAwait(false);
 
         // Install the main last with no forced dependency array: the frameworks it needs have just
         // been registered above, so the deployment engine resolves them from the installed set.
-        var mainOptions = BuildAddPackageOptions(
+        var mainOptions = PackageDeployer.BuildAddPackageOptions(
             forceAppShutdown,
             forceUpdateFromAnyVersion,
             deferRegistration

@@ -78,13 +78,23 @@ dotnet_diagnostic.CA1716.severity = none
 # Keep collection interfaces at service boundaries; XAML ItemsSource has a separate concrete-type rule.
 dotnet_diagnostic.CA1859.severity = none
 
+[Raven.Core/**.cs]
+# Core is thread-agnostic (rule 5): no await resumes on a captured UI context unless the code needs it.
+dotnet_diagnostic.CA2007.severity = warning
+
+[Raven.Core/Settings/LocaleService.cs]
+# LocaleService keeps its awaits on the caller's context on purpose: card view models subscribe to LocaleChanged and
+# update UI state, and the event is raised from the continuation after the setting is saved.
+dotnet_diagnostic.CA2007.severity = none
+
 [Raven/**.cs]
 # UI workflow logs are infrequent; generated hot-path logging is kept in Core.
 dotnet_diagnostic.CA1848.severity = none
 
-[Raven.Core/{Jobs/PackageJobRunner,Installation/MsixPackageInstaller,Installation/CustomAppPackageInstaller,Downloads/DownloadUrlResolver}.cs]
+[Raven.Core/{Jobs/PackageJobRunner,Installation/MsixPackageInstaller,Installation/CustomAppPackageInstaller,Installation/PackageDeployer,Installation/PackageExtractor,Installation/ShortcutService,Packages/PackagedAppLauncher,Packages/Win32AppDiscovery,Platform/ShellLauncher,Downloads/DownloadUrlResolver}.cs]
 # These are infrequent job/installation transitions, not the retry/stall/FE3 hot paths.
 dotnet_diagnostic.CA1848.severity = none
+dotnet_diagnostic.CA1873.severity = none
 
 [Raven.Core/Platform/ShellInterop.cs]
 # Native identifiers intentionally match the Windows SDK declarations.
@@ -99,16 +109,16 @@ dotnet_diagnostic.CA1707.severity = none
 # FE3 block-map and package digests require the protocol's SHA-1 algorithm.
 dotnet_diagnostic.CA5350.severity = none
 
-[Raven.Core/Catalog/StoreCatalogService.cs]
-# C6 owns the typed exception contract; preserve its current exception types in M1.
-dotnet_diagnostic.CA2201.severity = none
-
 [Raven/Models/DownloadItem.cs]
 # Rehydrate persisted deployment failures with their original HRESULT and exception classification.
 dotnet_diagnostic.CA2201.severity = none
 
 [Raven/Services/{DialogService,GitHubUpdaterService}.cs]
 # DI-owned I/O services stay instance-based even when their current method needs no fields.
+dotnet_diagnostic.CA1822.severity = none
+
+[Raven.Core/{Catalog/StoreSearchService,Platform/ShellLauncher}.cs]
+# These are injected instance seams (C8, C9) that the view models call, although a call needs no fields yet.
 dotnet_diagnostic.CA1822.severity = none
 
 [Raven/ViewModels/DownloadsViewModel.cs]

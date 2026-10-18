@@ -19,13 +19,15 @@ public partial class Advanced_SearchViewModel : ObservableRecipient
 {
     private readonly INavigationService _navigationService;
     private readonly ILocaleService _localeService;
+    private readonly StoreSearchService _store;
     private CancellationTokenSource? _searchCts;
 
     [GeneratedRegex(@".+/([^/?]+)(?:\?|$)")]
     private static partial Regex ProductIdFromUrlRegex();
 
-    public Advanced_SearchViewModel(INavigationService navigationService, ILocaleService localeService)
+    public Advanced_SearchViewModel(INavigationService navigationService, ILocaleService localeService, StoreSearchService store)
     {
+        _store = store;
         _navigationService = navigationService;
         _localeService = localeService;
     }
@@ -127,19 +129,18 @@ public partial class Advanced_SearchViewModel : ObservableRecipient
                 return null;
 
             case SearchType.PackageFamilyName:
-                var result = await StoreEdgeFDProduct.GetProductsByIdTypeAsync(
-                    [query],
-                    StoreIdType.PackageFamilyName,
-                    DeviceFamily.Desktop,
-                    _localeService.Market,
-                    _localeService.Language,
-                    token
-                );
-                if (result.IsSuccess && result.Value.Count > 0)
-                    return result.Value[0].ProductId;
-                ShowError(result.IsSuccess
-                    ? "AdvancedSearch_Error_NoPfnResult".GetLocalized()
-                    : "AdvancedSearch_Error_FailedLookup".GetLocalizedFormat(result.Exception.Message));
+                try
+                {
+                    var productId = await _store.FindProductIdByPackageFamilyNameAsync(
+                        query, _localeService.Market, _localeService.Language, token);
+                    if (productId is not null)
+                        return productId;
+                    ShowError("AdvancedSearch_Error_NoPfnResult".GetLocalized());
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    ShowError("AdvancedSearch_Error_FailedLookup".GetLocalizedFormat(ex.Message));
+                }
                 return null;
 
             default:

@@ -32,7 +32,7 @@ public sealed partial class UpdateChecker
     )
     {
         // One query for every installed app; products are matched to it by family name.
-        var installedByPfn = (await _installed.GetStoreAppsAsync(ct))
+        var installedByPfn = (await _installed.GetStoreAppsAsync(ct).ConfigureAwait(false))
             .ToDictionary(a => a.PackageFamilyName, StringComparer.OrdinalIgnoreCase);
 
         var pfns = installedByPfn.Keys.ToList();
@@ -73,7 +73,7 @@ public sealed partial class UpdateChecker
                                     market,
                                     language,
                                     ct
-                                );
+                                ).ConfigureAwait(false);
                         }
                         catch (OperationCanceledException)
                         {
@@ -85,7 +85,7 @@ public sealed partial class UpdateChecker
                             batchResult = Result<List<StoreEdgeFDProduct>>.Failure(ex);
                         }
 
-                        await channel.Writer.WriteAsync((batch, batchResult), ct);
+                        await channel.Writer.WriteAsync((batch, batchResult), ct).ConfigureAwait(false);
                     }
                 }
                 finally
@@ -101,7 +101,7 @@ public sealed partial class UpdateChecker
         // AppVersion vs installed) — while the producer is already fetching the next batch.
         try
         {
-            await foreach (var (batch, batchResult) in channel.Reader.ReadAllAsync(ct))
+            await foreach (var (batch, batchResult) in channel.Reader.ReadAllAsync(ct).ConfigureAwait(false))
             {
                 if (!batchResult.IsSuccess)
                 {
@@ -126,13 +126,13 @@ public sealed partial class UpdateChecker
                     try
                     {
                         var dcatResult =
-                            await StoreListings.Library.DCATPackage.GetMultiplePackagesAsync(
+                            await DCATPackage.GetMultiplePackagesAsync(
                                 packagedIds,
                                 market,
                                 language,
                                 true,
                                 ct
-                            );
+                            ).ConfigureAwait(false);
                         if (dcatResult.IsSuccess)
                         {
                             foreach (var dcatProduct in dcatResult.Value)
@@ -168,7 +168,7 @@ public sealed partial class UpdateChecker
 
                     if (installed is not null && dcatLookup.TryGetValue(product.ProductId, out var pkgs))
                     {
-                        var check = await _detector.CheckAsync(product.ProductId, installed, pkgs.ToList(), market, language, ct);
+                        var check = await _detector.CheckAsync(product.ProductId, installed, pkgs.ToList(), market, language, ct).ConfigureAwait(false);
 
                         if (check.HasUpdate)
                         {
@@ -210,7 +210,7 @@ public sealed partial class UpdateChecker
             channel.Writer.TryComplete();
             try
             {
-                await producer;
+                await producer.ConfigureAwait(false);
             }
             catch (OperationCanceledException) { }
             catch (Exception ex)

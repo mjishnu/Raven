@@ -127,7 +127,7 @@ public abstract class PersistentJsonStoreBase<TCache>
         {
             try
             {
-                await using var stream = new FileStream(
+                var stream = new FileStream(
                     path,
                     FileMode.Open,
                     FileAccess.Read,
@@ -135,6 +135,7 @@ public abstract class PersistentJsonStoreBase<TCache>
                     bufferSize: 4096,
                     useAsync: true
                 );
+                await using var streamScope = stream.ConfigureAwait(false);
                 using var reader = new StreamReader(stream, TextEncoding);
                 return await reader.ReadToEndAsync().ConfigureAwait(false);
             }
@@ -181,10 +182,11 @@ public abstract class PersistentJsonStoreBase<TCache>
         var tempPath = $"{_filePath}.{Guid.NewGuid():N}{TempSuffix}";
         try
         {
-            await using (var stream = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, useAsync: true))
+            var tempFile = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, useAsync: true);
+            await using (tempFile.ConfigureAwait(false))
             {
-                await stream.WriteAsync(new UTF8Encoding(false).GetBytes(serialized)).ConfigureAwait(false);
-                stream.Flush(flushToDisk: true);
+                await tempFile.WriteAsync(new UTF8Encoding(false).GetBytes(serialized)).ConfigureAwait(false);
+                tempFile.Flush(flushToDisk: true);
             }
 
             await RetryOnIoErrorAsync(() =>

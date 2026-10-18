@@ -41,22 +41,35 @@ public static class ServiceCollectionExtensions
             readOnly: settingsAccess == SettingsAccess.ReadOnly));
         services.AddSingleton<IArchitectureSelectorService, ArchitectureSelectorService>();
         services.AddSingleton<ILocaleService, LocaleService>();
+        services.AddSingleton<SideloadingCheckService>();
+        services.AddSingleton<ShellLauncher>();
 
         // Installed apps
         services.AddSingleton<IInstalledPackages, InstalledPackages>();
+        services.AddSingleton<Win32AppDiscovery>();
+        services.AddSingleton<PackagedAppLauncher>();
 
         // Store queries
-        services.AddSingleton<VersionCheckService>();
-        services.AddSingleton<IStoreVersionLookup>(sp => sp.GetRequiredService<VersionCheckService>());
+        services.AddSingleton<Fe3CatalogClient>();
+        services.AddSingleton<IStoreVersionLookup>(sp => sp.GetRequiredService<Fe3CatalogClient>());
         services.AddSingleton<UpdateDetector>();
         services.AddSingleton<DownloadUrlResolver>();
         services.AddSingleton<IDownloadUrlResolver>(sp => sp.GetRequiredService<DownloadUrlResolver>());
+        services.AddSingleton<DcatPrefetchCache>();
         services.AddSingleton<StoreCatalogService>();
+        services.AddSingleton<StoreSearchService>();
         services.AddSingleton<UpdateChecker>();
 
         // Download / install pipeline (the host registers IDownloadRecordStore)
+        services.AddSingleton<DownloadPlanner>();
+        services.AddSingleton<FileFetcher>();
         services.AddSingleton<IPackageDownloader, PackageDownloader>();
+        services.AddSingleton<PackageDeployer>();
         services.AddSingleton<IPackageInstaller, MsixPackageInstaller>();
+        services.AddSingleton<PackageExtractor>();
+        services.AddSingleton<ShortcutService>();
+        services.AddSingleton<LooseAppRegistrar>();
+        services.AddSingleton<CustomAppPackageInstaller>();
         services.AddSingleton<PackageJobRunner>();
 
         return services;

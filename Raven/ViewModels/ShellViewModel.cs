@@ -30,6 +30,9 @@ public partial class ShellViewModel : ObservableRecipient
     private readonly IDialogService _dialogs;
     private readonly ILogger<ShellViewModel> _logger;
     private readonly ILocaleService _locale;
+    private readonly StoreSearchService _store;
+    private readonly SideloadingCheckService _sideloading;
+    private readonly ShellLauncher _shell;
     private CancellationTokenSource? _suggestionCts;
 
     public ShellViewModel(
@@ -37,7 +40,10 @@ public partial class ShellViewModel : ObservableRecipient
         INavigationViewService navigationViewService,
         IDialogService dialogs,
         ILogger<ShellViewModel> logger,
-        ILocaleService locale
+        ILocaleService locale,
+        StoreSearchService store,
+        SideloadingCheckService sideloading,
+        ShellLauncher shell
     )
     {
         NavigationService = navigationService;
@@ -46,6 +52,9 @@ public partial class ShellViewModel : ObservableRecipient
         _dialogs = dialogs;
         _logger = logger;
         _locale = locale;
+        _store = store;
+        _sideloading = sideloading;
+        _shell = shell;
     }
 
     // Bound to AutoSuggestBox.ItemsSource. Keep the type concrete: CsWinRT only generates AOT
@@ -75,12 +84,9 @@ public partial class ShellViewModel : ObservableRecipient
         try
         {
             await Task.Delay(200, cts.Token);
-            var result = await StoreEdgeFDSuggestions.GetSearchSuggestion(
-                query, DeviceFamily.Desktop, _locale.Market, _locale.Language, cts.Token);
+            var result = await _store.GetSuggestionsAsync(query, _locale.Market, _locale.Language, cts.Token);
             cts.Token.ThrowIfCancellationRequested();
-            if (!result.IsSuccess)
-                throw result.Exception;
-            SearchSuggestions = [.. result.Value.Suggestions, .. result.Value.Cards];
+            SearchSuggestions = [.. result.Suggestions, .. result.Cards];
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested) { }
         catch (Exception ex)
@@ -97,7 +103,7 @@ public partial class ShellViewModel : ObservableRecipient
     /// <summary>Raven installs packages, which needs sideloading; offers to open the setting if it's off.</summary>
     public async Task CheckSideloadingAsync()
     {
-        if (SideloadingCheckService.IsSideloadingEnabled(_logger))
+        if (_sideloading.IsSideloadingEnabled())
             return;
 
         _logger.LogWarning("Sideloading is disabled on this device");
@@ -108,7 +114,7 @@ public partial class ShellViewModel : ObservableRecipient
                 "Sideloading_EnableButton".GetLocalized(),
                 "Sideloading_CancelButton".GetLocalized()))
         {
-            await Launcher.LaunchUriAsync(new Uri("ms-settings:developers"));
+            await _shell.OpenDeveloperSettingsAsync();
         }
     }
 

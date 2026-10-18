@@ -23,24 +23,30 @@ public sealed partial class InstallationsViewModel : ObservableObject
     private static readonly string[] PackageExtensions = [".appx", ".msix", ".appxbundle", ".msixbundle"];
 
     private readonly IPackageInstaller _installer;
+    private readonly CustomAppPackageInstaller _customInstaller;
     private readonly IArchitectureSelectorService _architecture;
+    private readonly SideloadingCheckService _sideloading;
+    private readonly ShellLauncher _shell;
     private readonly IDialogService _dialogs;
-    private readonly RavenPaths _paths;
     private readonly ILogger<InstallationsViewModel> _logger;
     private readonly List<string> _dependencyPaths = [];
 
     public InstallationsViewModel(
         IPackageInstaller installer,
+        CustomAppPackageInstaller customInstaller,
         IArchitectureSelectorService architecture,
+        SideloadingCheckService sideloading,
+        ShellLauncher shell,
         IDialogService dialogs,
-        RavenPaths paths,
         ILogger<InstallationsViewModel> logger
     )
     {
         _installer = installer;
+        _customInstaller = customInstaller;
         _architecture = architecture;
+        _sideloading = sideloading;
+        _shell = shell;
         _dialogs = dialogs;
-        _paths = paths;
         _logger = logger;
     }
 
@@ -184,7 +190,7 @@ public sealed partial class InstallationsViewModel : ObservableObject
     {
         var title = "Install_Dialog_Title".GetLocalized();
 
-        if (!SkipRegistration && !SideloadingCheckService.IsDeveloperModeEnabled(_logger))
+        if (!SkipRegistration && !_sideloading.IsDeveloperModeEnabled())
         {
             if (await _dialogs.ConfirmAsync(
                     "DeveloperMode_DisabledTitle".GetLocalized(),
@@ -192,7 +198,7 @@ public sealed partial class InstallationsViewModel : ObservableObject
                     "DeveloperMode_EnableButton".GetLocalized(),
                     "DeveloperMode_CancelButton".GetLocalized()))
             {
-                await Windows.System.Launcher.LaunchUriAsync(new Uri("ms-settings:developers"));
+                await _shell.OpenDeveloperSettingsAsync();
             }
             return;
         }
@@ -214,13 +220,15 @@ public sealed partial class InstallationsViewModel : ObservableObject
         // Read the inputs here, on the UI thread; the install itself runs on a background thread.
         var (removeSignature, skipRegistration, startMenuShortcut, desktopShortcut) =
             (RemoveSignature, SkipRegistration, CreateStartMenuShortcut, CreateDesktopShortcut);
-        var dependencies = _dependencyPaths.ToList();
-        var archRid = _architecture.SelectedArchRid;
-        var progress = new Progress<InstallProgress>(p => ShowProgress(p.Percent));
+        var request = new LooseInstallRequest(
+            path, folder, _architecture.SelectedArchRid, removeSignature, skipRegistration,
+            startMenuShortcut, desktopShortcut, _dependencyPaths.ToList());
 
-        var error = await RunInstallAsync(() => Task.Run(() => CustomAppPackageInstaller.InstallLooseAsync(
-            path, folder, removeSignature, skipRegistration, startMenuShortcut, desktopShortcut,
-            dependencies, progress, archRid, _paths.CustomInstallWorkDirectory, CancellationToken.None, _logger)));
+        // Created here, on the UI thread, so progress reports come back to it.
+        var progress = new Progress<int>(ShowProgress);
+
+        var error = await RunInstallAsync(() => Task.Run(() =>
+            _customInstaller.InstallAsync(request, progress, CancellationToken.None)));
 
         if (error is CustomInstallException custom)
             await _dialogs.ShowMessageAsync(title, CustomInstallErrorMessage(custom));

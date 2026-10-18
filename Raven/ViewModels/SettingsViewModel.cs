@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 using System.Reflection;
 using System.Windows.Input;
@@ -21,6 +20,7 @@ public partial class SettingsViewModel : ObservableRecipient
     private readonly DownloadManagerService _downloads;
     private readonly IDialogService _dialogs;
     private readonly RavenPaths _paths;
+    private readonly ShellLauncher _shell;
     private readonly ILogger<SettingsViewModel> _logger;
     private bool _isInitialized;
 
@@ -80,6 +80,7 @@ public partial class SettingsViewModel : ObservableRecipient
         DownloadManagerService downloads,
         IDialogService dialogs,
         RavenPaths paths,
+        ShellLauncher shell,
         ILogger<SettingsViewModel> logger
     )
     {
@@ -89,6 +90,7 @@ public partial class SettingsViewModel : ObservableRecipient
         _downloads = downloads;
         _dialogs = dialogs;
         _paths = paths;
+        _shell = shell;
         _logger = logger;
         // Property setters are safe before _isInitialized is set: the On*Changed handlers
         // return early until then, and nothing is subscribed to PropertyChanged yet.
@@ -248,7 +250,7 @@ public partial class SettingsViewModel : ObservableRecipient
     {
         try
         {
-            Process.Start(new ProcessStartInfo { FileName = _paths.EnsureLogDirectory(), UseShellExecute = true });
+            _shell.Open(_paths.EnsureLogDirectory());
         }
         catch (Exception ex)
         {

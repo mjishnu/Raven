@@ -21,7 +21,8 @@ internal static class FileHash
             ? HashAlgorithmName.SHA1
             : HashAlgorithmName.SHA256);
 
-        await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, BufferSize, useAsync: true);
+        var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, BufferSize, useAsync: true);
+        await using var streamScope = stream.ConfigureAwait(false);
         var buffer = new byte[BufferSize];
         int read;
         while ((read = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)

@@ -18,7 +18,7 @@ public class ArchitectureSelectorService : IArchitectureSelectorService
 
     public async Task InitializeAsync()
     {
-        var savedArchRid = await _settings.GetAsync(RavenSettings.PreferredArchitecture);
+        var savedArchRid = await _settings.GetAsync(RavenSettings.PreferredArchitecture).ConfigureAwait(false);
 
         // A missing or unknown value means "this device's architecture"; it is saved only when the
         // user picks one.
@@ -34,13 +34,13 @@ public class ArchitectureSelectorService : IArchitectureSelectorService
             return;
 
         SelectedArchRid = archRid;
-        await _settings.SetAsync(RavenSettings.PreferredArchitecture, SelectedArchRid);
+        await _settings.SetAsync(RavenSettings.PreferredArchitecture, SelectedArchRid).ConfigureAwait(false);
     }
 
     public async Task ResetToDefaultAsync()
     {
         SelectedArchRid = SystemInfo.GetSystemArchRid();
-        await _settings.SetAsync(RavenSettings.PreferredArchitecture, SelectedArchRid);
+        await _settings.SetAsync(RavenSettings.PreferredArchitecture, SelectedArchRid).ConfigureAwait(false);
     }
 
     private static bool TryNormalizeArchRid(string? archRid, out string normalized)

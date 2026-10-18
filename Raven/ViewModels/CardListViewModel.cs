@@ -202,12 +202,6 @@ public abstract partial class CardListViewModel : ObservableRecipient
 
     protected abstract Task<IReadOnlyList<Card>> QueryAsync(Market market, Lang language, int skip, CancellationToken ct);
 
-    protected static async Task<IReadOnlyList<Card>> GetCardsAsync(Task<Result<StoreEdgeFDQuery>> request)
-    {
-        var result = await request;
-        return result.IsSuccess ? result.Value.Cards : throw result.Exception;
-    }
-
     protected virtual void OnFiltersChanged() { }
 
     protected abstract void RefreshLocalizedFilters();

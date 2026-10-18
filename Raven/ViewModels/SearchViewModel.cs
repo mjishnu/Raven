@@ -15,9 +15,16 @@ public sealed partial class SearchViewModel : CardListViewModel
 
     private static readonly PriceType[] Prices = [PriceType.All, PriceType.Free, PriceType.Paid];
 
-    public SearchViewModel(ILocaleService localeService, INavigationService navigationService, ILogger<SearchViewModel> logger)
+    private readonly StoreSearchService _store;
+
+    public SearchViewModel(
+        ILocaleService localeService,
+        INavigationService navigationService,
+        StoreSearchService store,
+        ILogger<SearchViewModel> logger)
         : base(localeService, navigationService, logger)
     {
+        _store = store;
         RefreshLocalizedFilters();
     }
 
@@ -26,17 +33,8 @@ public sealed partial class SearchViewModel : CardListViewModel
 
     public string HeaderText => string.IsNullOrEmpty(Query) ? string.Empty : $"\"{Query}\"";
 
-    protected override Task<IReadOnlyList<Card>> QueryAsync(Market market, Lang language, int skip, CancellationToken ct) => GetCardsAsync(
-        StoreEdgeFDQuery.GetSearchProduct(
-            Query,
-            DeviceFamily.Desktop,
-            market,
-            language,
-            skip,
-            MediaTypes[Filter1Index],
-            Prices[Filter2Index],
-            ct
-        ));
+    protected override Task<IReadOnlyList<Card>> QueryAsync(Market market, Lang language, int skip, CancellationToken ct) =>
+        _store.SearchAsync(Query, MediaTypes[Filter1Index], Prices[Filter2Index], market, language, skip, ct);
 
     protected override void RefreshLocalizedFilters()
     {

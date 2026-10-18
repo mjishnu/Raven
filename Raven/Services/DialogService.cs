@@ -7,7 +7,7 @@ using Raven.Helpers;
 
 namespace Raven.Services;
 
-public sealed class DialogService(AppUpdatePromptService appUpdates) : IDialogService
+public sealed class DialogService(AppUpdatePromptService appUpdates, ShellLauncher shell) : IDialogService
 {
     private const int ERROR_PACKAGES_IN_USE = unchecked((int)0x80073D02);
 
@@ -125,7 +125,7 @@ public sealed class DialogService(AppUpdatePromptService appUpdates) : IDialogSe
         );
 
         // The elevated instance takes over.
-        if (relaunch && ElevationHelper.TryRelaunchAsAdministrator(Environment.GetCommandLineArgs().Skip(1).ToArray()))
+        if (relaunch && shell.TryRelaunchAsAdministrator(Environment.GetCommandLineArgs().Skip(1).ToArray()))
             Environment.Exit(0);
 
         return true;

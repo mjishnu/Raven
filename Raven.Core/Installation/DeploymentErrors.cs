@@ -16,7 +16,7 @@ public static partial class DeploymentErrors
     /// <summary>
     /// Extracts the underlying deployment <see cref="COMException"/> from an exception.
     /// The deployment engine may throw a raw COMException or
-    /// <see cref="AppPackageInstaller"/> may wrap it in an <see cref="InvalidOperationException"/>.
+    /// <see cref="PackageDeployer"/> may wrap it in a <see cref="PackageDeploymentException"/>.
     /// </summary>
     public static COMException? TryGetDeploymentCOMException(Exception? exception) =>
         exception switch

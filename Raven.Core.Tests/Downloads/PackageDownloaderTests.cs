@@ -1,4 +1,7 @@
+using System.Diagnostics;
+using System.Security.Cryptography;
 using System.Text;
+using System.Xml.Linq;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Raven.Core.Downloads;
@@ -22,7 +25,7 @@ public sealed class PackageDownloaderTests : IDisposable
     private readonly MemoryRecordStore _records = new();
     private readonly RecordingReporter _reporter = new();
     private readonly LocalHttpServer _server = new();
-    private readonly ListLogger<PackageDownloader> _logger = new();
+    private readonly ListLogger<FileFetcher> _logger = new();
 
     private string AppDir => Path.Combine(_root, Title);
     private string DepsDir => Path.Combine(AppDir, "Dependencies");
@@ -38,14 +41,17 @@ public sealed class PackageDownloaderTests : IDisposable
             Directory.Delete(_root, recursive: true);
     }
 
-    private PackageDownloader CreateDownloader(int maxRetries = 2, int stallTimeoutMs = 10_000) =>
-        new(_records, Options.Create(new PackageDownloaderOptions
+    private PackageDownloader CreateDownloader(int maxRetries = 2, int stallTimeoutMs = 10_000, int maxBackoffMs = 10)
+    {
+        var options = Options.Create(new PackageDownloaderOptions
         {
             DownloadsRoot = _root,
             MaxRetriesPerFile = maxRetries,
             StallTimeout = TimeSpan.FromMilliseconds(stallTimeoutMs),
-            MaxBackoff = TimeSpan.FromMilliseconds(10),
-        }), _logger, TimeProvider.System);
+            MaxBackoff = TimeSpan.FromMilliseconds(maxBackoffMs),
+        });
+        return new(_records, new DownloadPlanner(_records, options), new FileFetcher(options, _logger, TimeProvider.System));
+    }
 
     private static FileEntry Entry(string mainUrl, string depUrl, string? mainDigest = "main-digest", string? depDigest = "dep-digest") =>
         new(MainName, mainUrl, [new FileEntry(DepName, depUrl, [], Digest: depDigest)], Digest: mainDigest);
@@ -240,5 +246,163 @@ public sealed class PackageDownloaderTests : IDisposable
         Assert.Contains("RetryScheduled", _reporter.Calls);
         Assert.Equal(PackageDownloadFailure.Stalled, Assert.IsType<PackageDownloadException>(result.Error).Failure);
         Assert.Null(_records.GetFileHash(ProductId, MainPath));
+    }
+
+    // ---- Safety net for C1 (one HttpClient engine): cancel, retries, Retry-After, ranges, hash reuse ----
+
+    [Fact]
+    public async Task ACancelMidDownload_ReturnsCancelledQuickly_WithoutAHash()
+    {
+        SeedOnDisk(DepPath, "dep-digest");
+        _server.StallMidBody = true;
+        _server.Respond = _ => (200, new byte[100_000]);
+        using var cts = new CancellationTokenSource();
+        var download = CreateDownloader(stallTimeoutMs: 60_000).DownloadAsync(
+            Entry(_server.Url("main"), UnreachableDep), _records.Snapshot(ProductId), _reporter, cts.Token);
+
+        while (_server.RequestCount == 0)
+            await Task.Delay(20, TestContext.Current.CancellationToken);
+        await Task.Delay(300, TestContext.Current.CancellationToken); // the first half of the body is on its way
+        await cts.CancelAsync();
+
+        var result = await download.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.Equal(PackageDownloadOutcome.Cancelled, result.Outcome);
+        Assert.DoesNotContain("Stalled", _reporter.Calls);
+        Assert.DoesNotContain("DownloadCompleted", _reporter.Calls);
+        Assert.Null(_records.GetFileHash(ProductId, MainPath));
+    }
+
+    [Fact]
+    public async Task ADownloadThatDropsOnce_IsRetried_AndThenSucceeds()
+    {
+        SeedOnDisk(DepPath, "dep-digest");
+        var body = Encoding.UTF8.GetBytes(new string('x', 100_000));
+        var calls = 0;
+        _server.Respond = _ =>
+        {
+            _server.CloseMidBody = calls++ == 0; // only the first request is cut short
+            return (200, body);
+        };
+
+        var result = await CreateDownloader(maxRetries: 3).DownloadAsync(
+            Entry(_server.Url("main"), UnreachableDep, mainDigest: Sha1Base64(body)), _records.Snapshot(ProductId), _reporter, TestContext.Current.CancellationToken);
+
+        Assert.Equal(PackageDownloadOutcome.Completed, result.Outcome);
+        Assert.Equal(body, File.ReadAllBytes(MainPath));
+        Assert.Contains("RetryScheduled", _reporter.Calls);
+        Assert.Equal(Sha1Base64(body), _records.GetFileHash(ProductId, MainPath));
+    }
+
+    [Fact]
+    public async Task AServerErrorWithRetryAfter_WaitsThatLong_ThenSucceeds()
+    {
+        SeedOnDisk(DepPath, "dep-digest");
+        var calls = 0;
+        _server.RetryAfter = "1";
+        _server.Respond = _ => calls++ == 0 ? (503, []) : (200, Encoding.UTF8.GetBytes("the package"));
+
+        // Without the header the first wait would be 1000 ms plus up to 500 ms of jitter.
+        var result = await CreateDownloader(maxRetries: 2, maxBackoffMs: 5_000).DownloadAsync(
+            Entry(_server.Url("main"), UnreachableDep), _records.Snapshot(ProductId), _reporter, TestContext.Current.CancellationToken);
+
+        Assert.Equal(PackageDownloadOutcome.Completed, result.Outcome);
+        Assert.Contains(_logger.Entries, e => e.Level == LogLevel.Warning && e.Message.Contains("retrying in 1000 ms"));
+    }
+
+    [Fact]
+    public async Task AFullDownload_AsksForNoRanges_EvenWhenTheServerOffersThem()
+    {
+        SeedOnDisk(DepPath, "dep-digest");
+        _server.HonorRanges = true;
+        _server.Respond = _ => (200, new byte[50_000]);
+
+        var result = await CreateDownloader().DownloadAsync(
+            Entry(_server.Url("main"), UnreachableDep, mainDigest: null), _records.Snapshot(ProductId), _reporter, TestContext.Current.CancellationToken);
+
+        Assert.Equal(PackageDownloadOutcome.Completed, result.Outcome);
+        Assert.All(_server.Requests, r => Assert.Null(r.Range));
+        Assert.Equal(new byte[50_000], File.ReadAllBytes(MainPath));
+    }
+
+    [Fact]
+    public async Task AFileDownloadedAndVerified_IsReusedOnTheNextRun()
+    {
+        SeedOnDisk(DepPath, "dep-digest");
+        var body = Encoding.UTF8.GetBytes("the real package");
+        _server.Respond = _ => (200, body);
+        var entry = Entry(_server.Url("main"), UnreachableDep, mainDigest: Sha1Base64(body));
+        var downloader = CreateDownloader();
+
+        await downloader.DownloadAsync(entry, _records.Snapshot(ProductId), _reporter, TestContext.Current.CancellationToken);
+        var requestsAfterFirstRun = _server.RequestCount;
+        var second = await downloader.DownloadAsync(entry, _records.Snapshot(ProductId), _reporter, TestContext.Current.CancellationToken);
+
+        Assert.Equal(PackageDownloadOutcome.Completed, second.Outcome);
+        Assert.Equal(requestsAfterFirstRun, _server.RequestCount);
+    }
+
+    [Fact]
+    public async Task AStaleFileWithABlockmap_IsPatchedWithRangeRequestsOnly()
+    {
+        const int blockSize = 4096;
+        SeedOnDisk(DepPath, "dep-digest");
+        var remote = new byte[10 * blockSize];
+        new Random(7).NextBytes(remote);
+        var stale = remote.ToArray();
+        stale[3 * blockSize + 17] ^= 0xFF; // block 3 differs
+        Directory.CreateDirectory(AppDir);
+        await File.WriteAllBytesAsync(MainPath, stale, TestContext.Current.CancellationToken);
+        _records.FileVerified(ProductId, MainPath, "an-older-digest", isMainPackage: true);
+
+        var cab = MakeBlockMapCab(remote, blockSize);
+        _server.HonorRanges = true;
+        _server.Respond = path => path switch
+        {
+            "pkg" => (200, remote),
+            "map.cab" => (200, cab),
+            _ => (404, []),
+        };
+        var entry = new FileEntry(MainName, _server.Url("pkg"), [new FileEntry(DepName, UnreachableDep, [], Digest: "dep-digest")],
+            Digest: Sha1Base64(remote), BlockmapUrl: _server.Url("map.cab"), BlockmapCabFileDigest: Sha1Base64(cab));
+
+        var result = await CreateDownloader().DownloadAsync(entry, _records.Snapshot(ProductId), _reporter, TestContext.Current.CancellationToken);
+
+        Assert.Equal(PackageDownloadOutcome.Completed, result.Outcome);
+        Assert.Equal(remote, File.ReadAllBytes(MainPath));
+        Assert.Equal(Sha1Base64(remote), _records.GetFileHash(ProductId, MainPath));
+        var packageGets = _server.Requests.Where(r => r.Method == "GET" && r.Path == "pkg").ToList();
+        var range = Assert.Single(packageGets);
+        Assert.Equal($"{3 * blockSize}-{4 * blockSize - 1}", range.Range);
+        Assert.True(Directory.Exists(Path.Combine(AppDir, ".blockmaps")));
+    }
+
+    private static byte[] MakeBlockMapCab(byte[] remote, int blockSize)
+    {
+        XNamespace ns = "http://schemas.microsoft.com/msus/2002/12/UpdateHandlers/AppxWUBlockTable";
+        var blocks = remote.Chunk(blockSize).Select(b => new XElement(ns + "Block", new XAttribute("Hash", Convert.ToBase64String(SHA256.HashData(b)))));
+        var xml = new XDocument(new XElement(ns + "BlockMap", new XElement(ns + "AppxBlockTable", new XAttribute("BlockSize", blockSize), blocks)));
+
+        var dir = Directory.CreateTempSubdirectory("raven-makecab-").FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(dir, "BlockMap.xml"), xml.ToString());
+            var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "makecab.exe"), "BlockMap.xml blockmap.cab")
+            {
+                WorkingDirectory = dir,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+            };
+            using var process = Process.Start(psi)!;
+            process.StandardOutput.ReadToEnd();
+            process.WaitForExit();
+            Assert.Equal(0, process.ExitCode);
+            return File.ReadAllBytes(Path.Combine(dir, "blockmap.cab"));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
     }
 }

@@ -1,10 +1,12 @@
 using System.Diagnostics;
+using Microsoft.Extensions.Logging;
 using Microsoft.Win32;
 using Raven.Core.Platform;
 
 namespace Raven.Core.Packages;
 
-public static class Win32AppDiscovery
+/// <summary>Installed-state lookups and launching for unpackaged (Win32) apps, through the uninstall registry keys and the Start Menu.</summary>
+public sealed class Win32AppDiscovery(ILogger<Win32AppDiscovery>? logger = null)
 {
     public sealed record InstalledAppInfo(bool IsInstalled, string? InstalledVersion);
 
@@ -25,7 +27,7 @@ public static class Win32AppDiscovery
         LaunchFailureReason FailureReason
     );
 
-    public static InstalledAppInfo GetInstalledInfo(string? appName)
+    public InstalledAppInfo GetInstalledInfo(string? appName)
     {
         var info = TryGetRegistryInstallInfo(appName);
         return info.IsInstalled
@@ -33,7 +35,7 @@ public static class Win32AppDiscovery
             : new InstalledAppInfo(false, null);
     }
 
-    public static async Task<Win32LaunchResult> TryLaunchDetailedAsync(string? appName)
+    public async Task<Win32LaunchResult> TryLaunchDetailedAsync(string? appName)
     {
         if (string.IsNullOrWhiteSpace(appName))
         {
@@ -83,7 +85,7 @@ public static class Win32AppDiscovery
                 );
             }
 
-            var ok = await TryStartProcessAsync(displayIconExe);
+            var ok = await TryStartProcessAsync(displayIconExe).ConfigureAwait(false);
             return ok
                 ? new Win32LaunchResult(
                     true,
@@ -142,7 +144,7 @@ public static class Win32AppDiscovery
         string? DisplayIcon
     );
 
-    private static RegistryInstallInfo TryGetRegistryInstallInfo(string? appName)
+    private RegistryInstallInfo TryGetRegistryInstallInfo(string? appName)
     {
         if (string.IsNullOrWhiteSpace(appName))
             return new RegistryInstallInfo(false, null, null);
@@ -161,7 +163,7 @@ public static class Win32AppDiscovery
         return new RegistryInstallInfo(found, displayVersion, displayIcon);
     }
 
-    private static bool TryFindInstalledWin32AppByRegistryPredicate(
+    private bool TryFindInstalledWin32AppByRegistryPredicate(
         Func<RegistryKey, bool> match,
         string? appName,
         out string? exePath,
@@ -209,9 +211,7 @@ public static class Win32AppDiscovery
                     // Only treat as installed if DisplayVersion exists.
                     if (!string.IsNullOrWhiteSpace(displayVersion))
                     {
-                        Debug.WriteLine(
-                            $"[Win32AppDiscovery] App found in registry: '{appName}' (version='{displayVersion ?? "?"}')"
-                        );
+                        logger?.LogDebug("Win32 app found in registry: {AppName} (version {Version})", appName, displayVersion);
                         return true;
                     }
                 }
@@ -260,7 +260,7 @@ public static class Win32AppDiscovery
         }
     }
 
-    private static string? CleanExePath(string? raw)
+    internal static string? CleanExePath(string? raw)
     {
         if (string.IsNullOrWhiteSpace(raw))
             return null;
@@ -282,7 +282,7 @@ public static class Win32AppDiscovery
         return s.Trim().Trim('"');
     }
 
-    private static bool IsFuzzyAppNameMatch(string expected, string actual)
+    internal static bool IsFuzzyAppNameMatch(string expected, string actual)
     {
         if (string.IsNullOrWhiteSpace(expected) || string.IsNullOrWhiteSpace(actual))
             return false;

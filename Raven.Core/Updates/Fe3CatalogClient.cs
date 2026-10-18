@@ -8,18 +8,17 @@ using StoreListings.Library;
 namespace Raven.Core.Updates;
 
 /// <summary>
-/// Queries the fe3cr endpoint up to the candidate-filtering stage (no URL fetch)
-/// to determine the latest available version for a given product.
-/// Can be reused from any page that needs version information. Register as a singleton: it
-/// caches the FE3 cookie for the lifetime of the process.
+/// The FE3 query layer: asks the update service which builds of a product fit this device, up to
+/// candidate filtering (no URL fetch), for the download resolver and for version checks. Register
+/// as a singleton: it caches the FE3 cookie for the lifetime of the process.
 /// </summary>
-public sealed partial class VersionCheckService : IStoreVersionLookup
+public sealed partial class Fe3CatalogClient : IStoreVersionLookup
 {
     private readonly IArchitectureSelectorService _architecture;
-    private readonly ILogger<VersionCheckService> _logger;
+    private readonly ILogger<Fe3CatalogClient> _logger;
     private readonly TimeProvider _time;
 
-    public VersionCheckService(IArchitectureSelectorService architecture, ILogger<VersionCheckService> logger, TimeProvider time)
+    public Fe3CatalogClient(IArchitectureSelectorService architecture, ILogger<Fe3CatalogClient> logger, TimeProvider time)
     {
         _architecture = architecture;
         _logger = logger;
@@ -34,6 +33,15 @@ public sealed partial class VersionCheckService : IStoreVersionLookup
         string ArchRid,
         FE3Handler.SyncUpdatesResponse SyncResponse
     );
+
+    /// <summary>An FE3 query's outcome: the value, or why there isn't one.</summary>
+    internal sealed record Fe3Result<T>(T? Value, DownloadUrlFailureReason Failure)
+        where T : class
+    {
+        public static Fe3Result<T> Ok(T value) => new(value, default);
+
+        public static Fe3Result<T> Fail(DownloadUrlFailureReason failure) => new(null, failure);
+    }
 
     internal sealed record UnpackagedSelectionContext(
         string InstallerUrl,
@@ -96,23 +104,16 @@ public sealed partial class VersionCheckService : IStoreVersionLookup
         }
     }
 
-    internal async Task<PackagedSelectionContext?> GetPackagedSelectionContextAsync(
+    internal async Task<Fe3Result<PackagedSelectionContext>> GetPackagedSelectionContextAsync(
         string productId,
-        CancellationToken cancellationToken = default,
-        IEnumerable<DCATPackage>? prefetchedPackages = null,
-        DeviceFamily deviceFamily = DeviceFamily.Desktop,
-        Market market = Market.US,
-        Lang language = Lang.en,
-        string flightRing = "Retail",
-        string flightingBranchName = "Retail",
-        string currentBranch = "ge_release",
-        StoreListings.Library.Version? osVersion = null,
-        string? archRid = null,
-        Action<DownloadUrlFailureReason>? onFailure = null
+        Fe3QueryOptions options,
+        CancellationToken cancellationToken = default
     )
     {
-        var resolvedOsVersion = osVersion ?? SystemInfo.GetExactWindowsVersion();
-        var resolvedArchRid = archRid ?? _architecture.SelectedArchRid;
+        var (market, language, _, prefetchedPackages) = options;
+        var resolvedOsVersion = SystemInfo.GetExactWindowsVersion();
+        var resolvedArchRid = options.ArchRid ?? _architecture.SelectedArchRid;
+        const DeviceFamily deviceFamily = Fe3Defaults.DeviceFamily;
 
         IReadOnlyList<DCATPackage> packages;
         if (prefetchedPackages != null)
@@ -127,13 +128,12 @@ public sealed partial class VersionCheckService : IStoreVersionLookup
                 language,
                 true,
                 cancellationToken
-            );
+            ).ConfigureAwait(false);
 
             if (!packageResult.IsSuccess)
             {
                 LogStoreQueryFailed(packageResult.Exception, "DCAT packages", productId);
-                onFailure?.Invoke(DownloadUrlFailureReason.StoreQueryFailed);
-                return null;
+                return Fe3Result<PackagedSelectionContext>.Fail(DownloadUrlFailureReason.StoreQueryFailed);
             }
 
             packages = packageResult.Value.ToList();
@@ -142,8 +142,7 @@ public sealed partial class VersionCheckService : IStoreVersionLookup
         // A package without platform-dependency data can't be ruled out, so it doesn't block.
         if (!packages.Any(p => p.PlatformDependencies?.Any(pd => pd.MinVersion <= resolvedOsVersion) ?? true))
         {
-            onFailure?.Invoke(DownloadUrlFailureReason.OsVersionIncompatible);
-            return null;
+            return Fe3Result<PackagedSelectionContext>.Fail(DownloadUrlFailureReason.OsVersionIncompatible);
         }
 
         var osArch = GetOsArch(resolvedArchRid);
@@ -156,36 +155,32 @@ public sealed partial class VersionCheckService : IStoreVersionLookup
         }
         else
         {
-            var cookieResult = await FE3Handler.GetCookieAsync(cancellationToken);
+            var cookieResult = await FE3Handler.GetCookieAsync(cancellationToken).ConfigureAwait(false);
             if (!cookieResult.IsSuccess)
             {
                 LogStoreQueryFailed(cookieResult.Exception, "FE3 cookie", productId);
-                onFailure?.Invoke(DownloadUrlFailureReason.StoreQueryFailed);
-                return null;
+                return Fe3Result<PackagedSelectionContext>.Fail(DownloadUrlFailureReason.StoreQueryFailed);
             }
             fe3Cookie = cookieResult.Value;
         }
 
         var wuCategoryId = packages[0].WuCategoryId;
         if (string.IsNullOrEmpty(wuCategoryId))
-        {
-            onFailure?.Invoke(DownloadUrlFailureReason.StoreQueryFailed);
-            return null;
-        }
+            return Fe3Result<PackagedSelectionContext>.Fail(DownloadUrlFailureReason.StoreQueryFailed);
 
         var fe3sync = await FE3Handler.SyncUpdatesAsync(
             fe3Cookie,
             wuCategoryId,
             language,
             market,
-            currentBranch,
-            flightRing,
-            flightingBranchName,
+            Fe3Defaults.CurrentBranch,
+            Fe3Defaults.FlightRing,
+            Fe3Defaults.FlightingBranchName,
             resolvedOsVersion,
             deviceFamily,
             cancellationToken,
             osArch
-        );
+        ).ConfigureAwait(false);
 
         // A cached cookie may have been rejected/expired server-side: retry once with a fresh one.
         if (!fe3sync.IsSuccess && cachedCookie is not null)
@@ -194,41 +189,36 @@ public sealed partial class VersionCheckService : IStoreVersionLookup
             // cancel looks identical to a cookie rejection here. Don't discard a still-valid
             // cookie or issue a doomed retry with an already-cancelled token.
             if (cancellationToken.IsCancellationRequested)
-            {
-                onFailure?.Invoke(DownloadUrlFailureReason.StoreQueryFailed);
-                return null;
-            }
+                return Fe3Result<PackagedSelectionContext>.Fail(DownloadUrlFailureReason.StoreQueryFailed);
 
             LogCachedCookieRejected(fe3sync.Exception, productId);
             InvalidateCachedCookie(cachedCookie);
-            var freshCookieResult = await FE3Handler.GetCookieAsync(cancellationToken);
+            var freshCookieResult = await FE3Handler.GetCookieAsync(cancellationToken).ConfigureAwait(false);
             if (!freshCookieResult.IsSuccess)
             {
                 LogStoreQueryFailed(freshCookieResult.Exception, "FE3 cookie", productId);
-                onFailure?.Invoke(DownloadUrlFailureReason.StoreQueryFailed);
-                return null;
+                return Fe3Result<PackagedSelectionContext>.Fail(DownloadUrlFailureReason.StoreQueryFailed);
             }
             fe3sync = await FE3Handler.SyncUpdatesAsync(
                 freshCookieResult.Value,
                 wuCategoryId,
                 language,
                 market,
-                currentBranch,
-                flightRing,
-                flightingBranchName,
+                Fe3Defaults.CurrentBranch,
+                Fe3Defaults.FlightRing,
+                Fe3Defaults.FlightingBranchName,
                 resolvedOsVersion,
                 deviceFamily,
                 cancellationToken,
                 osArch
-            );
+            ).ConfigureAwait(false);
         }
 
         if (!fe3sync.IsSuccess)
         {
             if (!cancellationToken.IsCancellationRequested)
                 LogStoreQueryFailed(fe3sync.Exception, "FE3 SyncUpdates", productId);
-            onFailure?.Invoke(DownloadUrlFailureReason.StoreQueryFailed);
-            return null;
+            return Fe3Result<PackagedSelectionContext>.Fail(DownloadUrlFailureReason.StoreQueryFailed);
         }
 
         // Roll the cache forward with the server-refreshed cookie from this sync.
@@ -246,37 +236,36 @@ public sealed partial class VersionCheckService : IStoreVersionLookup
             .OrderByDescending(t => t.Version)
             .ToList();
 
-        return new PackagedSelectionContext(
-            candidates,
-            fe3sync.Value.NewCookie,
-            osArch,
-            resolvedOsVersion,
-            resolvedArchRid,
-            fe3sync.Value
+        return Fe3Result<PackagedSelectionContext>.Ok(
+            new PackagedSelectionContext(
+                candidates,
+                fe3sync.Value.NewCookie,
+                osArch,
+                resolvedOsVersion,
+                resolvedArchRid,
+                fe3sync.Value
+            )
         );
     }
 
-    internal async Task<UnpackagedSelectionContext?> GetUnpackagedSelectionContextAsync(
+    internal async Task<Fe3Result<UnpackagedSelectionContext>> GetUnpackagedSelectionContextAsync(
         string productId,
-        CancellationToken cancellationToken = default,
-        Market market = Market.US,
-        Lang language = Lang.en,
-        string? archRid = null,
-        Action<DownloadUrlFailureReason>? onFailure = null
+        Fe3QueryOptions options,
+        CancellationToken cancellationToken = default
     )
     {
-        var resolvedArchRid = archRid ?? _architecture.SelectedArchRid;
+        var (market, language, _, _) = options;
+        var resolvedArchRid = options.ArchRid ?? _architecture.SelectedArchRid;
 
         var unpackagedResult = await StoreEdgeFDProduct.GetUnpackagedInstall(
             productId,
             market,
             cancellationToken
-        );
+        ).ConfigureAwait(false);
 
         if (!unpackagedResult.IsSuccess || unpackagedResult.Value == null || unpackagedResult.Value.Count == 0)
         {
-            onFailure?.Invoke(DownloadUrlFailureReason.NoInstallerAvailable);
-            return null;
+            return Fe3Result<UnpackagedSelectionContext>.Fail(DownloadUrlFailureReason.NoInstallerAvailable);
         }
 
         var bestCandidate = ArchSelection.OrderCandidatesByVersionAndArch(
@@ -289,17 +278,18 @@ public sealed partial class VersionCheckService : IStoreVersionLookup
 
         if (!string.IsNullOrEmpty(bestCandidate.InstallerUrl))
         {
-            return new UnpackagedSelectionContext(
-                bestCandidate.InstallerUrl,
-                bestCandidate.FileName,
-                bestCandidate.Version,
-                bestCandidate.InstallerSha256,
-                bestCandidate.architecture
+            return Fe3Result<UnpackagedSelectionContext>.Ok(
+                new UnpackagedSelectionContext(
+                    bestCandidate.InstallerUrl,
+                    bestCandidate.FileName,
+                    bestCandidate.Version,
+                    bestCandidate.InstallerSha256,
+                    bestCandidate.architecture
+                )
             );
         }
 
-        onFailure?.Invoke(DownloadUrlFailureReason.ArchitectureIncompatible);
-        return null;
+        return Fe3Result<UnpackagedSelectionContext>.Fail(DownloadUrlFailureReason.ArchitectureIncompatible);
     }
 
     [LoggerMessage(EventId = 1, Level = LogLevel.Warning, Message = "Store query failed: {Query} for {ProductId}")]
@@ -368,54 +358,27 @@ public sealed partial class VersionCheckService : IStoreVersionLookup
         GetLatestVersionAsync(
             productId,
             InstallerType.Packaged,
-            cancellationToken,
-            prefetchedPackages: catalogPackages,
-            market: market,
-            language: language,
-            archRid: archRid
+            new Fe3QueryOptions(market, language, archRid, catalogPackages),
+            cancellationToken
         );
 
     /// <summary>
     /// Returns the latest available version string for the given product,
     /// or <c>null</c> if the version could not be determined.
     /// </summary>
-    /// <param name="archRid">The architecture to look for; null means the user's preferred one.</param>
     public async Task<string?> GetLatestVersionAsync(
         string productId,
         InstallerType installerType,
-        CancellationToken cancellationToken = default,
-        IEnumerable<DCATPackage>? prefetchedPackages = null,
-        DeviceFamily deviceFamily = DeviceFamily.Desktop,
-        Market market = Market.US,
-        Lang language = Lang.en,
-        string flightRing = "Retail",
-        string flightingBranchName = "Retail",
-        string currentBranch = "ge_release",
-        string? archRid = null
+        Fe3QueryOptions options,
+        CancellationToken cancellationToken = default
     )
     {
-        var osVersion = SystemInfo.GetExactWindowsVersion();
-        archRid ??= _architecture.SelectedArchRid;
-
         switch (installerType)
         {
             case InstallerType.Packaged:
                 {
-                    var selectionContext = await GetPackagedSelectionContextAsync(
-                        productId,
-                        cancellationToken,
-                        prefetchedPackages,
-                        deviceFamily,
-                        market,
-                        language,
-                        flightRing,
-                        flightingBranchName,
-                        currentBranch,
-                        osVersion,
-                        archRid
-                    );
-
-                    if (selectionContext is null)
+                    var result = await GetPackagedSelectionContextAsync(productId, options, cancellationToken).ConfigureAwait(false);
+                    if (result.Value is not { } selectionContext)
                         return null;
 
                     var bestMatch = ArchSelection.OrderCandidatesByVersionAndArch(
@@ -431,15 +394,8 @@ public sealed partial class VersionCheckService : IStoreVersionLookup
 
             case InstallerType.Unpackaged:
                 {
-                    var selectionContext = await GetUnpackagedSelectionContextAsync(
-                        productId,
-                        cancellationToken,
-                        market,
-                        language,
-                        archRid
-                    );
-
-                    return selectionContext?.Version;
+                    var result = await GetUnpackagedSelectionContextAsync(productId, options, cancellationToken).ConfigureAwait(false);
+                    return result.Value?.Version;
                 }
 
             default:

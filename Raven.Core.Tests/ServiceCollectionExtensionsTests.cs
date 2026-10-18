@@ -72,11 +72,12 @@ public class ServiceCollectionExtensionsTests
     public void AddRavenCore_ResolvesStoreServicesAsSingletons()
     {
         using var provider = BuildProvider();
-        Assert.Same(provider.GetRequiredService<VersionCheckService>(), provider.GetRequiredService<VersionCheckService>());
+        Assert.Same(provider.GetRequiredService<Fe3CatalogClient>(), provider.GetRequiredService<Fe3CatalogClient>());
         Assert.Same(provider.GetRequiredService<DownloadUrlResolver>(), provider.GetRequiredService<IDownloadUrlResolver>());
         Assert.Same(provider.GetRequiredService<StoreCatalogService>(), provider.GetRequiredService<StoreCatalogService>());
+        Assert.Same(provider.GetRequiredService<StoreSearchService>(), provider.GetRequiredService<StoreSearchService>());
         Assert.Same(provider.GetRequiredService<UpdateChecker>(), provider.GetRequiredService<UpdateChecker>());
-        Assert.Same(provider.GetRequiredService<VersionCheckService>(), provider.GetRequiredService<IStoreVersionLookup>());
+        Assert.Same(provider.GetRequiredService<Fe3CatalogClient>(), provider.GetRequiredService<IStoreVersionLookup>());
         Assert.Same(TimeProvider.System, provider.GetRequiredService<TimeProvider>());
     }
 
@@ -86,6 +87,7 @@ public class ServiceCollectionExtensionsTests
         using var provider = BuildProvider();
         Assert.IsType<PackageDownloader>(provider.GetRequiredService<IPackageDownloader>());
         Assert.IsType<MsixPackageInstaller>(provider.GetRequiredService<IPackageInstaller>());
+        Assert.Same(provider.GetRequiredService<CustomAppPackageInstaller>(), provider.GetRequiredService<CustomAppPackageInstaller>());
         Assert.IsType<Core.Packages.InstalledPackages>(provider.GetRequiredService<Core.Packages.IInstalledPackages>());
         Assert.Same(provider.GetRequiredService<PackageJobRunner>(), provider.GetRequiredService<PackageJobRunner>());
     }

@@ -104,12 +104,11 @@ public sealed class PackageJobRunner
     )
     {
         // ── Resolve ──────────────────────────────────────────────
-        FileEntry? entry;
-        DownloadUrlFailureReason? resolveFailure = null;
+        DownloadUrlResolution resolution;
         try
         {
             reporter.ResolveStarted();
-            entry = await _resolver
+            resolution = await _resolver
                 .ResolveAsync(
                     request.ProductId,
                     request.InstallerType,
@@ -117,7 +116,6 @@ public sealed class PackageJobRunner
                     request.Language,
                     request.IgnoreDependencyFilter,
                     request.ArchRid,
-                    onFailure: r => resolveFailure = r,
                     cancellationToken
                 )
                 .ConfigureAwait(false);
@@ -130,8 +128,8 @@ public sealed class PackageJobRunner
         // A cancel that landed while resolving wins over whatever the resolver returned.
         cancellationToken.ThrowIfCancellationRequested();
 
-        if (entry is null)
-            return new(PackageJobOutcome.Failed, PackageJobStage.Resolve, ResolveFailure: resolveFailure);
+        if (resolution.Entry is not { } entry)
+            return new(PackageJobOutcome.Failed, PackageJobStage.Resolve, ResolveFailure: resolution.Failure);
 
         // ── Download ─────────────────────────────────────────────
         stage.Current = PackageJobStage.Download;
