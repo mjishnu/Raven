@@ -3,7 +3,6 @@
   x:Class="Raven.Views.Shared.CardViewControl"
   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-  xmlns:converters="using:Raven.Helpers"
   xmlns:layout="using:Raven.layouts"
   xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
   xmlns:model="using:StoreListings.Library"
@@ -11,10 +10,6 @@
 >
   <UserControl.Resources>
     <ResourceDictionary>
-      <converters:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter" />
-      <converters:OneDecimalPlaceConverter x:Key="OneDecimalPlaceConverter" />
-      <converters:HideElementConverter x:Key="HideElementConverter" />
-      <converters:StringToUriConverter x:Key="StringToUriConverter" />
       <!--  Layout definition for ItemsRepeater  -->
       <layout:VirtualGridLayout
         x:Key="VirtualGridLayout"

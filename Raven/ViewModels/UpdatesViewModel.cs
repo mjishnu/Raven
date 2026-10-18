@@ -1,7 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using System.Diagnostics;
-using System.Text.Json;
+using Microsoft.Extensions.Logging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.UI.Dispatching;
@@ -9,7 +8,6 @@ using Raven.Contracts.Services;
 using Raven.Helpers;
 using Raven.Models;
 using Raven.Services;
-using Raven.Views;
 using StoreListings.Library;
 
 namespace Raven.ViewModels;
@@ -18,8 +16,14 @@ public partial class UpdatesViewModel : ObservableObject
 {
     private readonly INavigationService _navigationService;
     private readonly ILocaleService _localeService;
+    private readonly UpdateChecker _updateChecker;
+    private readonly BatchUpdateService _batchUpdates;
+    private readonly DownloadManagerService _downloads;
+    private readonly ILogger<UpdatesViewModel> _logger;
+    private readonly DotsAnimation _checkingDots = new();
+    private readonly HashSet<DownloadItem> _observedDownloads = [];
 
-    public DispatcherQueue? DispatcherQueue { get; set; }
+    private readonly DispatcherQueue _dispatcher;
 
     [ObservableProperty]
     public partial ObservableCollection<UpdateItem> AvailableUpdates { get; set; } = [];
@@ -45,9 +49,6 @@ public partial class UpdatesViewModel : ObservableObject
     [ObservableProperty]
     public partial string CheckingProgressDots { get; set; } = string.Empty;
 
-    [ObservableProperty]
-    public partial double CheckingProgress { get; set; }
-
     public bool HasUpdates => AvailableUpdates.Count > 0;
     public bool HasCompletedUpdates => CompletedUpdates.Count > 0;
     public bool HasFailedUpdates => FailedUpdates.Count > 0;
@@ -71,17 +72,24 @@ public partial class UpdatesViewModel : ObservableObject
 
     private CancellationTokenSource? _checkCts;
     private CancellationTokenSource? _updateCts;
-    private volatile string _checkingBaseText = "Updates_CheckingBase".GetLocalized();
 
-    private static readonly string CompletedUpdatesPath = Path.Combine(
-        Path.GetTempPath(),
-        "raven_completed_updates.json"
-    );
-
-    public UpdatesViewModel(INavigationService navigationService, ILocaleService localeService)
+    public UpdatesViewModel(
+        INavigationService navigationService,
+        ILocaleService localeService,
+        UpdateChecker updateChecker,
+        BatchUpdateService batchUpdates,
+        DownloadManagerService downloads,
+        DispatcherQueue dispatcher,
+        ILogger<UpdatesViewModel> logger
+    )
     {
         _navigationService = navigationService;
         _localeService = localeService;
+        _updateChecker = updateChecker;
+        _batchUpdates = batchUpdates;
+        _downloads = downloads;
+        _dispatcher = dispatcher;
+        _logger = logger;
 
         AvailableUpdates.CollectionChanged += (_, _) =>
         {
@@ -105,9 +113,10 @@ public partial class UpdatesViewModel : ObservableObject
             OnPropertyChanged(nameof(ShowEmptyState));
         };
 
-        DownloadManagerService.Instance.Downloads.CollectionChanged += OnDownloadsChanged;
-        foreach (var download in DownloadManagerService.Instance.Downloads)
+        _downloads.Downloads.CollectionChanged += OnDownloadsChanged;
+        foreach (var download in _downloads.Downloads)
         {
+            _observedDownloads.Add(download);
             download.PropertyChanged += OnDownloadItemPropertyChanged;
             if (download.LastInstallError != null && download.IsFromUpdateFlow)
                 FailedUpdates.Add(download);
@@ -116,21 +125,34 @@ public partial class UpdatesViewModel : ObservableObject
 
     private void OnDownloadsChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
     {
+        // Moving a row changes its order, not membership or event subscriptions.
+        if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Move)
+            return;
+        if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Reset)
+        {
+            foreach (var item in _observedDownloads)
+                item.PropertyChanged -= OnDownloadItemPropertyChanged;
+            _observedDownloads.Clear();
+            FailedUpdates.Clear();
+        }
         if (e.NewItems != null)
         {
             foreach (DownloadItem item in e.NewItems)
             {
+                if (!_observedDownloads.Add(item))
+                    continue;
                 item.PropertyChanged += OnDownloadItemPropertyChanged;
                 if (item.LastInstallError != null && item.IsFromUpdateFlow && !FailedUpdates.Contains(item))
-                    DispatcherQueue?.TryEnqueue(() => FailedUpdates.Add(item));
+                    _dispatcher.RunOnUIThread(() => FailedUpdates.Add(item));
             }
         }
         if (e.OldItems != null)
         {
             foreach (DownloadItem item in e.OldItems)
             {
+                _observedDownloads.Remove(item);
                 item.PropertyChanged -= OnDownloadItemPropertyChanged;
-                DispatcherQueue?.TryEnqueue(() => FailedUpdates.Remove(item));
+                _dispatcher.RunOnUIThread(() => FailedUpdates.Remove(item));
             }
         }
     }
@@ -139,7 +161,7 @@ public partial class UpdatesViewModel : ObservableObject
     {
         if (sender is DownloadItem item && e.PropertyName == nameof(DownloadItem.LastInstallError))
         {
-            DispatcherQueue?.TryEnqueue(() =>
+            _dispatcher.RunOnUIThread(() =>
             {
                 if (item.LastInstallError != null && item.IsFromUpdateFlow && !FailedUpdates.Contains(item))
                     FailedUpdates.Add(item);
@@ -170,7 +192,8 @@ public partial class UpdatesViewModel : ObservableObject
         OnPropertyChanged(nameof(ButtonEnabled));
     }
 
-    [RelayCommand]
+    // Concurrent: while a batch runs, the button adds newly selected apps to it.
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task CheckForUpdatesOrUpdate()
     {
         if (SelectedCount > 0 && !IsChecking)
@@ -188,23 +211,38 @@ public partial class UpdatesViewModel : ObservableObject
     [RelayCommand]
     private void ClearAllFailedUpdates()
     {
-        var items = FailedUpdates.ToList();
-        foreach (var item in items)
-        {
-            DownloadManagerService.Instance.ClearDownloadError(item.ProductId);
-        }
+        foreach (var item in FailedUpdates.ToList())
+            _downloads.SetLastError(item.ProductId, null);
     }
 
     [RelayCommand]
-    private void ClearFailedUpdate(DownloadItem item)
+    private void ClearFailedUpdate(string productId) => _downloads.SetLastError(productId, null);
+
+    [RelayCommand]
+    private void CancelUpdate(string productId)
     {
-        DownloadManagerService.Instance.ClearDownloadError(item.ProductId);
+        // Still queued: its job hasn't started, and any record is from an earlier download.
+        if (_downloads.GetDownload(productId)?.IsActive != true
+            && AvailableUpdates.FirstOrDefault(x => x.ProductId == productId) is { Status: DownloadStatus.Pending } queued)
+        {
+            _downloads.RequestCancellation(productId);
+            queued.Status = DownloadStatus.Cancelling;
+            return;
+        }
+
+        _downloads.CancelDownload(productId);
     }
 
-    public void ClearFailedUpdateByProductId(string productId)
-    {
-        DownloadManagerService.Instance.ClearDownloadError(productId);
-    }
+    [RelayCommand]
+    private void OpenUpdate(UpdateItem item) =>
+        _navigationService.NavigateTo(
+            typeof(AppViewModel).FullName!,
+            new DownloadItem { ProductId = item.ProductId, InstallerType = InstallerType.Packaged, LogoUrl = item.LogoUrl }
+        );
+
+    [RelayCommand]
+    private void OpenFailedUpdate(DownloadItem item) =>
+        _navigationService.NavigateTo(typeof(AppViewModel).FullName!, item.ProductId);
 
     [RelayCommand]
     private void ToggleSelectAll()
@@ -217,14 +255,14 @@ public partial class UpdatesViewModel : ObservableObject
 
     private async Task CheckForUpdatesAsync()
     {
-        Debug.WriteLine("[Updates] CheckForUpdatesAsync START");
+        _logger.LogInformation("Checking for updates");
         
         foreach (var item in AvailableUpdates)
             item.PropertyChanged -= OnUpdateItemPropertyChanged;
         AvailableUpdates.Clear();
 
-        // Clear the Failed Updates banner visually without removing the persisted errors
-        // By setting IsFromUpdateFlow to false, they are automatically removed from FailedUpdates
+        // Hide the banner but keep the stored errors (the app page still offers them). Without
+        // IsFromUpdateFlow, a later change to those errors doesn't bring them back here.
         foreach (var failedItem in FailedUpdates.ToList())
         {
             failedItem.IsFromUpdateFlow = false;
@@ -234,45 +272,34 @@ public partial class UpdatesViewModel : ObservableObject
         _checkCts?.Cancel();
         _checkCts?.Dispose();
         _checkCts = new CancellationTokenSource();
-        var cts = _checkCts;
         IsChecking = true;
 
-        // Set text immediately — no waiting for the first HTTP response.
-        // Dots initialise with punctuation spaces (U+2008) so the width is
-        // already the same as "..." before the first tick fires.
-        _checkingBaseText = "Updates_CheckingBase".GetLocalized();
         CheckingProgressBase = "Updates_CheckingBase".GetLocalized();
-        CheckingProgressDots = ".";
-        var dotsCts = CancellationTokenSource.CreateLinkedTokenSource(_checkCts.Token);
-        _ = AnimateCheckingDotsAsync(dotsCts.Token);
+        _checkingDots.Start(value => CheckingProgressDots = value);
 
+        // The dots keep animating while the base text updates.
         var progress = new Progress<(int completed, int total)>(p =>
-        {
-            // Update base text immediately; animation keeps running with dots.
-            _checkingBaseText = "Updates_CheckingProgress".GetLocalizedFormat(p.completed, p.total);
-            CheckingProgressBase = _checkingBaseText;
-            CheckingProgress = p.total > 0 ? (double)p.completed / p.total * 100.0 : 0;
-        });
+            CheckingProgressBase = "Updates_CheckingProgress".GetLocalizedFormat(p.completed, p.total));
 
         List<UpdateItem> updates = [];
 
         try
         {
-            updates = await UpdateCheckService.CheckForUpdatesAsync(progress, _checkCts.Token, _localeService.Market, _localeService.Language);
+            var available = await _updateChecker.CheckForUpdatesAsync(progress, _checkCts.Token, _localeService.Market, _localeService.Language);
+            updates = available.Select(ToUpdateItem).ToList();
         }
         catch (OperationCanceledException)
         {
-            Debug.WriteLine("[Updates] Check cancelled");
+            _logger.LogDebug("Update check cancelled");
         }
         catch (Exception ex)
         {
-            Debug.WriteLine($"[Updates] Check EXCEPTION: {ex.GetType().Name}: {ex.Message}");
+            _logger.LogError(ex, "Failed to check for updates");
         }
 
-        DispatcherQueue?.TryEnqueue(() =>
+        _dispatcher.RunOnUIThread(() =>
         {
-            dotsCts.Cancel();
-            dotsCts.Dispose();
+            _checkingDots.Stop();
 
             for (int i = 0; i < updates.Count; i++)
             {
@@ -290,40 +317,31 @@ public partial class UpdatesViewModel : ObservableObject
         });
     }
 
-    private async Task AnimateCheckingDotsAsync(CancellationToken ct)
-    {
-        // The dots TextBlock has a fixed Width in XAML so the layout slot never
-        // changes size — plain dot strings are sufficient, no width-padding tricks needed.
-        string[] frames = [".", "..", "..."];
-        int i = 1; // frame 0 "." is already shown synchronously before this runs
-        try
+    private static UpdateItem ToUpdateItem(AvailableUpdate update) =>
+        new()
         {
-            while (true)
-            {
-                await Task.Delay(500, ct);
-                var frame = frames[i % frames.Length];
-                DispatcherQueue?.TryEnqueue(() =>
-                {
-                    if (IsChecking)
-                        CheckingProgressDots = frame;
-                });
-                i++;
-            }
-        }
-        catch (OperationCanceledException) { }
-    }
+            PackageFamilyName = update.PackageFamilyName,
+            ProductId = update.ProductId,
+            Title = update.Title,
+            LogoUrl = update.LogoUrl,
+            PublisherName = update.PublisherName,
+            InstalledVersion = update.InstalledVersion,
+            StoreVersion = update.StoreVersion,
+            RevisionId = update.RevisionId,
+            IsBundle = update.IsBundle,
+        };
 
     private async Task UpdateSelectedAsync()
     {
-        // Only queue items that are not already being processed.
-        var toUpdate = AvailableUpdates.Where(x => x.IsSelected && !x.IsProgressVisible).ToList();
+        // Only queue items that are not already being processed, here or by an app page job.
+        var toUpdate = AvailableUpdates
+            .Where(x => x.IsSelected && !x.IsProgressVisible && _downloads.GetDownload(x.ProductId)?.IsActive != true)
+            .ToList();
         if (toUpdate.Count == 0)
             return;
 
         foreach (var updateItem in toUpdate)
-        {
-            ClearFailedUpdateByProductId(updateItem.ProductId);
-        }
+            _downloads.SetLastError(updateItem.ProductId, null);
 
         bool freshStart = !IsUpdating;
         IsUpdating = true;
@@ -343,9 +361,9 @@ public partial class UpdatesViewModel : ObservableObject
 
         try
         {
-            await UpdateCheckService.UpdateAppsAsync(
+            await _batchUpdates.UpdateAppsAsync(
                 toUpdate,
-                DispatcherQueue!,
+                _dispatcher,
                 _updateCts.Token,
                 OnUpdateItemCompleted,
                 _localeService.Market,
@@ -353,7 +371,10 @@ public partial class UpdatesViewModel : ObservableObject
             );
         }
         catch (OperationCanceledException) { }
-        catch (Exception) { }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Batch update failed");
+        }
         finally
         {
             // Reset any items stuck as Pending.
@@ -385,7 +406,6 @@ public partial class UpdatesViewModel : ObservableObject
             item.PropertyChanged -= OnUpdateItemPropertyChanged;
             AvailableUpdates.Remove(item);
             CompletedUpdates.Insert(0, item);
-            PersistCompletedUpdates();
         }
         else
         {
@@ -423,77 +443,5 @@ public partial class UpdatesViewModel : ObservableObject
     {
         SelectedCount = AvailableUpdates.Count(x => x.IsSelected && !x.IsProgressVisible);
         OnPropertyChanged(nameof(IsAllSelected));
-    }
-
-    private void LoadCompletedUpdates()
-    {
-        CompletedUpdates.Clear();
-
-        try
-        {
-            if (!File.Exists(CompletedUpdatesPath))
-                return;
-
-            var processStart = System.Diagnostics.Process.GetCurrentProcess().StartTime;
-            var fileTime = File.GetLastWriteTime(CompletedUpdatesPath);
-            if (fileTime < processStart)
-            {
-                File.Delete(CompletedUpdatesPath);
-                return;
-            }
-
-            var json = File.ReadAllText(CompletedUpdatesPath);
-            var entries = JsonSerializer.Deserialize(json, RavenJsonContext.Default.ListCompletedUpdateEntry);
-            if (entries == null)
-                return;
-
-            foreach (var entry in entries)
-            {
-                CompletedUpdates.Add(
-                    new UpdateItem
-                    {
-                        ProductId = entry.ProductId,
-                        Title = entry.Title,
-                        LogoUrl = entry.LogoUrl,
-                        InstalledVersion = entry.InstalledVersion,
-                        StoreVersion = entry.StoreVersion,
-                        Status = DownloadStatus.Completed,
-                    }
-                );
-            }
-        }
-        catch { }
-    }
-
-
-    private void PersistCompletedUpdates()
-    {
-        try
-        {
-            var entries = CompletedUpdates
-                .Select(i => new CompletedUpdateEntry
-                {
-                    ProductId = i.ProductId,
-                    Title = i.Title,
-                    LogoUrl = i.LogoUrl,
-                    InstalledVersion = i.InstalledVersion,
-                    StoreVersion = i.StoreVersion,
-                })
-                .ToList();
-
-            var json = JsonSerializer.Serialize(entries, RavenJsonContext.Default.ListCompletedUpdateEntry);
-            File.WriteAllText(CompletedUpdatesPath, json);
-        }
-        catch { }
-    }
-
-    // internal (not private) so RavenJsonContext can generate its serialization metadata.
-    internal sealed class CompletedUpdateEntry
-    {
-        public string ProductId { get; set; } = string.Empty;
-        public string Title { get; set; } = string.Empty;
-        public string? LogoUrl { get; set; }
-        public string InstalledVersion { get; set; } = string.Empty;
-        public string StoreVersion { get; set; } = string.Empty;
     }
 }

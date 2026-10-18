@@ -13,7 +13,6 @@ public sealed partial class AppUpdatePromptService
     private const string LastUpdateCheckKey = "LastAppUpdateCheckUtc";
     private static readonly TimeSpan StartupCheckInterval = TimeSpan.FromHours(24);
     private const string RuntimeLoggerCategory = "Raven.Runtime";
-    private const string DefaultCheckForUpdatesLabel = "Check for updates";
 
     private readonly GitHubUpdaterService _gitHubUpdaterService;
     private readonly ILocalSettingsService _localSettingsService;
@@ -30,13 +29,7 @@ public sealed partial class AppUpdatePromptService
         _logger = loggerFactory.CreateLogger(RuntimeLoggerCategory);
     }
 
-    public async Task ShowManualUpdateDialogAsync(
-        XamlRoot xamlRoot,
-        CancellationToken cancellationToken = default,
-        bool startCheckImmediately = true,
-        string? initialTitle = null,
-        string? initialStatusMessage = null
-    )
+    public async Task ShowManualUpdateDialogAsync(XamlRoot xamlRoot, CancellationToken cancellationToken = default)
     {
         var dialogContent = new UpdateDialogContent();
         var checkOnStartup = dialogContent.StartupPreferenceCheckBoxControl;
@@ -48,10 +41,7 @@ public sealed partial class AppUpdatePromptService
 
         var closeLabel = "Settings_UpdaterDialogClose".GetLocalized();
         var cancelLabel = "Settings_UpdaterDialogCancel".GetLocalized();
-        var checkForUpdatesLabel = GetLocalizedOrDefault(
-            "Settings_AppUpdatesButton.Content",
-            DefaultCheckForUpdatesLabel
-        );
+        var checkForUpdatesLabel = "Settings_AppUpdatesButton/Content".GetLocalized();
 
         var dialog = new ContentDialog
         {
@@ -60,10 +50,7 @@ public sealed partial class AppUpdatePromptService
             XamlRoot = xamlRoot,
         };
 
-        using var statusAnimation = new StatusAnimationController(
-            dialogContent,
-            messageTextBlock
-        );
+        using var statusAnimation = new StatusAnimationController(messageTextBlock);
 
         var hasPersistedStartupPreference = false;
         var isChecking = false;
@@ -306,16 +293,7 @@ public sealed partial class AppUpdatePromptService
             _ = StartManualUpdateAsync();
         };
 
-        Task? checkTask = null;
-        if (startCheckImmediately)
-        {
-            checkTask = StartManualCheckAsync();
-        }
-        else
-        {
-            dialog.Title = initialTitle ?? "Settings_UpdaterCheckingTitle".GetLocalized();
-            SetCheckActionState(initialStatusMessage);
-        }
+        Task? checkTask = StartManualCheckAsync();
 
         await dialog.ShowAsync();
 
@@ -450,10 +428,7 @@ public sealed partial class AppUpdatePromptService
             XamlRoot = xamlRoot,
         };
 
-        using var statusAnimation = new StatusAnimationController(
-            dialogContent,
-            messageTextBlock
-        );
+        using var statusAnimation = new StatusAnimationController(messageTextBlock);
 
         var hasPersistedStartupPreference = false;
         var isDownloading = false;
@@ -571,12 +546,6 @@ public sealed partial class AppUpdatePromptService
         }
     }
 
-    private static string GetLocalizedOrDefault(string key, string fallback)
-    {
-        var localized = key.GetLocalized();
-        return string.IsNullOrWhiteSpace(localized) ? fallback : localized;
-    }
-
     private static CancellationTokenSource ReplaceTokenSource(
         CancellationTokenSource? existing,
         CancellationToken cancellationToken
@@ -626,7 +595,6 @@ public sealed partial class AppUpdatePromptService
     {
         dialog.PrimaryButtonText = primaryText;
         dialog.IsPrimaryButtonEnabled = isPrimaryEnabled;
-        dialog.IsSecondaryButtonEnabled = true;
         dialog.CloseButtonText = closeText;
     }
 
@@ -669,50 +637,24 @@ public sealed partial class AppUpdatePromptService
         }
     }
 
-    private sealed partial class StatusAnimationController : IDisposable
+    /// <summary>Animates the dialog's status line and sets its final message.</summary>
+    private sealed partial class StatusAnimationController(TextBlock messageTextBlock) : IDisposable
     {
-        private readonly UIUpdateService _statusAnimationService;
-        private readonly TextBlock _messageTextBlock;
-
-        public StatusAnimationController(UpdateDialogContent dialogContent, TextBlock messageTextBlock)
-        {
-            _messageTextBlock = messageTextBlock;
-            _statusAnimationService = new UIUpdateService(dialogContent.DispatcherQueue);
-            _statusAnimationService.PropertyChanged += OnStatusAnimationPropertyChanged;
-        }
+        private readonly DotsAnimation _dots = new();
 
         public void Start(string baseText)
         {
             var normalized = baseText.TrimEnd(' ', '.', '…');
-            _statusAnimationService.StartStatusAnimation(
-                string.IsNullOrWhiteSpace(normalized) ? baseText : normalized
-            );
+            _dots.Start(messageTextBlock, string.IsNullOrWhiteSpace(normalized) ? baseText : normalized);
         }
 
         public void Stop(string? message = null)
         {
-            _statusAnimationService.StopStatusAnimation();
+            _dots.Stop();
             if (message is not null)
-            {
-                _messageTextBlock.Text = message;
-            }
+                messageTextBlock.Text = message;
         }
 
-        public void Dispose()
-        {
-            _statusAnimationService.StopStatusAnimation();
-            _statusAnimationService.PropertyChanged -= OnStatusAnimationPropertyChanged;
-        }
-
-        private void OnStatusAnimationPropertyChanged(
-            object? sender,
-            System.ComponentModel.PropertyChangedEventArgs e
-        )
-        {
-            if (e.PropertyName == nameof(UIUpdateService.StatusText))
-            {
-                _messageTextBlock.Text = _statusAnimationService.StatusText;
-            }
-        }
+        public void Dispose() => _dots.Stop();
     }
 }

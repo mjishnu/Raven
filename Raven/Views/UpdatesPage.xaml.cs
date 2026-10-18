@@ -1,33 +1,19 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
-using StoreListings.Library;
-using Raven.Contracts.Services;
-using Raven.Contracts.Views;
 using Raven.Models;
-using Raven.Services;
 using Raven.ViewModels;
 
 namespace Raven.Views;
 
-public sealed partial class UpdatesPage : Page, IViewModelPage<UpdatesViewModel>
+public sealed partial class UpdatesPage : Page
 {
     public UpdatesViewModel ViewModel { get; }
-
-    private readonly INavigationService _navigationService;
 
     public UpdatesPage()
     {
         ViewModel = App.GetService<UpdatesViewModel>();
-        ViewModel.DispatcherQueue = this.DispatcherQueue;
-        _navigationService = App.GetService<INavigationService>();
         InitializeComponent();
-    }
-
-    protected override void OnNavigatedTo(NavigationEventArgs e)
-    {
-        base.OnNavigatedTo(e);
-        DownloadManagerService.Instance.BeginObserving();
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
@@ -45,86 +31,38 @@ public sealed partial class UpdatesPage : Page, IViewModelPage<UpdatesViewModel>
         // Must run AFTER StopTracking so the OneWay x:Bind cannot re-assert the values.
         UpdatesList.ItemsSource = null;
         CompletedUpdatesList.ItemsSource = null;
-
-        // LAST: while the observer count is still >0, background updates are marshaled to
-        // the UI thread instead of mutating shared collections inline from worker threads
-        // (matches DownloadsPage's teardown ordering).
-        DownloadManagerService.Instance.EndObserving();
+        FailedUpdatesList.ItemsSource = null;
     }
 
-    private void ItemCheckBox_Click(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
+    // The item templates bind one way, so these forward clicks to the view model.
+
+    private void ItemCheckBox_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is CheckBox cb && cb.DataContext is UpdateItem item)
-            item.IsSelected = cb.IsChecked == true;
+        if (sender is CheckBox { DataContext: UpdateItem item } checkBox)
+            item.IsSelected = checkBox.IsChecked == true;
     }
 
     private void UpdateItem_ItemClick(object sender, ItemClickEventArgs e)
     {
-        if (e.ClickedItem is not UpdateItem item)
-            return;
-
-        var navItem = new DownloadItem
-        {
-            ProductId = item.ProductId,
-            InstallerType = InstallerType.Packaged,
-            LogoUrl = item.LogoUrl
-        };
-        _navigationService.NavigateTo(typeof(AppViewModel).FullName!, navItem);
-    }
-
-    private void StopCheckButton_Click(object sender, RoutedEventArgs e)
-    {
-        ViewModel.CancelCheckCommand.Execute(null);
-    }
-
-    private void CancelUpdateButton_Click(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
-    {
-        if (sender is FrameworkElement { Tag: string productId })
-        {
-            DownloadManagerService.Instance.CancelDownload(productId);
-
-            // For items queued as Pending but not yet started (DownloadItem not yet created),
-            // CancelDownload cannot update the visual state. Set Cancelling directly so the
-            // user sees immediate feedback.
-            if (DownloadManagerService.Instance.GetDownload(productId) is null)
-            {
-                var updateItem = ViewModel.AvailableUpdates.FirstOrDefault(x => x.ProductId == productId);
-                if (updateItem is { Status: DownloadStatus.Pending })
-                    updateItem.Status = DownloadStatus.Cancelling;
-            }
-        }
-    }
-
-    private void ActionButton_Click(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
-    {
-        ViewModel.CheckForUpdatesOrUpdateCommand.Execute(null);
-    }
-
-    private void SelectAll_Click(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
-    {
-        ViewModel.ToggleSelectAllCommand.Execute(null);
+        if (e.ClickedItem is UpdateItem item)
+            ViewModel.OpenUpdateCommand.Execute(item);
     }
 
     private void FailedItem_Click(object sender, ItemClickEventArgs e)
     {
-        if (e.ClickedItem is not DownloadItem info) return;
-        
-        _navigationService.NavigateTo(typeof(AppViewModel).FullName!, info.ProductId);
+        if (e.ClickedItem is DownloadItem item)
+            ViewModel.OpenFailedUpdateCommand.Execute(item);
     }
 
-    private void ClearAllFailed_Click(object sender, RoutedEventArgs e)
+    private void CancelUpdateButton_Click(object sender, RoutedEventArgs e)
     {
-        ViewModel.ClearAllFailedUpdatesCommand.Execute(null);
+        if (sender is FrameworkElement { Tag: string productId })
+            ViewModel.CancelUpdateCommand.Execute(productId);
     }
 
     private void DismissFailedItem_Click(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement { Tag: string productId })
-        {
-            var item = ViewModel.FailedUpdates.FirstOrDefault(f => f.ProductId == productId);
-            if (item != null)
-                ViewModel.ClearFailedUpdateCommand.Execute(item);
-        }
+            ViewModel.ClearFailedUpdateCommand.Execute(productId);
     }
 }
-

@@ -43,8 +43,7 @@ public sealed class DownloadItemStatusAnimator
             UpdateItem(item);
         }
 
-        if (_dispatcher.HasThreadAccess) StartCore();
-        else _dispatcher.TryEnqueue(StartCore);
+        _dispatcher.RunOnUIThread(StartCore);
     }
 
     public void UpdateBase(DownloadItem item, string baseText)
@@ -61,8 +60,7 @@ public sealed class DownloadItemStatusAnimator
             }
         }
 
-        if (_dispatcher.HasThreadAccess) UpdateCore();
-        else _dispatcher.TryEnqueue(UpdateCore);
+        _dispatcher.RunOnUIThread(UpdateCore);
     }
 
     public void Stop(DownloadItem? item)
@@ -80,8 +78,7 @@ public sealed class DownloadItemStatusAnimator
             _baseText.TryRemove(item.ProductId, out _);
         }
 
-        if (_dispatcher.HasThreadAccess) StopCore();
-        else _dispatcher.TryEnqueue(StopCore);
+        _dispatcher.RunOnUIThread(StopCore);
     }
 
     private void Tick(DownloadItem item)

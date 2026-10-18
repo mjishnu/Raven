@@ -7,8 +7,10 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Dispatching;
 
-using Raven.Activation;
+using Raven.Core;
+using Raven.Core.Persistence;
 using Raven.Contracts.Services;
 using Raven.Helpers;
 using Raven.Models;
@@ -74,6 +76,7 @@ public partial class App : Application
 
     private static IHost BuildHost()
     {
+        var dispatcher = DispatcherQueue.GetForCurrentThread();
         var builder = new HostBuilder()
             .UseContentRoot(AppContext.BaseDirectory)
             .ConfigureAppConfiguration(cfg =>
@@ -86,52 +89,45 @@ public partial class App : Application
             .ConfigureServices(
                 (context, services) =>
                 {
-                    // Default Activation Handler
-                    services.AddTransient<
-                        ActivationHandler<LaunchActivatedEventArgs>,
-                        DefaultActivationHandler
-                    >();
-
-                    // Other Activation Handlers
+                    // Core services (settings, store queries, download/install pipeline)
+                    services.AddRavenCore();
+                    services.AddSingleton(dispatcher);
+                    services.AddSingleton<IPersistentListStore<DownloadItem>>(_ =>
+                        new PersistentListStore<DownloadItem>(
+                            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                                "Raven/ApplicationData/Downloads.json"),
+                            RavenJsonContext.Indented.ListDownloadItem));
+                    services.AddSingleton<DownloadManagerService>();
+                    services.AddSingleton<IDownloadRecordStore>(sp => sp.GetRequiredService<DownloadManagerService>());
+                    services.AddSingleton<BatchUpdateService>();
 
                     // Services
-                    services.AddSingleton<ILocalSettingsService, LocalSettingsService>();
                     services.AddSingleton<IThemeSelectorService, ThemeSelectorService>();
+                    services.AddSingleton<IDialogService, DialogService>();
                     services.AddSingleton<ILocaleService, LocaleService>();
-                    services.AddSingleton<IArchitectureSelectorService, ArchitectureSelectorService>();
                     services.AddTransient<INavigationViewService, NavigationViewService>();
 
-                    services.AddSingleton<IActivationService, ActivationService>();
-                    services.AddSingleton<IPageService, PageService>();
+                    services.AddSingleton<PageService>();
                     services.AddSingleton<INavigationService, NavigationService>();
 
-                    // Views and ViewModels
-                    services.AddTransient<SettingsViewModel>();
-                    services.AddTransient<SettingsPage>();
-                    services.AddTransient<BundlesViewModel>();
-                    services.AddTransient<BundlesPage>();
-                    services.AddTransient<AppViewModel>();
-                    services.AddTransient<AppPage>();
+                    // The shell is resolved from DI; other pages are created by Frame.Navigate
+                    // and get their view model from App.GetService.
                     services.AddTransient<ShellPage>();
                     services.AddTransient<ShellViewModel>();
 
-                    // TemplateStudio: Added Advanced Search View and ViewModel
-                    services.AddSingleton<Advanced_SearchViewModel>();
-                    services.AddTransient<Advanced_SearchPage>();
+                    // Per page instance: state that belongs to one visit.
+                    services.AddTransient<AppViewModel>();
+                    services.AddTransient<BundlesViewModel>();
+                    services.AddTransient<SettingsViewModel>();
 
-                    services.AddTransient<MainPage>();
+                    // Singletons: state (and running work) that survives navigating away.
                     services.AddSingleton<MainViewModel>();
-                    services.AddTransient<SearchPage>();
                     services.AddSingleton<SearchViewModel>();
-                    services.AddTransient<DownloadsPage>();
+                    services.AddSingleton<Advanced_SearchViewModel>();
                     services.AddSingleton<DownloadsViewModel>();
-
-                    services.AddTransient<InstallationsPage>();
                     services.AddSingleton<InstallationsViewModel>();
-                    services.AddTransient<UpdatesPage>();
                     services.AddSingleton<UpdatesViewModel>();
 
-                    services.AddSingleton<IStoreService, StoreService>();
                     services.AddSingleton<GitHubUpdaterService>();
                     services.AddSingleton<AppUpdatePromptService>();
 
@@ -243,12 +239,19 @@ public partial class App : Application
 
         LogStartupDetails();
 
-        // Initialize DownloadManagerService with the dispatcher queue
-        DownloadManagerService.Instance.Initialize(
-            Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread()
-        );
+        // Start loading persisted downloads before the first page needs them.
+        _ = Host.Services.GetRequiredService<DownloadManagerService>();
 
-        await App.GetService<IActivationService>().ActivateAsync(args);
+        var theme = Host.Services.GetRequiredService<IThemeSelectorService>();
+        await theme.InitializeAsync();
+        await Host.Services.GetRequiredService<ILocaleService>().InitializeAsync();
+        await Host.Services.GetRequiredService<IArchitectureSelectorService>().InitializeAsync();
+
+        MainWindow.Content = Host.Services.GetRequiredService<ShellPage>();
+        Host.Services.GetRequiredService<INavigationService>()
+            .NavigateTo(typeof(MainViewModel).FullName!, args.Arguments);
+        MainWindow.Activate();
+        await theme.SetRequestedThemeAsync();
     }
 
     private void LogStartupDetails()

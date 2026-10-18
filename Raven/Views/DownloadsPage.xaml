@@ -39,7 +39,7 @@
         <Button
           x:Uid="DownloadsPage_OpenFolder"
           Grid.Column="1"
-          Click="OpenFolderButton_Click"
+          Command="{x:Bind ViewModel.OpenDownloadsFolderCommand}"
           Style="{ThemeResource AccentButtonStyle}"
         />
       </Grid>

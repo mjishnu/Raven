@@ -1,99 +1,44 @@
-﻿using System.Collections.ObjectModel;
+﻿using Raven.Contracts.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using StoreListings.Library;
-using Raven.Contracts.Services;
+using Microsoft.Extensions.Logging;
 using Raven.Helpers;
 
 namespace Raven.ViewModels;
 
-public partial class SearchViewModel : ObservableRecipient, ICardViewModel
+/// <summary>Search results for <see cref="Query"/>, filtered by department and price.</summary>
+public sealed partial class SearchViewModel : CardListViewModel
 {
-    public string Query = "";
-    public int F1Index = 0;
-    public int F2Index = 0;
-    public MediaTypeSearch MediaType = MediaTypeSearch.All;
-    public PriceType Price = PriceType.All;
+    // Indexed by the filter menus' order.
+    private static readonly MediaTypeSearch[] MediaTypes =
+        [MediaTypeSearch.All, MediaTypeSearch.Apps, MediaTypeSearch.Games, MediaTypeSearch.Fonts, MediaTypeSearch.Themes];
 
-    public ObservableCollection<Card> Cards { get; set; } = [];
+    private static readonly PriceType[] Prices = [PriceType.All, PriceType.Free, PriceType.Paid];
 
-    public int CurrentSkipItem { get; set; }
-
-    public int FirstVisibleIndex { get; set; }
-
-    public bool HasMoreItems { get; set; }
-
-    public bool HasCachedResults { get; set; }
-
-    public string HeaderText
+    public SearchViewModel(ILocaleService localeService, INavigationService navigationService, ILogger<SearchViewModel> logger)
+        : base(localeService, navigationService, logger)
     {
-        get
-        {
-            if (!string.IsNullOrEmpty(Query))
-            {
-                return $"\"{Query}\"";
-            }
-            return "";
-        }
-    }
-
-    public object Filter1
-    {
-        get => MediaType;
-        set
-        {
-            if (value is int index)
-            {
-                MediaType = MediaTypePairs[index];
-                F1Index = index;
-            }
-        }
-    }
-
-    public object Filter2
-    {
-        get => Price;
-        set
-        {
-            if (value is int index)
-            {
-                Price = PriceTypePairs[index];
-                F2Index = index;
-            }
-        }
-    }
-    [ObservableProperty]
-    public partial List<string> ItemSourceFilter1 { get; set; } = [];
-
-    [ObservableProperty]
-    public partial List<string> ItemSourceFilter2 { get; set; } = [];
-    private static readonly Dictionary<int, MediaTypeSearch> MediaTypePairs = new()
-    {
-        { 0, MediaTypeSearch.All },
-        { 1, MediaTypeSearch.Apps },
-        { 2, MediaTypeSearch.Games },
-        { 3, MediaTypeSearch.Fonts },
-        { 4, MediaTypeSearch.Themes },
-    };
-
-    private static readonly Dictionary<int, PriceType> PriceTypePairs = new()
-    {
-        { 0, PriceType.All },
-        { 1, PriceType.Free },
-        { 2, PriceType.Paid },
-    };
-
-    public SearchViewModel(ILocaleService localeService)
-    {
-        localeService.LocaleChanged += (_, _) =>
-        {
-            RefreshLocalizedFilters();
-            ClearCache();
-        };
-
         RefreshLocalizedFilters();
     }
 
-    private void RefreshLocalizedFilters()
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HeaderText))]
+    public partial string Query { get; set; } = string.Empty;
+
+    public string HeaderText => string.IsNullOrEmpty(Query) ? string.Empty : $"\"{Query}\"";
+
+    protected override Task<IReadOnlyList<Card>> QueryAsync(Market market, Lang language, int skip, CancellationToken ct) => GetCardsAsync(
+        StoreEdgeFDQuery.GetSearchProduct(
+            Query,
+            DeviceFamily.Desktop,
+            market,
+            language,
+            skip,
+            MediaTypes[Filter1Index],
+            Prices[Filter2Index],
+            ct
+        ));
+
+    protected override void RefreshLocalizedFilters()
     {
         ItemSourceFilter1 =
         [
@@ -111,14 +56,9 @@ public partial class SearchViewModel : ObservableRecipient, ICardViewModel
         ];
     }
 
-    private void ClearCache()
+    protected override void ClearCache()
     {
-        Cards.Clear();
-        HasCachedResults = false;
-        CurrentSkipItem = 0;
-        FirstVisibleIndex = 0;
+        base.ClearCache();
         Query = string.Empty;
-        F1Index = 0;
-        F2Index = 0;
     }
 }

@@ -3,14 +3,13 @@ using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
-using Raven.Contracts.Views;
 using Raven.Helpers;
 using Raven.Services;
 using Raven.ViewModels;
 
 namespace Raven.Views;
 
-public sealed partial class SettingsPage : Page, IViewModelPage<SettingsViewModel>
+public sealed partial class SettingsPage : Page
 {
     private const string ApacheLicenseText = """
                                  Apache License
@@ -205,41 +204,12 @@ public sealed partial class SettingsPage : Page, IViewModelPage<SettingsViewMode
    limitations under the License.
 """;
 
-    private readonly ILogger _runtimeLogger;
-    private readonly AppUpdatePromptService _appUpdatePromptService;
-
     public SettingsViewModel ViewModel { get; }
 
     public SettingsPage()
-        : this(App.GetService<ILoggerFactory>(), App.GetService<AppUpdatePromptService>())
-    {
-    }
-
-    public SettingsPage(ILoggerFactory loggerFactory, AppUpdatePromptService appUpdatePromptService)
     {
         ViewModel = App.GetService<SettingsViewModel>();
-        _runtimeLogger = loggerFactory.CreateLogger("Raven.Runtime");
-        _appUpdatePromptService = appUpdatePromptService;
         InitializeComponent();
-    }
-
-    private async void ResetButton_Click(object sender, RoutedEventArgs e)
-    {
-        var dialog = new ContentDialog
-        {
-            Title = "Settings_ResetDialogTitle".GetLocalized(),
-            Content = "Settings_ResetDialogContent".GetLocalized(),
-            PrimaryButtonText = "Settings_ResetDialogPrimary".GetLocalized(),
-            CloseButtonText = "Settings_ResetDialogCancel".GetLocalized(),
-            DefaultButton = ContentDialogButton.Close,
-            XamlRoot = Content.XamlRoot,
-        };
-
-        var result = await dialog.ShowAsync();
-        if (result != ContentDialogResult.Primary)
-            return;
-
-        await ViewModel.ResetAppToDefaultAsync();
     }
 
     private void LicenseLink_Click(object sender, RoutedEventArgs e)
@@ -263,27 +233,4 @@ public sealed partial class SettingsPage : Page, IViewModelPage<SettingsViewMode
         e.Handled = true;
     }
 
-    private async void CheckForAppUpdatesButton_Click(object sender, RoutedEventArgs e)
-    {
-        await _appUpdatePromptService.ShowManualUpdateDialogAsync(Content.XamlRoot);
-    }
-
-    private void OpenLogsFolderButton_Click(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            var logsDirectory = AppLogPaths.EnsureLogDirectory();
-            Process.Start(
-                new ProcessStartInfo
-                {
-                    FileName = logsDirectory,
-                    UseShellExecute = true,
-                }
-            );
-        }
-        catch (Exception ex)
-        {
-            _runtimeLogger.LogError(ex, "Failed to open logs folder");
-        }
-    }
 }

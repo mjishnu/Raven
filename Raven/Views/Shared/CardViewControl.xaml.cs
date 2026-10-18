@@ -1,6 +1,6 @@
+using System.ComponentModel;
 using System.Collections;
 using System.Diagnostics;
-using Microsoft.Extensions.Logging;
 using Microsoft.UI;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
@@ -10,9 +10,9 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
 using StoreListings.Library;
-using Raven.Contracts.Services;
 using Raven.Helpers;
 using Raven.layouts;
+using Raven.ViewModels;
 using Windows.Foundation;
 
 namespace Raven.Views.Shared;
@@ -23,11 +23,8 @@ public sealed partial class CardViewControl : UserControl
     private Compositor? _compositor;
     private SpringVector3NaturalMotionAnimation? _springAnimation;
     private bool filterBtnActive = false;
-    private bool isLoadingMore = false;
-    private CancellationTokenSource? _loadingDotsCts;
-    private CancellationTokenSource? _navigateCts;
-    private readonly ILocaleService _localeService;
-    private readonly ILogger<CardViewControl> _logger;
+    private readonly DotsAnimation _loadingDots = new();
+    private bool _showingLoading;
 
     // True while the list is scrolled to the bottom; lets a resize keep the end pinned.
     private bool _atEnd;
@@ -43,8 +40,6 @@ public sealed partial class CardViewControl : UserControl
     #region Constructor
     public CardViewControl()
     {
-        _localeService = App.GetService<ILocaleService>();
-        _logger = App.GetService<ILogger<CardViewControl>>();
         InitializeComponent();
         // Classic ScrollViewer is available immediately after InitializeComponent (no deferred
         // template hookup like ItemsView.ScrollView), so subscribe directly.
@@ -55,25 +50,14 @@ public sealed partial class CardViewControl : UserControl
     }
     #endregion
 
-    #region Delegates
-    // Delegate type for the LoadCards method
-    public delegate Task LoadCardsDelegate();
-    #endregion
-
     #region Dependency Properties
-
-    public static readonly DependencyProperty LoadCardsMethodProperty = DependencyProperty.Register(
-        nameof(LoadCardsMethod),
-        typeof(LoadCardsDelegate),
-        typeof(CardViewControl),
-        new PropertyMetadata(null)
-    );
 
     public static readonly DependencyProperty ViewModelProperty = DependencyProperty.Register(
         nameof(ViewModel),
-        typeof(ICardViewModel),
+        typeof(CardListViewModel),
         typeof(CardViewControl),
-        new PropertyMetadata(null)
+        new PropertyMetadata(null, (owner, args) =>
+            ((CardViewControl)owner).OnViewModelChanged(args.OldValue as CardListViewModel, args.NewValue as CardListViewModel))
     );
 
     public static readonly DependencyProperty ItemsSourceProperty = DependencyProperty.Register(
@@ -122,15 +106,9 @@ public sealed partial class CardViewControl : UserControl
     #endregion
 
     #region Properties
-    // Property for the LoadCards method
-    public LoadCardsDelegate LoadCardsMethod
+    public CardListViewModel ViewModel
     {
-        get => (LoadCardsDelegate)GetValue(LoadCardsMethodProperty);
-        set => SetValue(LoadCardsMethodProperty, value);
-    }
-    public ICardViewModel ViewModel
-    {
-        get => (ICardViewModel)GetValue(ViewModelProperty);
+        get => (CardListViewModel)GetValue(ViewModelProperty);
         set => SetValue(ViewModelProperty, value);
     }
 
@@ -180,7 +158,7 @@ public sealed partial class CardViewControl : UserControl
             _compositor = ElementCompositionPreview.GetElementVisual(this).Compositor;
         }
 
-        Utils.HandlePointerEntered(sender, e, ref _springAnimation, _compositor);
+        HoverAnimation.ScaleUp(sender, ref _springAnimation, _compositor);
     }
 
     private void Element_PointerExited(object sender, PointerRoutedEventArgs e)
@@ -191,14 +169,14 @@ public sealed partial class CardViewControl : UserControl
             _compositor = ElementCompositionPreview.GetElementVisual(this).Compositor;
         }
 
-        Utils.HandlePointerExited(sender, e, ref _springAnimation, _compositor);
+        HoverAnimation.ScaleDown(sender, ref _springAnimation, _compositor);
     }
 
     private void Card_Tapped(object sender, TappedRoutedEventArgs e)
     {
         if (sender is FrameworkElement element && element.Tag is Card card)
         {
-            NavigateToProductOrBundle(card.ProductId, card.InstallerType);
+            _ = ViewModel.OpenProductAsync(card.ProductId, card.InstallerType);
         }
         else
         {
@@ -227,195 +205,72 @@ public sealed partial class CardViewControl : UserControl
     #endregion
 
 
-    public async Task InitialLoadCards()
+    private void OnViewModelChanged(CardListViewModel? oldValue, CardListViewModel? newValue)
     {
-        Scroller.Visibility = Visibility.Collapsed;
-        NoResultsPanel.Visibility = Visibility.Collapsed;
-        ErrorPanel.Visibility = Visibility.Collapsed;
-        LoadingOverlay.Visibility = Visibility.Visible;
-        ViewModel.CurrentSkipItem = 0;
-        ViewModel.FirstVisibleIndex = 0;
-        _atEnd = false;
-        ScrollToOffset(0);
-
-        _loadingDotsCts?.Cancel();
-        _loadingDotsCts?.Dispose();
-        _loadingDotsCts = new CancellationTokenSource();
-        _ = AnimateLoadingDotsAsync(_loadingDotsCts.Token);
-
-        var success = true;
-        var errorText = "";
-        Exception? loadException = null;
-        isLoadingMore = true;
-        try
-        {
-            ViewModel.Cards.Clear();
-            await LoadCardsMethod();
-        }
-        catch (Exception ex)
-        {
-            success = false;
-            errorText = ex.Message;
-            loadException = ex;
-
-            if (!IsNetworkError(ex))
-            {
-                _logger.LogError(
-                    ex,
-                    "Failed to load cards | ExceptionType={ExceptionType} | HResult=0x{HResult:X8} | Header={Header}",
-                    ex.GetType().FullName,
-                    ex.HResult,
-                    HeaderText
-                );
-            }
-        }
-        finally
-        {
-            _loadingDotsCts?.Cancel();
-            _loadingDotsCts?.Dispose();
-            _loadingDotsCts = null;
-        }
-
-        // Control may have been unloaded while the await was in progress
-        if (ViewModel == null)
-        {
-            isLoadingMore = false;
-            return;
-        }
-
-        if (success == true)
-        {
-            LoadingOverlay.Visibility = Visibility.Collapsed;
-            Scroller.Visibility = Visibility.Visible;
-            NoResultsPanel.Visibility =
-                (ViewModel.Cards.Count == 0) ? Visibility.Visible : Visibility.Collapsed;
-        }
-        else
-        {
-            LoadingOverlay.Visibility = Visibility.Collapsed;
-            ErrorPanel.Visibility = Visibility.Visible;
-            
-            if (loadException != null && IsNetworkError(loadException))
-            {
-                ErrorPanel.Glyph = "\uF384";
-                ErrorPanel.Title = "No Internet Connection";
-                ErrorPanel.Subtitle = "Please check your network settings and try again.";
-            }
-            else
-            {
-                ErrorPanel.Glyph = "\uEBA0";
-                ErrorPanel.Title = "CardView_Error_LoadFailed".GetLocalizedFormat(errorText);
-                ErrorPanel.Subtitle = string.Empty;
-            }
-        }
-        isLoadingMore = false;
+        if (oldValue is not null)
+            oldValue.PropertyChanged -= OnViewModelPropertyChanged;
+        if (newValue is not null)
+            newValue.PropertyChanged += OnViewModelPropertyChanged;
+        RenderState();
     }
 
-    public async Task LoadMoreCards()
-    {
-        if (isLoadingMore || !ViewModel.HasMoreItems)
-        {
-            return;
-        }
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs args) => RenderState();
 
-        isLoadingMore = true;
-        LoadMoreIndicator.Visibility = Visibility.Visible;
-        ViewModel.CurrentSkipItem += 25;
-        try
+    private void RenderState()
+    {
+        if (ViewModel is not { } model)
+            return;
+        if (model.IsLoading != _showingLoading)
         {
-            await LoadCardsMethod();
+            _showingLoading = model.IsLoading;
+            if (_showingLoading)
+                _loadingDots.Start(LoadingDotsText);
+            else
+                _loadingDots.Stop();
         }
-        catch (Exception ex)
-        {
-            // Handle error silently or show a small notification
-            Debug.WriteLine($"Error loading more cards: {ex.Message}");
-        }
-        finally
-        {
-            LoadMoreIndicator.Visibility = Visibility.Collapsed;
-            isLoadingMore = false;
-        }
+        LoadingOverlay.Visibility = model.IsLoading ? Visibility.Visible : Visibility.Collapsed;
+        Scroller.Visibility = !model.IsLoading && !model.HasError ? Visibility.Visible : Visibility.Collapsed;
+        NoResultsPanel.Visibility = !model.IsBusy && !model.HasError && model.Cards.Count == 0
+            ? Visibility.Visible : Visibility.Collapsed;
+        LoadMoreIndicator.Visibility = model.IsLoadingMore ? Visibility.Visible : Visibility.Collapsed;
+        ErrorPanel.Visibility = model.HasError ? Visibility.Visible : Visibility.Collapsed;
+        ErrorPanel.Title = model.ErrorTitle;
+        ErrorPanel.Subtitle = model.ErrorSubtitle;
+        ErrorPanel.Glyph = model.IsOffline ? "\uF384" : "\uEBA0";
+    }
+
+    public async Task InitialLoadCards()
+    {
+        _atEnd = false;
+        ScrollToOffset(0);
+        await ViewModel.LoadCardsAsync();
     }
 
     private void FilterBtn_Click(object sender, RoutedEventArgs e)
     {
-        // Toggle FilterGrid visibility
-        FilterPanel.Visibility =
-            FilterPanel.Visibility == Visibility.Visible
-                ? Visibility.Collapsed
-                : Visibility.Visible;
-
         filterBtnActive = !filterBtnActive;
+        FilterPanel.Visibility = filterBtnActive ? Visibility.Visible : Visibility.Collapsed;
+        FilterBtn.BorderThickness = new Thickness(filterBtnActive ? 1 : 0);
+        FilterBtn.Background = filterBtnActive
+            ? (SolidColorBrush)Resources["SimpleCardBackgroundBrush"]
+            : new SolidColorBrush(Colors.Transparent);
 
-        if (filterBtnActive == true)
+        if (FilterBtnArrow.RenderTransform is not RotateTransform)
         {
-            FilterBtn.Background = (SolidColorBrush)Resources["SimpleCardBackgroundBrush"];
-
-            FilterBtn.BorderThickness = new Thickness(1);
-
-            // Create rotation animation for the arrow
-            var rotateAnimation = new DoubleAnimation
-            {
-                From = 0,
-                To = 180,
-                Duration = new Duration(TimeSpan.FromMilliseconds(200)),
-            };
-
-            // Ensure the transform is set up
-            if (FilterBtnArrow.RenderTransform is not RotateTransform)
-            {
-                FilterBtnArrow.RenderTransform = new RotateTransform();
-                FilterBtnArrow.RenderTransformOrigin = new Point(0.5, 0.5);
-            }
-
-            // Start the animation
-            Storyboard.SetTarget(rotateAnimation, FilterBtnArrow);
-            Storyboard.SetTargetProperty(
-                rotateAnimation,
-                "(UIElement.RenderTransform).(RotateTransform.Angle)"
-            );
-
-            var storyboard = new Storyboard();
-            storyboard.Children.Add(rotateAnimation);
-            storyboard.Begin();
-
-            // Change arrow to point upward when filter is active
-            FilterBtnArrow.Glyph = "\uE972"; // Keep the same glyph, just rotate it
+            FilterBtnArrow.RenderTransform = new RotateTransform();
+            FilterBtnArrow.RenderTransformOrigin = new Point(0.5, 0.5);
         }
-        else
+        var rotation = new DoubleAnimation
         {
-            FilterBtn.BorderThickness = new Thickness(0);
-            FilterBtn.Background = new SolidColorBrush(Colors.Transparent);
-
-            // Create rotation animation for the arrow
-            var rotateAnimation = new DoubleAnimation
-            {
-                From = 180,
-                To = 0,
-                Duration = new Duration(TimeSpan.FromMilliseconds(200)),
-            };
-
-            // Ensure the transform is set up
-            if (FilterBtnArrow.RenderTransform is not RotateTransform)
-            {
-                FilterBtnArrow.RenderTransform = new RotateTransform();
-                FilterBtnArrow.RenderTransformOrigin = new Point(0.5, 0.5);
-            }
-
-            // Start the animation
-            Storyboard.SetTarget(rotateAnimation, FilterBtnArrow);
-            Storyboard.SetTargetProperty(
-                rotateAnimation,
-                "(UIElement.RenderTransform).(RotateTransform.Angle)"
-            );
-
-            var storyboard = new Storyboard();
-            storyboard.Children.Add(rotateAnimation);
-            storyboard.Begin();
-
-            // Use the same glyph, animation will handle visual change
-            FilterBtnArrow.Glyph = "\uE972";
-        }
+            From = filterBtnActive ? 0 : 180,
+            To = filterBtnActive ? 180 : 0,
+            Duration = new Duration(TimeSpan.FromMilliseconds(200)),
+        };
+        Storyboard.SetTarget(rotation, FilterBtnArrow);
+        Storyboard.SetTargetProperty(rotation, "(UIElement.RenderTransform).(RotateTransform.Angle)");
+        var storyboard = new Storyboard();
+        storyboard.Children.Add(rotation);
+        storyboard.Begin();
     }
 
     private void CardViewControl_Loaded(object sender, RoutedEventArgs e)
@@ -456,21 +311,21 @@ public sealed partial class CardViewControl : UserControl
         // does TransformToVisual interop + DP reads that are wasted on intermediate ticks.
         // No offset>0 guard: settling at the exact top must save index 0, or a stale deep
         // index would be restored on the next visit (and re-anchored to on window resize).
-        if (!e.IsIntermediate && !isLoadingMore)
+        if (!e.IsIntermediate && !ViewModel.IsBusy)
         {
             SaveScrollPosition();
         }
 
         if (
-            !isLoadingMore
+            !ViewModel.IsBusy
             && ViewModel.HasMoreItems
             && scrollable > 0
             && offset >= scrollable - LoadMoreThreshold
         )
         {
-            await LoadMoreCards();
+            await ViewModel.LoadMoreCardsAsync();
             // If the fling settled while the load was in flight, the settled ViewChanged was
-            // swallowed by the isLoadingMore gate above; capture the final position now.
+            // swallowed by the ViewModel.IsBusy gate above; capture the final position now.
             // (SaveScrollPosition no-ops if the control was cleaned up during the await.)
             if (!_restorePending && ViewModel != null && Scroller.VerticalOffset > 0)
                 SaveScrollPosition();
@@ -607,19 +462,11 @@ public sealed partial class CardViewControl : UserControl
         // restore a stale pre-gesture position. Snapshot the live offset here, while the
         // geometry is still intact. offset>0 guard: a spurious Unloaded could read 0 and
         // erase a legitimate saved index.
-        if (!_restorePending && !isLoadingMore && Scroller.VerticalOffset > 0)
+        if (!_restorePending && !ViewModel.IsBusy && Scroller.VerticalOffset > 0)
             SaveScrollPosition();
 
-        _loadingDotsCts?.Cancel();
-        _loadingDotsCts?.Dispose();
-        _loadingDotsCts = null;
-
-        // Cancel any in-flight card-click product fetch: its continuation would otherwise
-        // root this torn-down control until the HTTP call completes and then perform a
-        // stale Navigate the user no longer wants.
-        _navigateCts?.Cancel();
-        _navigateCts?.Dispose();
-        _navigateCts = null;
+        _loadingDots.Stop();
+        ViewModel?.CancelPendingWork();
 
         // Detach the repeater from the (singleton-owned) collection immediately.
         // The repeater binds ItemsSource OneTime, so nulling the ItemsSource dependency
@@ -629,99 +476,8 @@ public sealed partial class CardViewControl : UserControl
         // event to this disconnected native peer and throws COMException 0x80004005.
         CardRepeater.ItemsSource = null;
 
-        ClearValue(LoadCardsMethodProperty);
         ClearValue(ViewModelProperty);
         ClearValue(ItemsSourceProperty);
-    }
-
-    private async Task AnimateLoadingDotsAsync(CancellationToken ct)
-    {
-        string[] frames = [".", "..", "..."];
-        int i = 1;
-        try
-        {
-            while (true)
-            {
-                await Task.Delay(500, ct);
-                var frame = frames[i % frames.Length];
-                DispatcherQueue.TryEnqueue(() => LoadingDotsText.Text = frame);
-                i++;
-            }
-        }
-        catch (OperationCanceledException) { }
-    }
-
-    public async void NavigateToProductOrBundle(string productId, InstallerType installerType)
-    {
-        Scroller.Visibility = Visibility.Collapsed;
-        ErrorPanel.Visibility = Visibility.Collapsed;
-        LoadingOverlay.Visibility = Visibility.Visible;
-
-        _loadingDotsCts?.Cancel();
-        _loadingDotsCts?.Dispose();
-        _loadingDotsCts = new CancellationTokenSource();
-        _ = AnimateLoadingDotsAsync(_loadingDotsCts.Token);
-
-        // Fresh CTS per click: a newer click supersedes an in-flight fetch, and Cleanup()
-        // cancels it on teardown so the continuation can't stale-Navigate from a dead page.
-        _navigateCts?.Cancel();
-        _navigateCts?.Dispose();
-        _navigateCts = new CancellationTokenSource();
-        var navToken = _navigateCts.Token;
-
-        var NavigationFrame = App.GetService<INavigationService>().Frame;
-        try
-        {
-            var product = await Utils.ProductOrBundle(productId, installerType, navToken, market: _localeService.Market, language: _localeService.Language);
-
-            // The token only guards the network awaits; a cancel landing after they complete
-            // resumes here without an OCE. Don't navigate on behalf of a torn-down page.
-            if (navToken.IsCancellationRequested)
-                return;
-
-            LoadingOverlay.Visibility = Visibility.Collapsed;
-
-            if (product.IsBundle)
-            {
-                NavigationFrame?.Navigate(
-                    typeof(BundlesPage),
-                    (product.ProductInfo, product.BundleInfo)
-                );
-            }
-            else
-            {
-                NavigationFrame?.Navigate(typeof(AppPage), product.ProductInfo);
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            // Superseded or torn down mid-fetch: nothing to show, nothing to navigate to.
-        }
-        catch (Exception ex)
-        {
-            LoadingOverlay.Visibility = Visibility.Collapsed;
-            ErrorPanel.Visibility = Visibility.Visible;
-            
-            if (IsNetworkError(ex))
-            {
-                ErrorPanel.Glyph = "\uF384";
-                ErrorPanel.Title = "No Internet Connection";
-                ErrorPanel.Subtitle = "Please check your network settings and try again.";
-            }
-            else
-            {
-                ErrorPanel.Glyph = "\uEBA0";
-                ErrorPanel.Title = "CardView_Error_OpenFailed".GetLocalizedFormat(ex.Message);
-                ErrorPanel.Subtitle = string.Empty;
-            }
-            Debug.WriteLine($"Failed to load product: {ex.Message}");
-        }
-        finally
-        {
-            _loadingDotsCts?.Cancel();
-            _loadingDotsCts?.Dispose();
-            _loadingDotsCts = null;
-        }
     }
 
     private void ApplyBtn_Click(object sender, RoutedEventArgs e)
@@ -731,17 +487,7 @@ public sealed partial class CardViewControl : UserControl
 
     public async Task ApplyFilters()
     {
-        ViewModel.Filter1 = SelectedFilterIndex1;
-        ViewModel.Filter2 = SelectedFilterIndex2;
+        ViewModel.SetFilters(SelectedFilterIndex1, SelectedFilterIndex2);
         await InitialLoadCards();
-    }
-
-    private bool IsNetworkError(Exception ex)
-    {
-        if (ex is System.Net.Http.HttpRequestException || ex is System.Net.Sockets.SocketException)
-            return true;
-        if (ex.InnerException != null)
-            return IsNetworkError(ex.InnerException);
-        return false;
     }
 }

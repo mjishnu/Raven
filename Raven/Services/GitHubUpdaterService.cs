@@ -54,12 +54,6 @@ public sealed class GitHubUpdaterService
         );
     }
 
-    public async Task StartUpdateAsync(CancellationToken cancellationToken = default)
-    {
-        var release = await GetLatestReleaseAsync(cancellationToken);
-        await StartUpdateAsync(release, progress: null, cancellationToken);
-    }
-
     public async Task StartUpdateAsync(
         GitHubReleaseInfo release,
         IProgress<double>? progress,

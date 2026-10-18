@@ -101,10 +101,10 @@
     </ScrollViewer.Resources>
     <Grid>
       <StackPanel
-        x:Name="LoadingOverlay"
         HorizontalAlignment="Center"
         VerticalAlignment="Center"
         Opacity="0.9"
+        Visibility="{x:Bind ViewModel.IsLoading, Mode=OneWay}"
       >
         <ProgressRing Width="50" Height="50" Background="LightGray" IsActive="True" />
         <TextBlock
@@ -113,52 +113,55 @@
           Style="{StaticResource BodyTextBlockStyle}"
         />
       </StackPanel>
-      <StackPanel x:Name="ErrorIcon" HorizontalAlignment="Center" VerticalAlignment="Center">
+      <StackPanel
+        HorizontalAlignment="Center"
+        VerticalAlignment="Center"
+        Visibility="{x:Bind ViewModel.HasError, Mode=OneWay}"
+      >
         <FontIcon
           FontSize="55"
           Foreground="{ThemeResource AccentAAFillColorDefaultBrush}"
           Glyph=""
         />
         <TextBlock
-          x:Name="ErrorIconText"
-          x:Uid="BundlesPage_Error"
           Margin="0,12,0,0"
           FontSize="16"
           Style="{StaticResource BodyStrongTextBlockStyle}"
+          Text="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
         />
       </StackPanel>
       <StackPanel
-        x:Name="DisplayItem"
         Margin="{StaticResource NavigationViewPageContentMargin}"
         Padding="16"
+        Visibility="{x:Bind ViewModel.IsContentVisible, Mode=OneWay}"
       >
         <!--  App Details Section  -->
         <StackPanel VerticalAlignment="Top" Orientation="Horizontal">
           <!--  App Icon  -->
           <Border Width="80" Height="120" Margin="0,0,12,0" CornerRadius="10">
-            <Image Source="{x:Bind AppData.Logo.Url, Mode=OneWay}" Stretch="Fill" />
+            <Image Source="{x:Bind ViewModel.AppData.Logo.Url, Mode=OneWay}" Stretch="Fill" />
           </Border>
           <StackPanel>
             <!--  App Name and Publisher  -->
             <TextBlock
               Style="{ThemeResource TitleTextBlockStyle}"
-              Text="{x:Bind AppData.Title, Mode=OneWay}"
+              Text="{x:Bind ViewModel.AppData.Title, Mode=OneWay}"
             />
             <TextBlock
               FontSize="14"
               Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
-              Text="{x:Bind AppData.PublisherName, Mode=OneWay}"
+              Text="{x:Bind ViewModel.AppData.PublisherName, Mode=OneWay}"
             />
             <!--  Rating Section  -->
             <StackPanel
               Margin="0,12,0,0"
               Orientation="Horizontal"
-              Visibility="{x:Bind AppData.RatingCount, Converter={StaticResource HideElementConverter}}"
+              Visibility="{x:Bind ViewModel.AppData.RatingCount, Converter={StaticResource HideElementConverter}}"
             >
               <TextBlock
                 Margin="4,0"
                 FontSize="14"
-                Text="{x:Bind AppData.Rating, Mode=OneWay, Converter={StaticResource OneDecimalPlaceConverter}}"
+                Text="{x:Bind ViewModel.AppData.Rating, Mode=OneWay, Converter={StaticResource OneDecimalPlaceConverter}}"
               />
               <FontIcon
                 FontSize="12"
@@ -171,7 +174,7 @@
                 Foreground="{ThemeResource DividerStrokeColorDefaultBrush}"
                 Text="|"
               />
-              <TextBlock FontSize="14" Text="{x:Bind AppData.RatingCount, Mode=OneWay}" />
+              <TextBlock FontSize="14" Text="{x:Bind ViewModel.AppData.RatingCount, Mode=OneWay}" />
             </StackPanel>
           </StackPanel>
         </StackPanel>
@@ -184,7 +187,7 @@
         <!--  ItemRepeater Section  -->
         <ItemsRepeater
           ItemTemplate="{StaticResource NormalItemTemplate}"
-          ItemsSource="{x:Bind BundleCards, Mode=OneWay}"
+          ItemsSource="{x:Bind ViewModel.BundleCards}"
           Layout="{StaticResource UniformGridLayout}"
         />
       </StackPanel>

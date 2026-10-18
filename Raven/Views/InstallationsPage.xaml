@@ -52,9 +52,9 @@
                                 </Style>
                             </MenuFlyout.MenuFlyoutPresenterStyle>
                             <ToggleMenuFlyoutItem
-                                x:Name="AdvancedInstallToggle"
                                 x:Uid="InstallationsPage_AdvancedInstall"
-                                Click="AdvancedInstallToggle_Click"
+                                IsChecked="{x:Bind ViewModel.AdvancedInstallEnabled, Mode=TwoWay}"
+                                IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}"
                                 Style="{StaticResource CheckBoxToggleMenuFlyoutItemStyle}" />
                         </MenuFlyout>
                     </Button.Flyout>
@@ -75,7 +75,8 @@
                 Click="DropZoneButton_Click"
                 CornerRadius="8"
                 DragOver="DropZone_DragOver"
-                Drop="DropZone_Drop">
+                Drop="DropZone_Drop"
+                IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}">
                 <StackPanel
                     HorizontalAlignment="Center"
                     VerticalAlignment="Center"
@@ -96,10 +97,9 @@
             </Button>
             <!--  Progress: below the drop zone, just above the Install row; shown only while installing.  -->
             <StackPanel
-                x:Name="ProgressPanel"
                 Grid.Row="2"
                 Spacing="6"
-                Visibility="Collapsed">
+                Visibility="{x:Bind ViewModel.IsInstalling, Mode=OneWay}">
                 <TextBlock
                     x:Name="ProgressStatusText"
                     x:Uid="InstallationsPage_Installing"
@@ -110,17 +110,16 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <ProgressBar
-                        x:Name="InstallProgressBar"
                         Grid.Column="0"
                         Maximum="100"
-                        Value="0" />
+                        Value="{x:Bind ViewModel.ProgressPercent, Mode=OneWay}" />
                     <TextBlock
-                        x:Name="ProgressPercentText"
                         Grid.Column="1"
                         Margin="12,0,0,0"
                         VerticalAlignment="Center"
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                        Style="{ThemeResource CaptionTextBlockStyle}" />
+                        Style="{ThemeResource CaptionTextBlockStyle}"
+                        Text="{x:Bind ViewModel.ProgressPercent, Mode=OneWay, Converter={StaticResource ProgressToPercentTextConverter}}" />
                 </Grid>
             </StackPanel>
             <!--  Path row: TextBox (read-only) with inline Clear (X), and Install (disabled if no path)  -->
@@ -131,7 +130,6 @@
                 </Grid.ColumnDefinitions>
                 <!--  TextBox with refined right padding to avoid overlap with ClearButton  -->
                 <TextBox
-                    x:Name="SelectedFileText"
                     x:Uid="InstallationsPage_FileText"
                     Grid.Column="0"
                     MinHeight="40"
@@ -139,10 +137,10 @@
                     Padding="10,6,42,6"
                     VerticalAlignment="Center"
                     VerticalContentAlignment="Center"
-                    IsReadOnly="True" />
+                    IsReadOnly="True"
+                    Text="{x:Bind ViewModel.SelectedPackagePath, Mode=OneWay, TargetNullValue=''}" />
                 <!--  Clear button overlaid inside TextBox area  -->
                 <Button
-                    x:Name="ClearButton"
                     x:Uid="InstallationsPage_ClearBtn"
                     Grid.Column="0"
                     Width="40"
@@ -154,8 +152,9 @@
                     Background="Transparent"
                     BorderThickness="0"
                     Canvas.ZIndex="1"
-                    Click="ClearButton_Click"
-                    Visibility="Collapsed">
+                    Command="{x:Bind ViewModel.ClearPackageCommand}"
+                    IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}"
+                    Visibility="{x:Bind ViewModel.SelectedPackagePath, Mode=OneWay, Converter={StaticResource HideElementConverter}}">
                     <FontIcon
                         FontFamily="{StaticResource SymbolThemeFontFamily}"
                         FontSize="14"
@@ -168,8 +167,7 @@
                     Grid.Column="1"
                     Height="40"
                     MinWidth="100"
-                    Click="InstallButton_Click"
-                    IsEnabled="False"
+                    Command="{x:Bind ViewModel.InstallCommand}"
                     Style="{ThemeResource AccentButtonStyle}" />
             </Grid>
             <!--  Install options (Row 4): advanced options + dependencies  -->
@@ -178,17 +176,13 @@
                 Margin="0,0,0,24"
                 Spacing="8">
                 <!--  Advanced/unpackaged: custom install folder + loose-package options  -->
-                <StackPanel
-                    x:Name="AdvancedPanel"
-                    Spacing="8"
-                    Visibility="Collapsed">
+                <StackPanel Spacing="8" Visibility="{x:Bind ViewModel.AdvancedInstallEnabled, Mode=OneWay}">
                     <Grid ColumnSpacing="8">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <TextBox
-                            x:Name="CustomFolderText"
                             x:Uid="InstallationsPage_CustomFolder"
                             Grid.Column="0"
                             MinHeight="40"
@@ -196,10 +190,10 @@
                             Padding="10,6,42,6"
                             VerticalAlignment="Center"
                             VerticalContentAlignment="Center"
-                            IsReadOnly="True" />
+                            IsReadOnly="True"
+                            Text="{x:Bind ViewModel.CustomInstallFolder, Mode=OneWay, TargetNullValue=''}" />
                         <!--  Clear (X) overlaid inside the folder TextBox, mirroring the app-file Clear button  -->
                         <Button
-                            x:Name="ClearFolderButton"
                             x:Uid="InstallationsPage_ClearFolderBtn"
                             Grid.Column="0"
                             Width="40"
@@ -211,64 +205,65 @@
                             Background="Transparent"
                             BorderThickness="0"
                             Canvas.ZIndex="1"
-                            Click="ClearFolderButton_Click"
-                            Visibility="Collapsed">
+                            Command="{x:Bind ViewModel.ClearFolderCommand}"
+                            IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}"
+                            Visibility="{x:Bind ViewModel.CustomInstallFolder, Mode=OneWay, Converter={StaticResource HideElementConverter}}">
                             <FontIcon
                                 FontFamily="{StaticResource SymbolThemeFontFamily}"
                                 FontSize="14"
                                 Glyph="&#xE711;" />
                         </Button>
                         <Button
-                            x:Name="BrowseFolderButton"
                             x:Uid="InstallationsPage_BrowseFolderBtn"
                             Grid.Column="1"
                             Height="40"
                             MinWidth="100"
-                            Click="BrowseFolderButton_Click" />
+                            Click="BrowseFolderButton_Click"
+                            IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}" />
                     </Grid>
+                    <!--  Removing the signature and skipping registration exclude each other.  -->
                     <CheckBox
-                        x:Name="RemoveSignatureCheckBox"
                         x:Uid="InstallationsPage_RemoveSignature"
                         IsChecked="{x:Bind ViewModel.RemoveSignature, Mode=TwoWay}"
-                        Click="RemoveSignatureCheckBox_Click" />
+                        IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}"
+                        Visibility="{x:Bind ViewModel.SkipRegistration, Mode=OneWay, Converter={StaticResource InverseBoolToVisibilityConverter}}" />
                     <CheckBox
-                        x:Name="SkipRegistrationCheckBox"
                         x:Uid="InstallationsPage_BypassRegistration"
                         IsChecked="{x:Bind ViewModel.SkipRegistration, Mode=TwoWay}"
-                        Click="SkipRegistrationCheckBox_Click" />
+                        IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}"
+                        Visibility="{x:Bind ViewModel.RemoveSignature, Mode=OneWay, Converter={StaticResource InverseBoolToVisibilityConverter}}" />
                     <StackPanel
-                        x:Name="ShortcutOptionsPanel"
                         Margin="24,0,0,0"
                         Spacing="8"
                         Visibility="{x:Bind ViewModel.SkipRegistration, Mode=OneWay}">
                         <CheckBox
-                            x:Name="CreateStartMenuShortcutCheckBox"
                             x:Uid="InstallationsPage_CreateStartMenuShortcut"
-                            IsChecked="{x:Bind ViewModel.CreateStartMenuShortcut, Mode=TwoWay}" />
+                            IsChecked="{x:Bind ViewModel.CreateStartMenuShortcut, Mode=TwoWay}"
+                            IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}" />
                         <CheckBox
-                            x:Name="CreateDesktopShortcutCheckBox"
                             x:Uid="InstallationsPage_CreateDesktopShortcut"
-                            IsChecked="{x:Bind ViewModel.CreateDesktopShortcut, Mode=TwoWay}" />
+                            IsChecked="{x:Bind ViewModel.CreateDesktopShortcut, Mode=TwoWay}"
+                            IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}" />
                     </StackPanel>
                 </StackPanel>
                 <!--  Dependencies: available in both normal and advanced install modes  -->
                 <CheckBox
-                    x:Name="InstallDependenciesSeparatelyCheckBox"
                     x:Uid="InstallationsPage_InstallDependenciesSeparately"
-                    Visibility="Collapsed" />
+                    IsChecked="{x:Bind ViewModel.InstallDependenciesSeparately, Mode=TwoWay}"
+                    IsEnabled="{x:Bind ViewModel.CanChooseDependencyMode, Mode=OneWay}"
+                    Visibility="{x:Bind ViewModel.HasDependencies, Mode=OneWay}" />
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <Button
-                        x:Name="SelectDependenciesButton"
                         x:Uid="InstallationsPage_SelectDependenciesBtn"
-                        Click="SelectDependenciesButton_Click" />
+                        Click="SelectDependenciesButton_Click"
+                        IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}" />
                     <TextBlock
-                        x:Name="DependenciesCountText"
                         Margin="4,0,0,0"
                         VerticalAlignment="Center"
-                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Text="{x:Bind ViewModel.DependenciesText, Mode=OneWay}" />
                     <!--  Clear all selected dependencies  -->
                     <Button
-                        x:Name="ClearDependenciesButton"
                         x:Uid="InstallationsPage_ClearDepsBtn"
                         Width="32"
                         Height="32"
@@ -276,8 +271,9 @@
                         VerticalAlignment="Center"
                         Background="Transparent"
                         BorderThickness="0"
-                        Click="ClearDependenciesButton_Click"
-                        Visibility="Collapsed">
+                        Command="{x:Bind ViewModel.ClearDependenciesCommand}"
+                        IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}"
+                        Visibility="{x:Bind ViewModel.HasDependencies, Mode=OneWay}">
                         <FontIcon
                             FontFamily="{StaticResource SymbolThemeFontFamily}"
                             FontSize="14"

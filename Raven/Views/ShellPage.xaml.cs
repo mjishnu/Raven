@@ -1,5 +1,3 @@
-using System.Diagnostics;
-using Microsoft.Extensions.Logging;
 using Microsoft.UI.Input;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -18,17 +16,15 @@ namespace Raven.Views;
 public sealed partial class ShellPage : Page
 {
     public ShellViewModel ViewModel { get; }
-    private CancellationTokenSource? suggestionCancellationTokenSource;
-    private readonly ILocaleService _localeService;
     private readonly AppUpdatePromptService _appUpdatePromptService;
-    private readonly ILogger<ShellPage> _logger;
 
-    public ShellPage(ShellViewModel viewModel, AppUpdatePromptService appUpdatePromptService, ILogger<ShellPage> logger)
+    public ShellPage(
+        ShellViewModel viewModel,
+        AppUpdatePromptService appUpdatePromptService
+    )
     {
         ViewModel = viewModel;
-        _localeService = App.GetService<ILocaleService>();
         _appUpdatePromptService = appUpdatePromptService;
-        _logger = logger;
         InitializeComponent();
 
         ViewModel.NavigationService.Frame = NavigationFrame;
@@ -147,31 +143,8 @@ public sealed partial class ShellPage : Page
         if (XamlRoot is null)
             return;
 
-        await CheckSideloadingAsync(XamlRoot);
+        await ViewModel.CheckSideloadingAsync();
         await _appUpdatePromptService.CheckForUpdatesOnStartupAsync(XamlRoot);
-    }
-
-    private async Task CheckSideloadingAsync(XamlRoot xamlRoot)
-    {
-        if (SideloadingCheckService.IsSideloadingEnabled(_logger))
-            return;
-
-        _logger.LogWarning("Sideloading is disabled on this device");
-
-        var dialog = new ContentDialog
-        {
-            Title = "Sideloading_DisabledTitle".GetLocalized(),
-            Content = "Sideloading_DisabledMessage".GetLocalized(),
-            PrimaryButtonText = "Sideloading_EnableButton".GetLocalized(),
-            CloseButtonText = "Sideloading_CancelButton".GetLocalized(),
-            DefaultButton = ContentDialogButton.Primary,
-            XamlRoot = xamlRoot,
-        };
-
-        var result = await dialog.ShowAsync();
-
-        if (result == ContentDialogResult.Primary)
-            await Launcher.LaunchUriAsync(new Uri("ms-settings:developers"));
     }
 
     private void OnPagePointerPressed(object sender, PointerRoutedEventArgs e)
@@ -218,7 +191,7 @@ public sealed partial class ShellPage : Page
         KeyboardAccelerators.Add(BuildKeyboardAccelerator(VirtualKey.GoForward));
     }
 
-    private static KeyboardAccelerator BuildKeyboardAccelerator(
+    private KeyboardAccelerator BuildKeyboardAccelerator(
         VirtualKey key,
         VirtualKeyModifiers? modifiers = null
     )
@@ -235,7 +208,7 @@ public sealed partial class ShellPage : Page
         return keyboardAccelerator;
     }
 
-    private static void OnKeyboardAcceleratorInvoked(
+    private void OnKeyboardAcceleratorInvoked(
         KeyboardAccelerator sender,
         KeyboardAcceleratorInvokedEventArgs args
     )
@@ -263,24 +236,22 @@ public sealed partial class ShellPage : Page
         args.Handled = result;
     }
 
-    private static bool TryGoBack()
+    private bool TryGoBack()
     {
-        var navigationService = App.GetService<INavigationService>();
-        if (navigationService.Frame?.CanGoBack == true)
+        if (ViewModel.NavigationService.Frame is { CanGoBack: true } frame)
         {
-            navigationService.Frame.GoBack();
+            frame.GoBack();
             return true;
         }
 
         return false;
     }
 
-    private static bool TryGoForward()
+    private bool TryGoForward()
     {
-        var navigationService = App.GetService<INavigationService>();
-        if (navigationService.Frame?.CanGoForward == true)
+        if (ViewModel.NavigationService.Frame is { CanGoForward: true } frame)
         {
-            navigationService.Frame.GoForward();
+            frame.GoForward();
             return true;
         }
 
@@ -318,7 +289,7 @@ public sealed partial class ShellPage : Page
     )
     {
         // Cancel any pending suggestions
-        suggestionCancellationTokenSource?.Cancel();
+        ViewModel.CancelSuggestions();
 
         // If a suggestion was explicitly chosen:
         if (args.ChosenSuggestion != null)
@@ -341,7 +312,6 @@ public sealed partial class ShellPage : Page
         }
 
         // Clear the items and text of the AutoSuggestBox.
-        sender.ItemsSource = null;
         sender.Text = string.Empty;
 
         // Close the suggestion list.
@@ -361,86 +331,7 @@ public sealed partial class ShellPage : Page
         if (args.Reason != AutoSuggestionBoxTextChangeReason.UserInput)
             return;
 
-        var query = sender.Text;
-        if (string.IsNullOrWhiteSpace(query))
-        {
-            // Cancel any in-flight request so its stale result can't repopulate the cleared list.
-            suggestionCancellationTokenSource?.Cancel();
-            sender.ItemsSource = null;
-            return;
-        }
-
-        // Cancel any previous request. Capture THIS request's token before any await: after
-        // resuming, the field may already point to a newer keystroke's CTS, and checking the
-        // field would let a stale (cancelled) request blank or overwrite the newer suggestions.
-        suggestionCancellationTokenSource?.Cancel();
-        suggestionCancellationTokenSource?.Dispose();
-        suggestionCancellationTokenSource = new CancellationTokenSource();
-        var token = suggestionCancellationTokenSource.Token;
-
-        // Debounce: collapse a burst of keystrokes into one HTTP request instead of one per
-        // keystroke. A newer keystroke cancels this delay, so only the pause after typing fires.
-        try
-        {
-            await Task.Delay(200, token);
-        }
-        catch (OperationCanceledException)
-        {
-            return;
-        }
-
-        // Call your API that returns card suggestions.
-        var suggestions = await GetCardSuggestionsAsync(query, token);
-
-        // Only update UI if not cancelled
-        if (!token.IsCancellationRequested)
-        {
-            sender.ItemsSource = suggestions;
-        }
-    }
-
-    private async Task<List<object>> GetCardSuggestionsAsync(
-        string query,
-        CancellationToken cancellationToken
-    )
-    {
-        DeviceFamily deviceFamily = DeviceFamily.Desktop;
-        Market market = _localeService.Market;
-        Lang language = _localeService.Language;
-        var combined = new List<object>();
-
-        try
-        {
-            Result<StoreEdgeFDSuggestions> result =
-                await StoreEdgeFDSuggestions.GetSearchSuggestion(
-                    query,
-                    deviceFamily,
-                    market,
-                    language,
-                    cancellationToken
-                );
-
-            if (result.IsSuccess)
-            {
-                combined.AddRange(result.Value.Suggestions);
-                combined.AddRange(result.Value.Cards);
-            }
-            else
-            {
-                throw result.Exception;
-            }
-        }
-        catch (OperationCanceledException) { }
-        catch (Exception ex)
-        {
-            Debug.WriteLine(ex.Message);
-        }
-        return combined;
-    }
-
-    private void InstallationsButton_Click(object sender, RoutedEventArgs e)
-    {
-        ViewModel.NavigationService.NavigateTo(typeof(InstallationsViewModel).FullName!);
+        await ViewModel.UpdateSuggestionsAsync(sender.Text);
     }
 
     private void NavItem_PointerEntered(object sender, PointerRoutedEventArgs e)

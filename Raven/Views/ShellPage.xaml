@@ -2,16 +2,13 @@
     x:Class="Raven.Views.ShellPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:behaviors="using:Raven.Behaviors"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:helpers="using:Raven.Helpers"
-    xmlns:i="using:Microsoft.Xaml.Interactivity"
     xmlns:local="using:Raven.Views"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:models="using:StoreListings.Library">
     <Page.Resources>
         <ResourceDictionary>
-            <helpers:StringToUriConverter x:Key="StringToUriConverter" />
             <!--  DataTemplate for string suggestions  -->
             <DataTemplate x:Key="StringSuggestionTemplate">
                 <TextBlock
@@ -362,6 +359,7 @@
                     Grid.Column="6"
                     MaxWidth="600"
                     VerticalAlignment="Center"
+                    ItemsSource="{x:Bind ViewModel.SearchSuggestions, Mode=OneWay}"
                     ItemTemplateSelector="{StaticResource SuggestionTemplateSelector}"
                     QueryIcon="Find"
                     QuerySubmitted="{x:Bind SearchBox_QuerySubmitted}"

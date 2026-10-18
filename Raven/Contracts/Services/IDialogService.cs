@@ -1,0 +1,24 @@
+namespace Raven.Contracts.Services;
+
+/// <summary>Shows dialogs over the main window, so view models never touch a XamlRoot.</summary>
+public interface IDialogService
+{
+    Task ShowAppUpdatesAsync();
+
+    Task ShowMessageAsync(string title, string message);
+
+    /// <param name="isDestructive">Make Close the default button, so Enter doesn't confirm.</param>
+    /// <returns>True when the user chose the primary button.</returns>
+    Task<bool> ConfirmAsync(string title, string message, string primaryButtonText, string closeButtonText, bool isDestructive = false);
+
+    /// <summary>
+    /// Explains an install failure and offers the matching way out: elevation when admin rights are
+    /// required, a force install for a version conflict, a deferred install when the app is in use,
+    /// installing dependencies separately for a dependency conflict, or a plain retry.
+    /// </summary>
+    /// <returns>The options to retry with, or null when the user gives up.</returns>
+    Task<PackageInstallOptions?> AskInstallRetryAsync(Exception error, PackageInstallOptions current);
+
+    /// <summary>Explains an install failure without offering a retry (elevation is still offered).</summary>
+    Task ShowInstallErrorAsync(Exception error);
+}

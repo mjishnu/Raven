@@ -1,9 +1,11 @@
 ﻿using CommunityToolkit.Mvvm.ComponentModel;
-
+using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml.Navigation;
-
 using Raven.Contracts.Services;
+using Raven.Helpers;
 using Raven.Views;
+using Windows.System;
+using StoreListings.Library;
 
 namespace Raven.ViewModels;
 
@@ -25,11 +27,89 @@ public partial class ShellViewModel : ObservableRecipient
         get;
     }
 
-    public ShellViewModel(INavigationService navigationService, INavigationViewService navigationViewService)
+    private readonly IDialogService _dialogs;
+    private readonly ILogger<ShellViewModel> _logger;
+    private readonly ILocaleService _locale;
+    private CancellationTokenSource? _suggestionCts;
+
+    public ShellViewModel(
+        INavigationService navigationService,
+        INavigationViewService navigationViewService,
+        IDialogService dialogs,
+        ILogger<ShellViewModel> logger,
+        ILocaleService locale
+    )
     {
         NavigationService = navigationService;
         NavigationService.Navigated += OnNavigated;
         NavigationViewService = navigationViewService;
+        _dialogs = dialogs;
+        _logger = logger;
+        _locale = locale;
+    }
+
+    // Bound to AutoSuggestBox.ItemsSource. Keep the type concrete: CsWinRT only generates AOT
+    // interop for collection types it can see, not for what `[...]` builds behind an interface.
+    [ObservableProperty]
+    public partial List<object> SearchSuggestions { get; private set; } = [];
+
+    public void CancelSuggestions()
+    {
+        _suggestionCts?.Cancel();
+        _suggestionCts = null;
+        SearchSuggestions = [];
+    }
+
+    public async Task UpdateSuggestionsAsync(string query)
+    {
+        _suggestionCts?.Cancel();
+        _suggestionCts = null;
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            SearchSuggestions = [];
+            return;
+        }
+
+        using var cts = new CancellationTokenSource();
+        _suggestionCts = cts;
+        try
+        {
+            await Task.Delay(200, cts.Token);
+            var result = await StoreEdgeFDSuggestions.GetSearchSuggestion(
+                query, DeviceFamily.Desktop, _locale.Market, _locale.Language, cts.Token);
+            cts.Token.ThrowIfCancellationRequested();
+            if (!result.IsSuccess)
+                throw result.Exception;
+            SearchSuggestions = [.. result.Value.Suggestions, .. result.Value.Cards];
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to load search suggestions");
+        }
+        finally
+        {
+            if (ReferenceEquals(_suggestionCts, cts))
+                _suggestionCts = null;
+        }
+    }
+
+    /// <summary>Raven installs packages, which needs sideloading; offers to open the setting if it's off.</summary>
+    public async Task CheckSideloadingAsync()
+    {
+        if (SideloadingCheckService.IsSideloadingEnabled(_logger))
+            return;
+
+        _logger.LogWarning("Sideloading is disabled on this device");
+
+        if (await _dialogs.ConfirmAsync(
+                "Sideloading_DisabledTitle".GetLocalized(),
+                "Sideloading_DisabledMessage".GetLocalized(),
+                "Sideloading_EnableButton".GetLocalized(),
+                "Sideloading_CancelButton".GetLocalized()))
+        {
+            await Launcher.LaunchUriAsync(new Uri("ms-settings:developers"));
+        }
     }
 
     private void OnNavigated(object sender, NavigationEventArgs e)

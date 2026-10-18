@@ -3,10 +3,10 @@ using System.Diagnostics.CodeAnalysis;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
 using Raven.Contracts.Services;
-using Raven.Contracts.ViewModels;
 using Raven.Helpers;
 using Raven.ViewModels;
 using Raven.Views;
+using StoreListings.Library;
 
 namespace Raven.Services;
 
@@ -14,7 +14,9 @@ namespace Raven.Services;
 // https://github.com/microsoft/TemplateStudio/blob/main/docs/WinUI/navigation.md
 public class NavigationService : INavigationService
 {
-    private readonly IPageService _pageService;
+    private readonly PageService _pageService;
+    private readonly StoreCatalogService _catalog;
+    private readonly ILocaleService _locale;
     private object? _lastParameterUsed;
     private Frame? _frame;
 
@@ -40,17 +42,33 @@ public class NavigationService : INavigationService
         }
     }
 
-    public void NavigateToProductDetails(string productId)
+    public async Task OpenProductAsync(string productId, InstallerType installerType, CancellationToken cancellationToken)
     {
-        _frame?.Navigate(typeof(AppPage), productId);
+        var product = await _catalog.ProductOrBundleAsync(
+            productId,
+            installerType,
+            cancellationToken,
+            _locale.Market,
+            _locale.Language
+        );
+
+        // The token only guards the network calls; don't navigate for a caller that gave up.
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (product.IsBundle)
+            Frame?.Navigate(typeof(BundlesPage), (product.ProductInfo, product.BundleInfo));
+        else
+            Frame?.Navigate(typeof(AppPage), product.ProductInfo);
     }
 
     [MemberNotNullWhen(true, nameof(Frame), nameof(_frame))]
     public bool CanGoBack => Frame != null && Frame.CanGoBack;
 
-    public NavigationService(IPageService pageService)
+    public NavigationService(PageService pageService, StoreCatalogService catalog, ILocaleService locale)
     {
         _pageService = pageService;
+        _catalog = catalog;
+        _locale = locale;
     }
 
     private void RegisterFrameEvents()
@@ -73,12 +91,7 @@ public class NavigationService : INavigationService
     {
         if (CanGoBack)
         {
-            var vmBeforeNavigation = _frame.GetPageViewModel();
             _frame.GoBack();
-            if (vmBeforeNavigation is INavigationAware navigationAware)
-            {
-                navigationAware.OnNavigatedFrom();
-            }
 
             return true;
         }
@@ -86,7 +99,7 @@ public class NavigationService : INavigationService
         return false;
     }
 
-    public bool NavigateTo(string pageKey, object? parameter = null, bool clearNavigation = false)
+    public bool NavigateTo(string pageKey, object? parameter = null)
     {
         var pageType = _pageService.GetPageType(pageKey);
 
@@ -94,20 +107,15 @@ public class NavigationService : INavigationService
             _frame != null
             && (
                 _frame.Content?.GetType() != pageType
+                || pageType == typeof(MainPage)
                 || (parameter != null && !parameter.Equals(_lastParameterUsed))
             )
         )
         {
-            _frame.Tag = clearNavigation;
-            var vmBeforeNavigation = _frame.GetPageViewModel();
             var navigated = _frame.Navigate(pageType, parameter);
             if (navigated)
             {
                 _lastParameterUsed = parameter;
-                if (vmBeforeNavigation is INavigationAware navigationAware)
-                {
-                    navigationAware.OnNavigatedFrom();
-                }
             }
             return navigated;
         }
@@ -118,16 +126,9 @@ public class NavigationService : INavigationService
     {
         if (sender is Frame frame)
         {
-            var clearNavigation = (bool)frame.Tag;
-            if (clearNavigation)
-            {
+            _lastParameterUsed = e.Parameter;
+            if (e.SourcePageType == typeof(MainPage))
                 frame.BackStack.Clear();
-            }
-
-            if (frame.GetPageViewModel() is INavigationAware navigationAware)
-            {
-                navigationAware.OnNavigatedTo(e.Parameter);
-            }
 
             Navigated?.Invoke(sender, e);
         }

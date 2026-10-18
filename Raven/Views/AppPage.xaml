@@ -3,7 +3,6 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-    xmlns:helper="using:Raven.Helpers"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:models="using:StoreListings.Library"
     xmlns:shared="using:Raven.Views.Shared"
@@ -46,7 +45,6 @@
                         TintOpacity="0.4" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
-            <helper:StringToUriConverter x:Key="StringToUriConverter" />
             <Style x:Key="TransparentButtonStyle" TargetType="Button">
                 <Setter Property="Background" Value="Transparent" />
                 <Setter Property="BorderBrush" Value="Transparent" />
@@ -101,10 +99,10 @@
         <ScrollViewer>
             <Grid>
                 <StackPanel
-                    x:Name="LoadingOverlay"
                     HorizontalAlignment="Center"
                     VerticalAlignment="Center"
-                    Opacity="0.9">
+                    Opacity="0.9"
+                    Visibility="{x:Bind ViewModel.IsLoading, Mode=OneWay}">
                     <ProgressRing
                         Width="50"
                         Height="50"
@@ -125,9 +123,9 @@
                     </StackPanel>
                 </StackPanel>
                 <StackPanel
-                    x:Name="DisplayItem"
                     Margin="{StaticResource NavigationViewPageContentMargin}"
-                    Padding="16">
+                    Padding="16"
+                    Visibility="{x:Bind ViewModel.IsContentVisible, Mode=OneWay}">
                     <StackPanel Margin="0" Orientation="Vertical">
                         <!--  App Details Section  -->
                         <Grid>
@@ -140,7 +138,7 @@
                                     CornerRadius="10">
                                     <Image Stretch="Fill">
                                         <Image.Source>
-                                            <BitmapImage UriSource="{x:Bind AppData.LogoUrl, Mode=OneWay, Converter={StaticResource StringToUriConverter}}" />
+                                            <BitmapImage UriSource="{x:Bind ViewModel.AppData.LogoUrl, Mode=OneWay, Converter={StaticResource StringToUriConverter}}" />
                                         </Image.Source>
                                     </Image>
                                 </Border>
@@ -149,20 +147,20 @@
                                     <TextBlock
                                         FontSize="26"
                                         Style="{ThemeResource TitleTextBlockStyle}"
-                                        Text="{x:Bind AppData.Title, Mode=OneWay}" />
+                                        Text="{x:Bind ViewModel.AppData.Title, Mode=OneWay}" />
                                     <TextBlock
                                         FontSize="14"
                                         Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
-                                        Text="{x:Bind AppData.PublisherName, Mode=OneWay}" />
+                                        Text="{x:Bind ViewModel.AppData.PublisherName, Mode=OneWay}" />
                                     <!--  Rating and Category  -->
                                     <StackPanel
                                         Margin="0,12,0,0"
                                         Orientation="Horizontal"
-                                        Visibility="{x:Bind AppData.RatingCount, Converter={StaticResource HideElementConverter}, Mode=OneWay}">
+                                        Visibility="{x:Bind ViewModel.AppData.RatingCount, Converter={StaticResource HideElementConverter}, Mode=OneWay}">
                                         <TextBlock
                                             Margin="4,0"
                                             FontSize="14"
-                                            Text="{x:Bind AppData.Rating, Mode=OneWay, Converter={StaticResource OneDecimalPlaceConverter}}" />
+                                            Text="{x:Bind ViewModel.AppData.Rating, Mode=OneWay, Converter={StaticResource OneDecimalPlaceConverter}}" />
                                         <FontIcon
                                             FontFamily="{StaticResource SymbolThemeFontFamily}"
                                             FontSize="12"
@@ -173,7 +171,7 @@
                                             FontSize="14"
                                             Foreground="{ThemeResource DividerStrokeColorDefaultBrush}"
                                             Text="|" />
-                                        <TextBlock FontSize="14" Text="{x:Bind AppData.RatingCount, Mode=OneWay}" />
+                                        <TextBlock FontSize="14" Text="{x:Bind ViewModel.AppData.RatingCount, Mode=OneWay}" />
                                     </StackPanel>
                                 </StackPanel>
                             </StackPanel>
@@ -199,21 +197,18 @@
                                         </MenuFlyout.MenuFlyoutPresenterStyle>
                                         <!--  Checkbox-style toggle: custom template for consistent height/margin  -->
                                         <ToggleMenuFlyoutItem
-                                            x:Name="IgnoreDependencyFilterToggle"
                                             x:Uid="AppPage_BypassFilters"
-                                            Click="IgnoreDependencyFilterToggle_Click"
+                                            IsChecked="{x:Bind ViewModel.IgnoreDependencyFilter, Mode=TwoWay}"
                                             Style="{StaticResource CheckBoxToggleMenuFlyoutItemStyle}" />
                                         <ToggleMenuFlyoutItem
-                                            x:Name="InstallDependenciesSeparatelyToggle"
                                             x:Uid="AppPage_InstallDependenciesSeparately"
-                                            Click="InstallDependenciesSeparatelyToggle_Click"
+                                            IsChecked="{x:Bind ViewModel.InstallDependenciesSeparately, Mode=TwoWay}"
                                             Style="{StaticResource CheckBoxToggleMenuFlyoutItemStyle}" />
                                         <MenuFlyoutSeparator />
                                         <!--  Button-style item: custom template removes icon column, centers text  -->
                                         <MenuFlyoutItem
-                                            x:Name="CheckUpdate"
                                             x:Uid="AppPage_CheckUpdates"
-                                            Click="CheckUpdate_Click"
+                                            Command="{x:Bind ViewModel.CheckForUpdatesCommand}"
                                             Style="{StaticResource CenteredMenuFlyoutItemStyle}" />
                                     </MenuFlyout>
                                 </Button.Flyout>
@@ -232,7 +227,7 @@
                                 FontSize="14"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 MaxLines="2"
-                                Text="{x:Bind AppData.Description, Mode=OneWay}"
+                                Text="{x:Bind ViewModel.AppData.Description, Mode=OneWay}"
                                 TextTrimming="CharacterEllipsis"
                                 TextWrapping="Wrap" />
                         </Grid>
@@ -244,15 +239,19 @@
                             Height="40"
                             MinWidth="120"
                             Background="{ThemeResource AccentFillColorDefaultBrush}"
-                            Click="InstallButton_Click"
+                            Command="{x:Bind ViewModel.PrimaryActionCommand}"
+                            Content="{x:Bind ViewModel.PrimaryActionText, Mode=OneWay}"
                             FontSize="16"
-                            Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}">
+                            Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"
+                            Visibility="{x:Bind ViewModel.IsIdle, Mode=OneWay}">
                             <SplitButton.Flyout>
-                                <MenuFlyout x:Name="InstallButtonFlyout" FlyoutBase.ShouldConstrainToRootBounds="True" />
+                                <MenuFlyout
+                                    x:Name="InstallButtonFlyout"
+                                    FlyoutBase.ShouldConstrainToRootBounds="True"
+                                    Opening="InstallButtonFlyout_Opening" />
                             </SplitButton.Flyout>
                         </SplitButton>
                         <Button
-                            x:Name="ShareButton"
                             x:Uid="AppPage_ShareBtn"
                             Width="32"
                             Height="32"
@@ -263,7 +262,8 @@
                             VerticalContentAlignment="Center"
                             Background="Transparent"
                             BorderThickness="0"
-                            PointerEntered="ShareButton_PointerEntered">
+                            PointerEntered="ShareButton_PointerEntered"
+                            Visibility="{x:Bind ViewModel.IsIdle, Mode=OneWay}">
                             <FontIcon
                                 x:Name="ShareButtonIcon"
                                 FontFamily="{StaticResource SymbolThemeFontFamily}"
@@ -313,11 +313,10 @@
                     </StackPanel>
                     <!--  Progress button Section  -->
                     <Grid
-                        x:Name="ProgressSection"
                         Margin="6,0,0,0"
                         VerticalAlignment="Center"
                         ColumnSpacing="8"
-                        Visibility="Collapsed">
+                        Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
@@ -329,34 +328,31 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock
-                                    x:Name="StatusText"
                                     Grid.Column="0"
                                     HorizontalAlignment="Left"
-                                    Style="{ThemeResource CaptionTextBlockStyle}" />
+                                    Style="{ThemeResource CaptionTextBlockStyle}"
+                                    Text="{x:Bind ViewModel.StatusText, Mode=OneWay}" />
                                 <TextBlock
-                                    x:Name="DetailsText"
                                     Grid.Column="1"
                                     HorizontalAlignment="Right"
                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                    Style="{ThemeResource CaptionTextBlockStyle}" />
+                                    Style="{ThemeResource CaptionTextBlockStyle}"
+                                    Text="{x:Bind ViewModel.DetailsText, Mode=OneWay}" />
                             </Grid>
                             <ProgressBar
-                                x:Name="ProgressBar"
                                 VerticalAlignment="Center"
-                                IsIndeterminate="False"
+                                IsIndeterminate="{x:Bind ViewModel.IsProgressIndeterminate, Mode=OneWay}"
                                 Maximum="100"
                                 Minimum="0"
                                 ShowError="False"
                                 ShowPaused="False"
-                                Visibility="Visible"
-                                Value="{x:Bind UpdateService.Progress, Mode=OneWay}" />
+                                Value="{x:Bind ViewModel.Progress, Mode=OneWay}" />
                         </StackPanel>
                         <Button
-                            x:Name="StopButton"
                             x:Uid="AppPage_StopBtn"
                             Grid.Column="1"
                             VerticalAlignment="Center"
-                            Click="StopButton_Click"
+                            Command="{x:Bind ViewModel.StopCommand}"
                             Style="{StaticResource TransparentButtonStyle}">
                             <FontIcon FontFamily="{StaticResource SymbolThemeFontFamily}" Glyph="" />
                         </Button>
@@ -409,7 +405,7 @@
                                 <ItemsRepeater
                                     x:Name="ScreenshotRepeater"
                                     ElementPrepared="ScreenshotRepeater_ElementPrepared"
-                                    ItemsSource="{x:Bind AppData.Screenshots, Mode=OneWay}">
+                                    ItemsSource="{x:Bind ViewModel.AppData.Screenshots, Mode=OneWay}">
                                     <ItemsRepeater.Layout>
                                         <StackLayout Orientation="Horizontal" Spacing="24" />
                                     </ItemsRepeater.Layout>
@@ -484,7 +480,7 @@
                             Margin="24,24"
                             FontSize="14"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                            Text="{x:Bind AppData.Description, Mode=OneWay}"
+                            Text="{x:Bind ViewModel.AppData.Description, Mode=OneWay}"
                             TextWrapping="Wrap" />
                     </StackPanel>
                     <!--  More Details Section  -->
@@ -522,7 +518,7 @@
                                 Grid.Row="0"
                                 Grid.Column="1"
                                 Margin="0,5"
-                                Text="{x:Bind AppData.Size, Mode=OneWay}" />
+                                Text="{x:Bind ViewModel.AppData.Size, Mode=OneWay}" />
                             <!--  Version  -->
                             <TextBlock
                                 x:Uid="AppPage_Version"
@@ -534,7 +530,7 @@
                                 Grid.Row="1"
                                 Grid.Column="1"
                                 Margin="0,5"
-                                Text="{x:Bind AppData.Version, Mode=OneWay}" />
+                                Text="{x:Bind ViewModel.AppData.Version, Mode=OneWay}" />
                             <!--  Last Updated  -->
                             <TextBlock
                                 x:Uid="AppPage_LastUpdated"
@@ -546,7 +542,7 @@
                                 Grid.Row="2"
                                 Grid.Column="1"
                                 Margin="0,5"
-                                Text="{x:Bind AppData.LastUpdated, Mode=OneWay}" />
+                                Text="{x:Bind ViewModel.AppData.LastUpdated, Mode=OneWay}" />
                         </Grid>
                     </StackPanel>
                 </StackPanel>
@@ -554,8 +550,9 @@
         </ScrollViewer>
         <!--  Error State  -->
         <shared:ErrorPanelControl
-            x:Name="ErrorPanel"
-            Visibility="Collapsed" />
+            x:Uid="Network_Offline"
+            Glyph="&#xF384;"
+            Visibility="{x:Bind ViewModel.IsOffline, Mode=OneWay}" />
         <!--  Lightbox overlay  -->
         <Grid x:Name="LightboxOverlay" Visibility="Collapsed">
             <Rectangle Tapped="LightboxBackdrop_Tapped">

@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Text.Json.Serialization;
 using StoreListings.Library;
 using Raven.Helpers;
@@ -35,21 +36,10 @@ public partial class DownloadItem : INotifyPropertyChanged
         public string Message { get; set; } = string.Empty;
         public int HResult { get; set; }
         public int InnerHResult { get; set; }
+        public int? ExtendedHResult { get; set; }
     }
 
-    private DateTime _lastAccessedAt = DateTime.Now;
-    public DateTime LastAccessedAt
-    {
-        get => _lastAccessedAt;
-        set
-        {
-            if (_lastAccessedAt != value)
-            {
-                _lastAccessedAt = value;
-                OnPropertyChanged();
-            }
-        }
-    }
+    public DateTime LastAccessedAt { get; set; } = DateTime.Now;
 
     private string? _storeVersion;
     public string? StoreVersion
@@ -146,6 +136,7 @@ public partial class DownloadItem : INotifyPropertyChanged
                 _status = value;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(StatusText));
+                OnPropertyChanged(nameof(IsActive));
             }
         }
     }
@@ -170,51 +161,11 @@ public partial class DownloadItem : INotifyPropertyChanged
         }
     }
 
-    public void SetProgressSilent(double value) => _progress = value;
-
-    // Silent write for the per-progress-tick "touch": nothing binds LastAccessedAt (it is
-    // only read for sort order at load and during JSON saves), so raising PropertyChanged
-    // for it on every throttled progress tick was pure dispatcher/event churn.
-    public void SetLastAccessedAtSilent(DateTime value) => _lastAccessedAt = value;
-
-    private List<DownloadedFile> _downloadedFiles = [];
-
-    /// <summary>
-    /// List of downloaded files with optional computed hash.
-    /// </summary>
-    public List<DownloadedFile> DownloadedFiles
-    {
-        get => _downloadedFiles;
-        set
-        {
-            if (_downloadedFiles != value)
-            {
-                _downloadedFiles = value;
-                OnPropertyChanged();
-                OnPropertyChanged(nameof(DownloadedFilePaths));
-            }
-        }
-    }
+    public List<DownloadedFile> DownloadedFiles { get; set; } = [];
 
     [JsonIgnore]
-    public List<string> DownloadedFilePaths
-    {
-        get
-        {
-            if (!string.IsNullOrWhiteSpace(DownloadPath) && Directory.Exists(DownloadPath))
-            {
-                try
-                {
-                    return Directory.GetFiles(DownloadPath, "*", SearchOption.AllDirectories).ToList();
-                }
-                catch
-                {
-                   // Fallback to memory list if directory access fails
-                }
-            }
-            return DownloadedFiles.Select(f => f.Path).ToList();
-        }
-    }
+    public bool IsActive => Status is DownloadStatus.Pending or DownloadStatus.Downloading
+        or DownloadStatus.Installing or DownloadStatus.Cancelling;
 
     public InstallerType InstallerType { get; set; }
 
@@ -249,60 +200,50 @@ public partial class DownloadItem : INotifyPropertyChanged
     public PersistedInstallError? PersistedError { get; set; }
 
     [JsonIgnore]
-    public string FailureReason
-    {
-        get
-        {
-            if (LastInstallError == null) return string.Empty;
-            return Raven.Helpers.InstallHelper.GetFriendlyErrorMessage(LastInstallError);
-        }
-    }
+    public string FailureReason =>
+        LastInstallError is { } error ? InstallErrorMessages.GetFriendlyErrorMessage(error) : string.Empty;
 
+    /// <summary>
+    /// The last install error, rebuilt from <see cref="PersistedError"/> on every read. The types
+    /// and HRESULTs the install-failure dialog classifies by survive the round trip.
+    /// </summary>
     [JsonIgnore]
     public Exception? LastInstallError
     {
-        get
-        {
-            if (PersistedError == null) return null;
-            var err = PersistedError;
-            if (err.ExceptionType == nameof(System.Runtime.InteropServices.COMException))
-                return new System.Runtime.InteropServices.COMException(err.Message, err.HResult);
-                
-            if (err.ExceptionType == nameof(UnauthorizedAccessException))
-                return new UnauthorizedAccessException(err.Message);
-
-            if (err.ExceptionType == nameof(InvalidOperationException))
+        get => PersistedError is not { } err
+            ? null
+            : err.ExceptionType switch
             {
-                if (err.InnerHResult != 0)
-                    return new InvalidOperationException(err.Message, new System.Runtime.InteropServices.COMException(err.Message, err.InnerHResult));
-                return new InvalidOperationException(err.Message);
-            }
-
-            return new Exception(err.Message) { HResult = err.HResult };
-        }
+                nameof(COMException) => new COMException(err.Message, err.HResult),
+                nameof(UnauthorizedAccessException) => new UnauthorizedAccessException(err.Message),
+                nameof(PackageDeploymentException) => new PackageDeploymentException(
+                    err.InnerHResult,
+                    err.ExtendedHResult,
+                    err.Message,
+                    new COMException(err.Message, err.InnerHResult)
+                ),
+                nameof(InvalidOperationException) when err.InnerHResult != 0 =>
+                    new InvalidOperationException(err.Message, new COMException(err.Message, err.InnerHResult)),
+                nameof(InvalidOperationException) => new InvalidOperationException(err.Message),
+                _ => new Exception(err.Message) { HResult = err.HResult },
+            };
         set
         {
-            if (value == null)
-            {
-                PersistedError = null;
-                OnPropertyChanged(nameof(LastInstallError));
-                OnPropertyChanged(nameof(FailureReason));
-                return;
-            }
-            
-            var persisted = new PersistedInstallError
-            {
-                ExceptionType = value.GetType().Name,
-                Message = value.Message,
-                HResult = value.HResult
-            };
-
-            if (value is InvalidOperationException { InnerException: System.Runtime.InteropServices.COMException inner })
-            {
-                persisted.InnerHResult = inner.HResult;
-            }
-            
-            PersistedError = persisted;
+            PersistedError = value is null
+                ? null
+                : new PersistedInstallError
+                {
+                    ExceptionType = value.GetType().Name,
+                    Message = value.Message,
+                    HResult = value.HResult,
+                    InnerHResult = value switch
+                    {
+                        PackageDeploymentException pde => pde.OuterHResult,
+                        InvalidOperationException { InnerException: COMException inner } => inner.HResult,
+                        _ => 0,
+                    },
+                    ExtendedHResult = (value as PackageDeploymentException)?.ExtendedHResult,
+                };
             OnPropertyChanged(nameof(LastInstallError));
             OnPropertyChanged(nameof(FailureReason));
         }
@@ -354,53 +295,8 @@ public partial class DownloadItem : INotifyPropertyChanged
             _ => "Status_Unknown".GetLocalized(),
         };
 
-    private long? _receivedBytes;
-
-    [JsonIgnore]
-    public long? ReceivedBytes
-    {
-        get => _receivedBytes;
-        set
-        {
-            if (_receivedBytes != value)
-            {
-                _receivedBytes = value;
-                // Don't fire PropertyChanged for bytes - it's too frequent.
-                // ProgressDetailsText is computed on-demand when needed.
-            }
-        }
-    }
-
-    private long? _totalBytes;
-
-    [JsonIgnore]
-    public long? TotalBytes
-    {
-        get => _totalBytes;
-        set
-        {
-            if (_totalBytes != value)
-            {
-                _totalBytes = value;
-                // Don't fire PropertyChanged for bytes - it's too frequent.
-            }
-        }
-    }
-
-    [JsonIgnore]
-    public string ProgressDetailsText
-    {
-        get
-        {
-            if (TotalBytes is null or <= 0 || ReceivedBytes is null or < 0)
-                return string.Empty;
-
-            return $" � {FormatBytes((long)ReceivedBytes)} / {FormatBytes((long)TotalBytes)}";
-        }
-    }
-
-    // Stores the full details text (e.g., "45% � 500 MB / 1.2 GB") for display.
-    // Updated by DownloadHelper; survives page navigation.
+    // Stores the full details text (e.g., "45% • 500 MB / 1.2 GB") for display.
+    // Updated by DownloadItemJobReporter; survives page navigation.
     private string _displayDetailsText = string.Empty;
 
     [JsonIgnore]
@@ -415,26 +311,6 @@ public partial class DownloadItem : INotifyPropertyChanged
                 OnPropertyChanged();
             }
         }
-    }
-
-    /// <summary>
-    /// Update display details text without firing PropertyChanged. Use when nobody is observing.
-    /// </summary>
-    public void SetDisplayDetailsTextSilent(string value) => _displayDetailsText = value;
-
-    private static string FormatBytes(long bytes)
-    {
-        const double KB = 1024.0;
-        const double MB = KB * 1024.0;
-        const double GB = MB * 1024.0;
-
-        if (bytes >= GB)
-            return $"{bytes / GB:0.#} GB";
-        if (bytes >= MB)
-            return $"{bytes / MB:0.#} MB";
-        if (bytes >= KB)
-            return $"{bytes / KB:0.#} KB";
-        return $"{bytes} B";
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;

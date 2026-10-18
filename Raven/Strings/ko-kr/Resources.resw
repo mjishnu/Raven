@@ -135,9 +135,6 @@
   <data name="Shell_Downloads.Content" xml:space="preserve">
     <value>다운로드</value>
   </data>
-  <data name="Shell_App.Content" xml:space="preserve">
-    <value>Apps</value>
-  </data>
   <data name="Shell_SearchBox.PlaceholderText" xml:space="preserve">
     <value>검색</value>
   </data>
@@ -227,9 +224,6 @@
   </data>
   <data name="Settings_DiagnosticsLogsButton.Content" xml:space="preserve">
     <value>로그 폴더 열기</value>
-  </data>
-  <data name="Settings_AppUpdates.Text" xml:space="preserve">
-    <value>응용 프로그램 업데이트</value>
   </data>
   <data name="Settings_AppUpdatesButton.Content" xml:space="preserve">
     <value>업데이트 확인</value>
@@ -378,9 +372,6 @@
   <data name="AdvancedSearch_Placeholder_Pfn" xml:space="preserve">
     <value>예시: Microsoft.WindowsTerminal_8wekyb3d8bbwe</value>
   </data>
-  <data name="AdvancedSearch_Placeholder_Default" xml:space="preserve">
-    <value>검색할 값 입력</value>
-  </data>
   <data name="AdvancedSearch_Error_EmptyQuery" xml:space="preserve">
     <value>검색할 값을 입력해 주세요.</value>
   </data>
@@ -435,9 +426,6 @@
   <data name="AppPage_Error_UpdateCheckFailed" xml:space="preserve">
     <value>업데이트를 확인하지 못했습니다: {0}</value>
   </data>
-  <data name="AppPage_Error_OperationCanceled" xml:space="preserve">
-    <value>작업이 취소되었습니다.</value>
-  </data>
   <data name="AppPage_Error_NotSupportedTitle" xml:space="preserve">
     <value>앱이 지원되지 않음</value>
   </data>
@@ -479,9 +467,6 @@
   </data>
   <data name="AppPage_Error_UnsupportedTypeMsg" xml:space="preserve">
     <value>이 앱은 Raven이 아직 지원하지 않는 설치 프로그램 유형을 사용합니다.</value>
-  </data>
-  <data name="AppPage_Error_FailedToInstall" xml:space="preserve">
-    <value>설치에 실패했습니다.</value>
   </data>
   <data name="AppPage_Error_UnableToOpenTitle" xml:space="preserve">
     <value>앱을 열 수 없습니다</value>
@@ -575,15 +560,6 @@
   <data name="Download_Status_Stalled" xml:space="preserve">
     <value>오류: 다운로드가 중단되었으며 재시도 횟수가 모두 소진되었습니다.</value>
   </data>
-  <data name="Download_Status_FailedRetries" xml:space="preserve">
-    <value>오류: 재시도 후 다운로드에 실패했습니다.</value>
-  </data>
-  <data name="Download_Status_Canceled" xml:space="preserve">
-    <value>다운로드가 취소되었습니다.</value>
-  </data>
-  <data name="Download_Status_Completed" xml:space="preserve">
-    <value>다운로드 완료되었습니다.</value>
-  </data>
   <data name="Download_Status_MissingPackage" xml:space="preserve">
     <value>설치 실패: 메인 패키지가 누락되었습니다.</value>
   </data>
@@ -661,15 +637,6 @@
   </data>
   <data name="Download_Status_Fetching" xml:space="preserve">
     <value>다운로드 URL 가져오기</value>
-  </data>
-  <data name="Download_Status_Downloading" xml:space="preserve">
-    <value>다운로드 중</value>
-  </data>
-  <data name="Download_Status_Installing" xml:space="preserve">
-    <value>설치 중</value>
-  </data>
-  <data name="Download_Status_Cancelling" xml:space="preserve">
-    <value>취소 중</value>
   </data>
   <data name="InstallationsPage_Header.Text" xml:space="preserve">
     <value>패키지 설치</value>
@@ -938,5 +905,11 @@ Windows 설정에서 개발자 모드를 켜서 활성화할 수 있습니다.</
   </data>
   <data name="Install_Error_DeferredInstallDescription" xml:space="preserve">
     <value>The application is currently running. We will securely prepare the update now, and it will be applied automatically the next time the app is closed or restarted.</value>
+  </data>
+  <data name="Network_Offline.Title" xml:space="preserve">
+    <value>인터넷 연결 없음</value>
+  </data>
+  <data name="Network_Offline.Subtitle" xml:space="preserve">
+    <value>네트워크 설정을 확인한 후 다시 시도하세요.</value>
   </data>
 </root>

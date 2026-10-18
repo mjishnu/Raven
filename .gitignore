@@ -204,6 +204,9 @@ PublishScripts/
 **/[Pp]ackages/*
 # except build/, which is used as an MSBuild target.
 !**/[Pp]ackages/build/
+# and Raven.Core's Packages feature folders, which are source code, not NuGet output.
+!/Raven.Core/Packages/*
+!/Raven.Core.Tests/Packages/*
 # Uncomment if necessary however generally it will be regenerated when needed
 #!**/[Pp]ackages/repositories.config
 # NuGet v3's project.json files produces more ignorable files

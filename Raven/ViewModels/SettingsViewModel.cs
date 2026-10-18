@@ -1,8 +1,10 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Reflection;
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
 using Raven.Contracts.Services;
 using Raven.Helpers;
@@ -16,6 +18,9 @@ public partial class SettingsViewModel : ObservableRecipient
     private readonly IThemeSelectorService _themeSelectorService;
     private readonly ILocaleService _localeService;
     private readonly IArchitectureSelectorService _architectureSelectorService;
+    private readonly DownloadManagerService _downloads;
+    private readonly IDialogService _dialogs;
+    private readonly ILogger<SettingsViewModel> _logger;
     private bool _isInitialized;
 
     [ObservableProperty]
@@ -36,10 +41,9 @@ public partial class SettingsViewModel : ObservableRecipient
     [ObservableProperty]
     public partial bool ShowRelaunchPrompt { get; set; }
 
-    // Language/Market that were active when the app started. A relaunch is needed only when the
-    // current selection differs from these, because already-loaded XAML strings don't re-localize.
+    // The language active when the app started. A relaunch is needed only when the selection
+    // differs from it, because already-loaded XAML strings don't re-localize.
     private readonly Lang _initialLanguage;
-    private readonly Market _initialMarket;
 
     private readonly List<(string DisplayName, Market Value)> _marketItems;
     private readonly List<(string DisplayName, Lang Value)> _languageItems;
@@ -71,19 +75,24 @@ public partial class SettingsViewModel : ObservableRecipient
     public SettingsViewModel(
         IThemeSelectorService themeSelectorService,
         ILocaleService localeService,
-        IArchitectureSelectorService architectureSelectorService
+        IArchitectureSelectorService architectureSelectorService,
+        DownloadManagerService downloads,
+        IDialogService dialogs,
+        ILogger<SettingsViewModel> logger
     )
     {
         _themeSelectorService = themeSelectorService;
         _localeService = localeService;
         _architectureSelectorService = architectureSelectorService;
+        _downloads = downloads;
+        _dialogs = dialogs;
+        _logger = logger;
         // Property setters are safe before _isInitialized is set: the On*Changed handlers
         // return early until then, and nothing is subscribed to PropertyChanged yet.
         ElementTheme = _themeSelectorService.Theme;
         VersionDescription = GetVersionDescription();
 
         _initialLanguage = _localeService.Language;
-        _initialMarket = _localeService.Market;
 
         _marketItems = Enum.GetValues<Market>()
             .Select(m => (GetMarketDisplayName(m), m))
@@ -191,9 +200,23 @@ public partial class SettingsViewModel : ObservableRecipient
         }
     }
 
-    public async Task ResetAppToDefaultAsync()
+    [RelayCommand]
+    private Task CheckForAppUpdatesAsync() => _dialogs.ShowAppUpdatesAsync();
+
+    [RelayCommand]
+    private async Task ResetAppAsync()
     {
-        DownloadManagerService.Instance.ResetAllDownloads(deleteFiles: true);
+        var confirmed = await _dialogs.ConfirmAsync(
+            "Settings_ResetDialogTitle".GetLocalized(),
+            "Settings_ResetDialogContent".GetLocalized(),
+            "Settings_ResetDialogPrimary".GetLocalized(),
+            "Settings_ResetDialogCancel".GetLocalized(),
+            isDestructive: true
+        );
+        if (!confirmed)
+            return;
+
+        _downloads.ResetAllDownloads(deleteFiles: true);
 
         await _themeSelectorService.SetThemeAsync(ElementTheme.Default);
         ElementTheme = _themeSelectorService.Theme;
@@ -215,6 +238,19 @@ public partial class SettingsViewModel : ObservableRecipient
         );
 
         Microsoft.Windows.AppLifecycle.AppInstance.Restart(string.Empty);
+    }
+
+    [RelayCommand]
+    private void OpenLogsFolder()
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo { FileName = AppLogPaths.EnsureLogDirectory(), UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to open logs folder");
+        }
     }
 
     private static string GetVersionDescription()

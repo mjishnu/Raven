@@ -10,18 +10,19 @@ public class NavigationViewService : INavigationViewService
 {
     private readonly INavigationService _navigationService;
 
-    private readonly IPageService _pageService;
+    private readonly PageService _pageService;
+
+    private readonly MainViewModel _home;
 
     private NavigationView? _navigationView;
 
-    public IList<object>? MenuItems => _navigationView?.MenuItems;
-
     public object? SettingsItem => _navigationView?.SettingsItem;
 
-    public NavigationViewService(INavigationService navigationService, IPageService pageService)
+    public NavigationViewService(INavigationService navigationService, PageService pageService, MainViewModel home)
     {
         _navigationService = navigationService;
         _pageService = pageService;
+        _home = home;
     }
 
     [MemberNotNull(nameof(_navigationView))]
@@ -30,15 +31,6 @@ public class NavigationViewService : INavigationViewService
         _navigationView = navigationView;
         _navigationView.BackRequested += OnBackRequested;
         _navigationView.ItemInvoked += OnItemInvoked;
-    }
-
-    public void UnregisterEvents()
-    {
-        if (_navigationView != null)
-        {
-            _navigationView.BackRequested -= OnBackRequested;
-            _navigationView.ItemInvoked -= OnItemInvoked;
-        }
     }
 
     public NavigationViewItem? GetSelectedItem(Type pageType)
@@ -69,14 +61,12 @@ public class NavigationViewService : INavigationViewService
 
             if (selectedItem?.GetValue(NavigationHelper.NavigateToProperty) is string pageKey)
             {
-                // For MainViewModel, reset cache and clear back stack directly
-                if (pageKey.Contains("MainViewModel"))
+                if (pageKey == typeof(MainViewModel).FullName)
                 {
-                    App.GetService<MainViewModel>().HasCachedResults = false;
-                    _navigationService.Frame?.Navigate(_pageService.GetPageType(pageKey));
+                    // Choosing Home from the menu starts it over: default filters, fresh results.
+                    _home.SetFilters(0, 0);
+                    _home.HasCachedResults = false;
                 }
-
-                // Navigate to the page
                 _navigationService.NavigateTo(pageKey);
             }
         }
