@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
+using Microsoft.Extensions.Options;
 using Microsoft.UI.Dispatching;
 using Raven.Core.Persistence;
 using Raven.Helpers;
@@ -20,11 +21,18 @@ public class DownloadManagerService : IDownloadRecordStore
     private readonly Task _loadTask;
     private readonly ConcurrentDictionary<string, CancellationTokenSource> _cancellationTokens = new();
     private readonly ConcurrentDictionary<string, bool> _cancellationRequested = new();
+    // Set when Downloads.json couldn't be read: saving the partial in-memory list would replace the
+    // user's file, so this session doesn't save it.
+    private volatile bool _loadFailed;
 
-    public DownloadManagerService(DispatcherQueue dispatcher, IPersistentListStore<DownloadItem> fileStore)
+    public DownloadManagerService(
+        DispatcherQueue dispatcher,
+        IPersistentListStore<DownloadItem> fileStore,
+        IOptions<PackageDownloaderOptions> downloaderOptions)
     {
         _dispatcher = dispatcher;
         _fileStore = fileStore;
+        DownloadsRootFolder = downloaderOptions.Value.DownloadsRoot;
         // No UI observers exist until EnsureLoaded returns. Keep startup file I/O off the UI thread.
         _loadTask = Task.Run(async () =>
         {
@@ -34,6 +42,7 @@ public class DownloadManagerService : IDownloadRecordStore
             }
             catch (Exception ex)
             {
+                _loadFailed = true;
                 Debug.WriteLine($"Error loading downloads: {ex.Message}");
             }
         });
@@ -46,7 +55,8 @@ public class DownloadManagerService : IDownloadRecordStore
 
     private void EnsureLoaded() => _loadTask.GetAwaiter().GetResult();
 
-    public static string GetDownloadsRootFolder() => PackageDownloader.DefaultDownloadsRoot;
+    /// <summary>The folder that holds one download folder per app.</summary>
+    public string DownloadsRootFolder { get; }
 
     public DownloadItem? GetDownload(string productId)
     {
@@ -55,28 +65,32 @@ public class DownloadManagerService : IDownloadRecordStore
             return _items.GetValueOrDefault(productId);
     }
 
-    public DownloadItem AddDownload(ProductData productInfo)
+    public DownloadItem AddDownload(ProductData productInfo) =>
+        Add(new DownloadItem
+        {
+            ProductId = productInfo.ProductId,
+            Title = productInfo.Title,
+            LogoUrl = productInfo.Logo?.Url,
+            PublisherName = productInfo.PublisherName,
+            RevisionId = productInfo.RevisionId,
+            InstallerType = productInfo.InstallerType,
+            PackageFamilyName = productInfo.PackageFamilyName,
+            Status = DownloadStatus.Downloading,
+            LastAccessedAt = DateTime.Now,
+            ProductInfo = productInfo,
+        });
+
+    /// <summary>Registers the item now and inserts its row on the UI thread; an existing record wins.</summary>
+    private DownloadItem Add(DownloadItem newItem)
     {
         EnsureLoaded();
         DownloadItem item;
         lock (_lock)
         {
-            if (_items.TryGetValue(productInfo.ProductId, out var existing))
+            if (_items.TryGetValue(newItem.ProductId, out var existing))
                 return existing;
 
-            item = new DownloadItem
-            {
-                ProductId = productInfo.ProductId,
-                Title = productInfo.Title,
-                LogoUrl = productInfo.Logo?.Url,
-                PublisherName = productInfo.PublisherName,
-                RevisionId = productInfo.RevisionId,
-                InstallerType = productInfo.InstallerType,
-                PackageFamilyName = productInfo.PackageFamilyName,
-                Status = DownloadStatus.Downloading,
-                LastAccessedAt = DateTime.Now,
-                ProductInfo = productInfo,
-            };
+            item = newItem;
             _items.Add(item.ProductId, item);
         }
 
@@ -168,13 +182,6 @@ public class DownloadManagerService : IDownloadRecordStore
         });
     }
 
-    public void SetDownloadPath(string productId, string downloadPath) => _dispatcher.RunOnUIThread(() =>
-    {
-        if (GetDownload(productId) is not { } item || item.DownloadPath == downloadPath)
-            return;
-        item.DownloadPath = downloadPath;
-        Flush();
-    });
 
     public void SetLastError(string productId, Exception? error)
     {
@@ -243,13 +250,24 @@ public class DownloadManagerService : IDownloadRecordStore
         (_cancellationTokens.TryGetValue(productId, out var cts) && cts.IsCancellationRequested)
         || _cancellationRequested.ContainsKey(productId);
 
-    public DownloadRecordSnapshot? GetRecord(string productId)
+    // ── IDownloadRecordStore ─────────────────────────────────────
+    // File entries are plain metadata, not observable UI state. Keep writes synchronous under
+    // _lock so the pipeline can immediately read a newly recorded file/hash on a background thread.
+
+    public DownloadRecordSnapshot EnsureRecord(string productId, string title, InstallerType installerType, string? packageFamilyName)
     {
-        EnsureLoaded();
+        var item = Add(new DownloadItem
+        {
+            ProductId = productId,
+            Title = title,
+            InstallerType = installerType,
+            PackageFamilyName = packageFamilyName,
+            Status = DownloadStatus.Downloading,
+            LastAccessedAt = DateTime.Now,
+        });
+
         lock (_lock)
         {
-            if (!_items.TryGetValue(productId, out var item))
-                return null;
             return new DownloadRecordSnapshot(
                 item.ProductId, item.Title, item.InstallerType, item.PackageFamilyName,
                 item.DownloadedFiles.Select(f => new DownloadedFileInfo(f.Path, f.Hash, f.IsMainPackage)).ToList()
@@ -257,9 +275,7 @@ public class DownloadManagerService : IDownloadRecordStore
         }
     }
 
-    // File entries are plain metadata, not observable UI state. Keep writes synchronous under
-    // _lock so the pipeline can immediately read a newly recorded file/hash on a background thread.
-    public string? GetDownloadedFileHash(string productId, string filePath)
+    public string? GetFileHash(string productId, string filePath)
     {
         EnsureLoaded();
         lock (_lock)
@@ -267,7 +283,38 @@ public class DownloadManagerService : IDownloadRecordStore
                 f => string.Equals(f.Path, filePath, StringComparison.OrdinalIgnoreCase))?.Hash;
     }
 
-    public void AddDownloadedFile(string productId, string filePath, string? hash, bool isMainPackage)
+    public void DownloadStarted(string productId, string downloadPath, IReadOnlySet<string> expectedPaths)
+    {
+        EnsureLoaded();
+        int removed;
+        lock (_lock)
+            removed = _items.GetValueOrDefault(productId)?.DownloadedFiles.RemoveAll(f => !expectedPaths.Contains(f.Path)) ?? 0;
+        if (removed > 0)
+            SaveDownloadsThrottled();
+
+        _dispatcher.RunOnUIThread(() =>
+        {
+            if (GetDownload(productId) is not { } item || item.DownloadPath == downloadPath)
+                return;
+            item.DownloadPath = downloadPath;
+            Flush();
+        });
+    }
+
+    public void ForgetFile(string productId, string filePath)
+    {
+        EnsureLoaded();
+        lock (_lock)
+        {
+            var removed = _items.GetValueOrDefault(productId)?.DownloadedFiles.RemoveAll(
+                f => string.Equals(f.Path, filePath, StringComparison.OrdinalIgnoreCase)) ?? 0;
+            if (removed == 0)
+                return;
+        }
+        SaveDownloadsThrottled();
+    }
+
+    public void FileVerified(string productId, string filePath, string? hash, bool isMainPackage)
     {
         EnsureLoaded();
         lock (_lock)
@@ -281,49 +328,8 @@ public class DownloadManagerService : IDownloadRecordStore
             else
             {
                 existing.IsMainPackage = isMainPackage;
-                if (!string.IsNullOrWhiteSpace(hash))
-                    existing.Hash = hash;
+                existing.Hash = hash;
             }
-        }
-        if (!string.IsNullOrWhiteSpace(hash))
-            SaveDownloadsThrottled();
-    }
-
-    public void ClearDownloadedFileHash(string productId, string filePath)
-    {
-        EnsureLoaded();
-        lock (_lock)
-        {
-            var existing = _items.GetValueOrDefault(productId)?.DownloadedFiles.FirstOrDefault(
-                f => string.Equals(f.Path, filePath, StringComparison.OrdinalIgnoreCase));
-            if (existing?.Hash is null)
-                return;
-            existing.Hash = null;
-        }
-        SaveDownloadsThrottled();
-    }
-
-    public void RemoveDownloadedFileEntry(string productId, string filePath)
-    {
-        EnsureLoaded();
-        lock (_lock)
-        {
-            var removed = _items.GetValueOrDefault(productId)?.DownloadedFiles.RemoveAll(
-                f => string.Equals(f.Path, filePath, StringComparison.OrdinalIgnoreCase)) ?? 0;
-            if (removed == 0)
-                return;
-        }
-        SaveDownloadsThrottled();
-    }
-
-    public void RemoveObsoleteFileEntries(string productId, HashSet<string> validPaths)
-    {
-        EnsureLoaded();
-        lock (_lock)
-        {
-            var removed = _items.GetValueOrDefault(productId)?.DownloadedFiles.RemoveAll(f => !validPaths.Contains(f.Path)) ?? 0;
-            if (removed == 0)
-                return;
         }
         SaveDownloadsThrottled();
     }
@@ -346,6 +352,9 @@ public class DownloadManagerService : IDownloadRecordStore
 
     private async Task SaveDownloadsAsync()
     {
+        if (_loadFailed)
+            return;
+
         List<DownloadItem> snapshot;
         lock (_lock)
             snapshot = _items.Values.ToList();
@@ -422,11 +431,11 @@ public class DownloadManagerService : IDownloadRecordStore
         Flush();
     });
 
-    private static void DeleteDownloadsRootFolder()
+    private void DeleteDownloadsRootFolder()
     {
         try
         {
-            var root = GetDownloadsRootFolder();
+            var root = DownloadsRootFolder;
             if (Directory.Exists(root))
                 Directory.Delete(root, recursive: true);
         }
@@ -436,7 +445,7 @@ public class DownloadManagerService : IDownloadRecordStore
         }
     }
 
-    private static void DeleteDownloadedFiles(DownloadItem item)
+    private void DeleteDownloadedFiles(DownloadItem item)
     {
         try
         {
@@ -458,7 +467,7 @@ public class DownloadManagerService : IDownloadRecordStore
                 }
             }
 
-            var root = GetDownloadsRootFolder();
+            var root = DownloadsRootFolder;
             if (Directory.Exists(root) && !Directory.EnumerateFileSystemEntries(root).Any())
                 Directory.Delete(root);
         }
@@ -477,6 +486,7 @@ public class DownloadManagerService : IDownloadRecordStore
                 {
                     PackageDownloadFailure.Stalled => "Download_Status_Stalled".GetLocalized(),
                     PackageDownloadFailure.MissingPackage => "Download_Status_MissingPackage".GetLocalized(),
+                    PackageDownloadFailure.HashMismatch => "Download_Status_HashMismatch".GetLocalized(),
                     _ => pde.Message,
                 }
             )

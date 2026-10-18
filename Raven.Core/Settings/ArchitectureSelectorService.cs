@@ -5,31 +5,26 @@ namespace Raven.Core.Settings;
 
 public class ArchitectureSelectorService : IArchitectureSelectorService
 {
-    private const string ArchitectureSettingsKey = "PreferredArchitectureRid";
-
-    private readonly ILocalSettingsService _localSettingsService;
+    private readonly ISettingsStore _settings;
 
     public string SelectedArchRid { get; private set; } = SystemInfo.GetSystemArchRid();
 
     public StoreEdgeFDArch SelectedStoreEdgeArchitecture => SystemInfo.ToStoreEdgeFDArch(SelectedArchRid);
 
-    public ArchitectureSelectorService(ILocalSettingsService localSettingsService)
+    public ArchitectureSelectorService(ISettingsStore settings)
     {
-        _localSettingsService = localSettingsService;
+        _settings = settings;
     }
 
     public async Task InitializeAsync()
     {
-        var savedArchRid = await _localSettingsService.ReadSettingAsync<string>(ArchitectureSettingsKey);
+        var savedArchRid = await _settings.GetAsync(RavenSettings.PreferredArchitecture);
 
-        if (TryNormalizeArchRid(savedArchRid, out var normalizedSavedArch))
-        {
-            SelectedArchRid = normalizedSavedArch;
-            return;
-        }
-
-        SelectedArchRid = SystemInfo.GetSystemArchRid();
-        await _localSettingsService.SaveSettingAsync(ArchitectureSettingsKey, SelectedArchRid);
+        // A missing or unknown value means "this device's architecture"; it is saved only when the
+        // user picks one.
+        SelectedArchRid = TryNormalizeArchRid(savedArchRid, out var normalizedSavedArch)
+            ? normalizedSavedArch
+            : SystemInfo.GetSystemArchRid();
     }
 
     public async Task SetSelectedArchitectureAsync(StoreEdgeFDArch architecture)
@@ -39,13 +34,13 @@ public class ArchitectureSelectorService : IArchitectureSelectorService
             return;
 
         SelectedArchRid = archRid;
-        await _localSettingsService.SaveSettingAsync(ArchitectureSettingsKey, SelectedArchRid);
+        await _settings.SetAsync(RavenSettings.PreferredArchitecture, SelectedArchRid);
     }
 
     public async Task ResetToDefaultAsync()
     {
         SelectedArchRid = SystemInfo.GetSystemArchRid();
-        await _localSettingsService.SaveSettingAsync(ArchitectureSettingsKey, SelectedArchRid);
+        await _settings.SetAsync(RavenSettings.PreferredArchitecture, SelectedArchRid);
     }
 
     private static bool TryNormalizeArchRid(string? archRid, out string normalized)

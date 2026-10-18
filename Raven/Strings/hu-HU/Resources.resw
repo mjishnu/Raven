@@ -561,6 +561,9 @@
   <data name="Download_Status_MissingPackage" xml:space="preserve">
     <value>A telepítés sikertelen: a fő csomag hiányzik.</value>
   </data>
+  <data name="Download_Status_HashMismatch" xml:space="preserve">
+    <value>A letöltés sikertelen: a fájl nem egyezik a közzétett ellenőrzőösszeggel.</value>
+  </data>
   <data name="Install_Error_ConflictingVersion" xml:space="preserve">
     <value>Egy újabb vagy ugyanaz a verzió már telepítve van.</value>
   </data>

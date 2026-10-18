@@ -82,7 +82,7 @@ dotnet_diagnostic.CA1859.severity = none
 # UI workflow logs are infrequent; generated hot-path logging is kept in Core.
 dotnet_diagnostic.CA1848.severity = none
 
-[Raven.Core/{Jobs/PackageJobRunner,Installation/AppPackageInstaller,Installation/CustomAppPackageInstaller,Downloads/DownloadUrlResolver}.cs]
+[Raven.Core/{Jobs/PackageJobRunner,Installation/MsixPackageInstaller,Installation/CustomAppPackageInstaller,Downloads/DownloadUrlResolver}.cs]
 # These are infrequent job/installation transitions, not the retry/stall/FE3 hot paths.
 dotnet_diagnostic.CA1848.severity = none
 
@@ -95,8 +95,8 @@ dotnet_diagnostic.CA1720.severity = none
 # The planned E10 rename owns the XAML/DI/resource rename as one change.
 dotnet_diagnostic.CA1707.severity = none
 
-[Raven.Core/Downloads/DeltaDownloadHelper.cs]
-# FE3 block-map hashes require the protocol's SHA-1 algorithm.
+[{Raven.Core/Downloads/DeltaDownloadHelper,Raven.Core/Downloads/FileHash,Raven.Core.Tests/Downloads/PackageDownloaderTests}.cs]
+# FE3 block-map and package digests require the protocol's SHA-1 algorithm.
 dotnet_diagnostic.CA5350.severity = none
 
 [Raven.Core/Catalog/StoreCatalogService.cs]

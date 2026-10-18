@@ -87,7 +87,7 @@ public sealed class DownloadItemJobReporter : IPackageJobReporter
     public void Finished(PackageJobResult result) => _dispatcher.RunOnUIThread(() =>
     {
         // Apply the stored error before Failed so subscribers see it with the terminal status.
-        if (_item.IsFromUpdateFlow && result.Unexpected && result.Error is { } error)
+        if (ErrorToStore(result) is { } error)
             _downloads.SetLastError(_item.ProductId, error);
 
         _animator.Stop(_item);
@@ -100,6 +100,20 @@ public sealed class DownloadItemJobReporter : IPackageJobReporter
             _ => DownloadStatus.Failed,
         });
     });
+
+    /// <summary>
+    /// The failure the item keeps for its retry prompt and the Updates banner: a failed download or
+    /// install. A missing main package re-downloads instead; resolve failures are shown as a message;
+    /// an unexpected fault is kept only for the Updates banner.
+    /// </summary>
+    private Exception? ErrorToStore(PackageJobResult result) => result switch
+    {
+        { Outcome: not PackageJobOutcome.Failed } or { Error: null } => null,
+        { Unexpected: true } => _item.IsFromUpdateFlow ? result.Error : null,
+        { Stage: PackageJobStage.Download } => result.Error,
+        { Stage: PackageJobStage.Install, Error: not PackageDownloadException { Failure: PackageDownloadFailure.MissingPackage } } => result.Error,
+        _ => null,
+    };
 
     private static string DownloadingFilesText(int fileIndex, int fileCount) =>
         "Download_Status_DownloadingFiles".GetLocalizedFormat(

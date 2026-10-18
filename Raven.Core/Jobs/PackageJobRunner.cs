@@ -116,6 +116,7 @@ public sealed class PackageJobRunner
                     request.Market,
                     request.Language,
                     request.IgnoreDependencyFilter,
+                    request.ArchRid,
                     onFailure: r => resolveFailure = r,
                     cancellationToken
                 )
@@ -134,8 +135,9 @@ public sealed class PackageJobRunner
 
         // ── Download ─────────────────────────────────────────────
         stage.Current = PackageJobStage.Download;
+        var record = EnsureRecord(request);
         var download = await _downloader
-            .DownloadAsync(entry, request.ProductId, reporter, cancellationToken)
+            .DownloadAsync(entry, record, reporter, cancellationToken)
             .ConfigureAwait(false);
 
         switch (download.Outcome)
@@ -143,7 +145,7 @@ public sealed class PackageJobRunner
             case PackageDownloadOutcome.Cancelled:
                 return new(PackageJobOutcome.Cancelled, PackageJobStage.Download);
             case PackageDownloadOutcome.Failed:
-                return new(PackageJobOutcome.Failed, PackageJobStage.Download);
+                return new(PackageJobOutcome.Failed, PackageJobStage.Download, Error: download.Error);
         }
 
         // Unpackaged installers are launched by the UI; download-only stops here.
@@ -154,19 +156,11 @@ public sealed class PackageJobRunner
         stage.Current = PackageJobStage.Install;
         reporter.InstallStarted();
 
-        var record = _records.GetRecord(request.ProductId);
-        var mainFileName = Path.GetFileName(entry.FileName);
-        var mainPackagePath = record?.Files
-            .Select(f => f.Path)
-            .FirstOrDefault(p =>
-                !string.IsNullOrWhiteSpace(p)
-                && string.Equals(Path.GetFileName(p), mainFileName, StringComparison.OrdinalIgnoreCase)
-            );
-
-        if (record is null || string.IsNullOrWhiteSpace(mainPackagePath) || !File.Exists(mainPackagePath))
+        var mainPackagePath = download.MainPackagePath;
+        if (string.IsNullOrWhiteSpace(mainPackagePath) || !File.Exists(mainPackagePath))
             return MissingMainPackage();
 
-        PruneStaleDependencies(request.ProductId, record, download);
+        PruneStaleDependencies(record, download);
 
         var dependencyPaths = download.CurrentDependencyPaths
             .Where(p => !string.Equals(p, mainPackagePath, StringComparison.OrdinalIgnoreCase))
@@ -184,11 +178,11 @@ public sealed class PackageJobRunner
     {
         reporter.InstallStarted();
 
-        var record = _records.GetRecord(request.ProductId);
-        var files = record?.Files.Where(f => File.Exists(f.Path)).ToList() ?? [];
+        var record = EnsureRecord(request);
+        var files = record.Files.Where(f => File.Exists(f.Path)).ToList();
         var mainPackagePath = files.FirstOrDefault(f => f.IsMainPackage)?.Path;
 
-        if (record is null || mainPackagePath is null)
+        if (mainPackagePath is null)
             return MissingMainPackage();
 
         var dependencyPaths = files.Where(f => !f.IsMainPackage).Select(f => f.Path).ToList();
@@ -206,9 +200,13 @@ public sealed class PackageJobRunner
         CancellationToken cancellationToken
     )
     {
+        // Read before installing, so a cancel can tell whether this install still went through.
+        var versionBefore = await _installer
+            .GetInstalledVersionAsync(record.PackageFamilyName, CancellationToken.None)
+            .ConfigureAwait(false);
         try
         {
-            await _installer
+            var outcome = await _installer
                 .InstallAsync(
                     mainPackagePath,
                     dependencyPaths,
@@ -218,15 +216,19 @@ public sealed class PackageJobRunner
                 )
                 .ConfigureAwait(false);
 
-            return new(PackageJobOutcome.Completed, PackageJobStage.Install);
+            return new(PackageJobOutcome.Completed, PackageJobStage.Install, InstallOutcome: outcome);
         }
         catch (OperationCanceledException)
         {
-            // Near 100% the deployment may finish despite the cancel; trust what got installed.
-            var outcome = _installer.IsInstalled(record.PackageFamilyName)
-                ? PackageJobOutcome.Completed
-                : PackageJobOutcome.Cancelled;
-            return new(outcome, PackageJobStage.Install);
+            // Near 100% the deployment may finish despite the cancel. It did if the installed version
+            // changed; an update leaves the old version installed when it is really cancelled. (A
+            // reinstall of the same version that completed anyway reports Cancelled.)
+            var versionAfter = await _installer
+                .GetInstalledVersionAsync(record.PackageFamilyName, CancellationToken.None)
+                .ConfigureAwait(false);
+            return versionAfter is not null && versionAfter != versionBefore
+                ? new(PackageJobOutcome.Completed, PackageJobStage.Install, InstallOutcome: InstallOutcome.Registered)
+                : new(PackageJobOutcome.Cancelled, PackageJobStage.Install);
         }
         catch (Exception ex)
         {
@@ -237,7 +239,6 @@ public sealed class PackageJobRunner
                 mainPackagePath,
                 dependencyPaths.Count
             );
-            _records.SetLastError(request.ProductId, ex);
             return new(PackageJobOutcome.Failed, PackageJobStage.Install, Error: ex);
         }
     }
@@ -249,12 +250,22 @@ public sealed class PackageJobRunner
             Error: new PackageDownloadException(PackageDownloadFailure.MissingPackage, "The downloaded main package is missing.")
         );
 
+    /// <summary>The job's record, created from the request when the product has none.</summary>
+    private DownloadRecordSnapshot EnsureRecord(PackageJobRequest request) =>
+        _records.EnsureRecord(
+            request.ProductId,
+            string.IsNullOrWhiteSpace(request.Title) ? request.ProductId : request.Title,
+            request.InstallerType,
+            request.PackageFamilyName
+        );
+
     /// <summary>
-    /// Deletes previously downloaded dependencies that are no longer part of this download, from
-    /// disk and from the record, so a force-install retry (which reuses the saved files) stays
-    /// consistent and the Dependencies folder doesn't accumulate unused packages.
+    /// Deletes previously downloaded dependencies that are no longer part of this download, so a
+    /// force-install retry (which reuses the saved files) stays consistent and the Dependencies folder
+    /// doesn't accumulate unused packages. The record (as read before the download) names them; the
+    /// download has already dropped them from the record.
     /// </summary>
-    private void PruneStaleDependencies(string productId, DownloadRecordSnapshot record, PackageDownloadResult download)
+    private void PruneStaleDependencies(DownloadRecordSnapshot record, PackageDownloadResult download)
     {
         var current = new HashSet<string>(download.CurrentDependencyPaths, StringComparer.OrdinalIgnoreCase);
 
@@ -274,8 +285,6 @@ public sealed class PackageJobRunner
             {
                 _logger.LogWarning(ex, "Failed to delete stale dependency {Path}", stale);
             }
-
-            _records.RemoveDownloadedFileEntry(productId, stale);
         }
     }
 

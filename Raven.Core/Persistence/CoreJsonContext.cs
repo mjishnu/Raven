@@ -4,8 +4,8 @@ namespace Raven.Core.Persistence;
 
 /// <summary>
 /// Source-generated System.Text.Json metadata for what Raven.Core persists. Reflection-based
-/// serialization is disabled once the app is trimmed/NativeAOT-compiled, so any value stored
-/// through <see cref="PersistentFileStore"/> (settings) must be registered here.
+/// serialization is disabled once the app is trimmed/NativeAOT-compiled, so the type of every
+/// setting in <see cref="Settings.RavenSettings"/> must be registered here.
 /// </summary>
 [JsonSerializable(typeof(Dictionary<string, string>))]
 // Setting values

@@ -2,15 +2,15 @@ namespace Raven.Core.Packages;
 
 public static class VersionComparison
 {
-    public static bool IsStoreNewer(string? storeVersion, string? installedVersion)
+    public static bool IsStoreNewer(string? storeVersion, string? installedVersion) =>
+        System.Version.TryParse(installedVersion, out var installedV) && IsStoreNewer(storeVersion, installedV);
+
+    public static bool IsStoreNewer(string? storeVersion, Version? installedV)
     {
-        if (string.IsNullOrWhiteSpace(storeVersion) || string.IsNullOrWhiteSpace(installedVersion))
+        if (string.IsNullOrWhiteSpace(storeVersion) || installedV is null)
             return false;
 
-        if (
-            System.Version.TryParse(storeVersion, out var storeV)
-            && System.Version.TryParse(installedVersion, out var installedV)
-        )
+        if (System.Version.TryParse(storeVersion, out var storeV))
         {
             // Skip when the major components differ by more than 100× — this indicates
             // the two versions use incompatible schemes (e.g. semantic 0.1.0.1 vs

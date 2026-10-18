@@ -22,6 +22,7 @@ public sealed partial class AppViewModel : ObservableObject
 {
     private readonly StoreCatalogService _catalog;
     private readonly VersionCheckService _versionCheck;
+    private readonly IInstalledPackages _installed;
     private readonly PackageJobRunner _runner;
     private readonly DownloadManagerService _downloads;
     private readonly ILocaleService _locale;
@@ -43,6 +44,7 @@ public sealed partial class AppViewModel : ObservableObject
     public AppViewModel(
         StoreCatalogService catalog,
         VersionCheckService versionCheck,
+        IInstalledPackages installed,
         PackageJobRunner runner,
         DownloadManagerService downloads,
         ILocaleService locale,
@@ -52,6 +54,7 @@ public sealed partial class AppViewModel : ObservableObject
     {
         _catalog = catalog;
         _versionCheck = versionCheck;
+        _installed = installed;
         _runner = runner;
         _downloads = downloads;
         _locale = locale;
@@ -367,6 +370,11 @@ public sealed partial class AppViewModel : ObservableObject
         item.InstallDependenciesSeparately = InstallDependenciesSeparately;
         _installOptions = new(InstallDependenciesSeparately);
 
+        // Installing over an installed app (an update) keeps its architecture.
+        var installedArchRid = !downloadOnly && product.InstallerType == InstallerType.Packaged
+            ? (await _installed.FindAsync(product.PackageFamilyName))?.ArchRid
+            : null;
+
         var request = new PackageJobRequest(
             product.ProductId,
             product.InstallerType,
@@ -374,7 +382,10 @@ public sealed partial class AppViewModel : ObservableObject
             _locale.Language,
             DownloadOnly: downloadOnly,
             IgnoreDependencyFilter: IgnoreDependencyFilter,
-            Install: _installOptions
+            Install: _installOptions,
+            ArchRid: installedArchRid,
+            Title: product.Title,
+            PackageFamilyName: product.PackageFamilyName
         );
         var result = await RunJobAsync(item, request, _runner.RunAsync);
 
@@ -426,7 +437,9 @@ public sealed partial class AppViewModel : ObservableObject
             return;
 
         _installOptions = options;
-        var request = new PackageJobRequest(item.ProductId, item.InstallerType, _locale.Market, _locale.Language, Install: options);
+        var request = new PackageJobRequest(
+            item.ProductId, item.InstallerType, _locale.Market, _locale.Language,
+            Install: options, Title: item.Title, PackageFamilyName: item.PackageFamilyName);
         var result = await RunJobAsync(item, request, _runner.InstallDownloadedAsync);
 
         // The downloaded files are gone: fetch them again.

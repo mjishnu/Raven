@@ -7,7 +7,8 @@ public static class DeltaDownloadHelper
 {
     private const int MergeGapThresholdBytes = 64 * 1024;
 
-    private sealed record RangePatch(long Offset, int Length);
+    // A long length: one merged range can cover more than 2 GiB.
+    internal sealed record RangePatch(long Offset, long Length);
 
     public static async Task DownloadToFileAsync(
         HttpClient http,
@@ -29,7 +30,7 @@ public static class DeltaDownloadHelper
             destinationPath,
             FileMode.Create,
             FileAccess.Write,
-            FileShare.ReadWrite | FileShare.Delete,
+            FileShare.None,
             bufferSize: 81920,
             useAsync: true
         );
@@ -50,15 +51,12 @@ public static class DeltaDownloadHelper
         string destinationPath,
         string blockmapCabUrl,
         string? blockmapCabFileDigest,
+        string cacheRoot,
         CancellationToken token,
-        IProgress<(long bytesDownloaded, long totalBytes)>? progress = null
+        IProgress<(long bytesDownloaded, long totalBytes)>? progress = null,
+        Action? onLocalBlockHashed = null
     )
     {
-        var destBaseName = Path.GetFileName(destinationPath);
-        if (string.IsNullOrWhiteSpace(destBaseName))
-            destBaseName = "package";
-
-        var cacheRoot = Path.Combine(Path.GetTempPath(), "raven", "blockmaps", destBaseName);
         Directory.CreateDirectory(cacheRoot);
 
         var cabPath = Path.Combine(cacheRoot, "blockmap.cab");
@@ -98,8 +96,7 @@ public static class DeltaDownloadHelper
             await DownloadToFileAsync(http, blockmapCabUrl, cabPath, token).ConfigureAwait(false);
         }
 
-
-        // Extract BlockMap.xml from CAB into a stable path under temp.
+        // Extract BlockMap.xml from the CAB into the cache folder.
         var xmlPath = await CabExtractor
                 .ExtractFileToTempAsync(cabPath, "BlockMap.xml", blockmapPath, token)
                 .ConfigureAwait(false);
@@ -118,24 +115,37 @@ public static class DeltaDownloadHelper
         var remoteLength = await TryGetContentLengthAsync(http, packageUrl, token).ConfigureAwait(false);
 
         // If local file doesn't exist at all, full download.
-        var fileInfo = new FileInfo(destinationPath);
-        if (!fileInfo.Exists)
+        if (!File.Exists(destinationPath))
         {
             await DownloadToFileAsync(http, packageUrl, destinationPath, token, progress)
                 .ConfigureAwait(false);
             return;
         }
 
-        var expectedBlocks = blockMap.BlockHashes.Count;
-        var localFileLength = fileInfo.Length;
+        await PatchFileAsync(http, packageUrl, destinationPath, blockMap, remoteLength, token, progress, onLocalBlockHashed)
+            .ConfigureAwait(false);
+    }
 
-        if (remoteLength is long lenFromServer && lenFromServer > 0)
-        {
-            if (lenFromServer <= 0)
-                remoteLength = null;
-            else
-                remoteLength = lenFromServer;
-        }
+    /// <summary>
+    /// Brings an existing local file in line with the block map: hashes each local block, downloads
+    /// the blocks that differ (merged into few HTTP ranges), checks each against the block map and
+    /// writes it in place. A local file longer than the remote one is cut to the remote length.
+    /// </summary>
+    /// <param name="remoteLength">The remote file's length, when the server reported it.</param>
+    /// <param name="onLocalBlockHashed">Called per local block hashed, so a stall timer knows work is happening.</param>
+    internal static async Task PatchFileAsync(
+        HttpClient http,
+        string packageUrl,
+        string destinationPath,
+        BlockMap blockMap,
+        long? remoteLength,
+        CancellationToken token,
+        IProgress<(long bytesDownloaded, long totalBytes)>? progress = null,
+        Action? onLocalBlockHashed = null
+    )
+    {
+        var expectedBlocks = blockMap.BlockHashes.Count;
+        var localFileLength = new FileInfo(destinationPath).Length;
 
         // Compute local SHA256 per block and determine which blocks differ.
         // Blocks beyond the local file length are automatically marked as changed.
@@ -169,7 +179,7 @@ public static class DeltaDownloadHelper
                     .ConfigureAwait(false);
                 if (read == 0)
                 {
-                    // Unexpected EOF – mark this and all remaining blocks as changed.
+                    // Unexpected EOF - mark this and all remaining blocks as changed.
                     for (var j = i; j < expectedBlocks; j++)
                         changed.Add(j);
                     break;
@@ -179,11 +189,16 @@ public static class DeltaDownloadHelper
                 var localB64 = Convert.ToBase64String(localHash);
                 if (!string.Equals(localB64, blockMap.BlockHashes[i], StringComparison.Ordinal))
                     changed.Add(i);
+                onLocalBlockHashed?.Invoke();
             }
         }
 
         if (changed.Count == 0)
-            return; // already matches blockmap
+        {
+            // Every block matches; only trailing bytes of an older, longer file may remain.
+            await TruncateToAsync(destinationPath, remoteLength).ConfigureAwait(false);
+            return;
+        }
 
         var changedSet = new HashSet<int>(changed);
 
@@ -200,7 +215,7 @@ public static class DeltaDownloadHelper
         }
 
         var patches = BuildMergedPatches(changedSet, expectedBlocks, blockMap.BlockSize, remoteLength);
-        long totalRangeBytes = patches.Sum(p => (long)p.Length);
+        long totalRangeBytes = patches.Sum(p => p.Length);
 
         long downloadedRangeBytes = 0;
         progress?.Report((0, totalRangeBytes));
@@ -209,8 +224,8 @@ public static class DeltaDownloadHelper
             var fs = new FileStream(
                 destinationPath,
                 FileMode.OpenOrCreate,
-                FileAccess.Write,
-                FileShare.ReadWrite | FileShare.Delete,
+                FileAccess.ReadWrite,
+                FileShare.None,
                 bufferSize: blockMap.BlockSize,
                 useAsync: true
             )
@@ -243,7 +258,7 @@ public static class DeltaDownloadHelper
                     var blockOffsetInPatch = (int)(currentPos - ((long)globalBlockIndex * blockMap.BlockSize));
                     var blockRemaining = blockMap.BlockSize - blockOffsetInPatch;
 
-                    var toRead = Math.Min(remaining, blockRemaining);
+                    var toRead = (int)Math.Min(remaining, blockRemaining);
 
                     var read = await ReadExactlyOrLessAsync(src, buffer, 0, toRead, token)
                         .ConfigureAwait(false);
@@ -311,10 +326,23 @@ public static class DeltaDownloadHelper
                     progress?.Report((downloadedRangeBytes, totalRangeBytes));
                 }
             }
+
+            if (remoteLength is long length && fs.Length > length)
+                fs.SetLength(length);
         }
     }
 
-    private static List<RangePatch> BuildMergedPatches(
+    private static async Task TruncateToAsync(string path, long? remoteLength)
+    {
+        if (remoteLength is not long length)
+            return;
+
+        await using var fs = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.None, 1, useAsync: true);
+        if (fs.Length > length)
+            fs.SetLength(length);
+    }
+
+    internal static List<RangePatch> BuildMergedPatches(
         HashSet<int> changed,
         int expectedBlocks,
         int blockSize,
@@ -358,8 +386,7 @@ public static class DeltaDownloadHelper
             var endExclusive = totalLength is long total && total > 0
                 ? Math.Min(endExclusiveByBlocks, total)
                 : endExclusiveByBlocks;
-            var length = checked((int)(endExclusive - offset));
-            return new RangePatch(offset, length);
+            return new RangePatch(offset, endExclusive - offset);
         }
     }
 

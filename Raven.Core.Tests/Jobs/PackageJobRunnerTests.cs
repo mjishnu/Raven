@@ -2,6 +2,7 @@ using Raven.Core.Downloads;
 using Raven.Core.Installation;
 using Raven.Core.Jobs;
 using StoreListings.Library;
+using Version = System.Version;
 
 namespace Raven.Core.Tests.Jobs;
 
@@ -23,6 +24,16 @@ public sealed class PackageJobRunnerTests : IDisposable
         Assert.False(_h.Resolver.WasCalled);
     }
 
+    [Theory]
+    [InlineData("x86")]
+    [InlineData(null)]
+    public async Task TheRequestedArchitecture_IsResolved(string? archRid)
+    {
+        await _h.RunAsync(_h.Request with { ArchRid = archRid }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(archRid, _h.Resolver.LastArchRid);
+    }
+
     [Fact]
     public async Task ResolveFailure_FinishesFailedWithReason_AndNeverDownloads()
     {
@@ -35,7 +46,6 @@ public sealed class PackageJobRunnerTests : IDisposable
             result);
         Assert.Equal(["ResolveStarted", "ResolveEnded", "Finished"], _h.Reporter.Calls);
         Assert.False(_h.Downloader.WasCalled);
-        Assert.Null(_h.Records.ErrorOf(Harness.ProductId));
     }
 
     [Fact]
@@ -60,7 +70,6 @@ public sealed class PackageJobRunnerTests : IDisposable
         Assert.Equal(
             new PackageJobResult(PackageJobOutcome.Failed, PackageJobStage.Resolve, Error: boom, Unexpected: true),
             result);
-        Assert.Null(_h.Records.ErrorOf(Harness.ProductId));
         Assert.False(_h.Downloader.WasCalled);
     }
 
@@ -160,7 +169,6 @@ public sealed class PackageJobRunnerTests : IDisposable
         Assert.Equal(PackageDownloadFailure.MissingPackage, Assert.IsType<PackageDownloadException>(result.Error).Failure);
         Assert.False(result.Unexpected);
         Assert.False(_h.Installer.WasCalled);
-        Assert.Null(_h.Records.ErrorOf(Harness.ProductId));
         Assert.Equal(["ResolveStarted", "ResolveEnded", "InstallStarted", "Finished"], _h.Reporter.Calls);
     }
 
@@ -171,7 +179,7 @@ public sealed class PackageJobRunnerTests : IDisposable
 
         var result = await _h.RunAsync(_h.Request with { Install = options }, cancellationToken: TestContext.Current.CancellationToken);
 
-        Assert.Equal(new PackageJobResult(PackageJobOutcome.Completed, PackageJobStage.Install), result);
+        Assert.Equal(new PackageJobResult(PackageJobOutcome.Completed, PackageJobStage.Install, InstallOutcome: InstallOutcome.Registered), result);
         Assert.Equal(Path.Combine(_h.WorkDir, Harness.MainFileName), _h.Installer.LastMainPath);
         Assert.Equal([Path.Combine(_h.Downloader.DependenciesDirectory, Harness.DependencyFileName)], _h.Installer.LastDependencies);
         Assert.Equal(options, _h.Installer.LastOptions);
@@ -185,7 +193,7 @@ public sealed class PackageJobRunnerTests : IDisposable
         Directory.CreateDirectory(_h.Downloader.DependenciesDirectory);
         var stale = Path.Combine(_h.Downloader.DependenciesDirectory, "Old.Framework_1.0.0.0_x64__8wekyb3d8bbwe.appx");
         File.WriteAllText(stale, "old");
-        _h.Records.AddDownloadedFile(Harness.ProductId, stale, "hash", isMainPackage: false);
+        _h.Records.FileVerified(Harness.ProductId, stale, "hash", isMainPackage: false);
 
         await _h.RunAsync(cancellationToken: TestContext.Current.CancellationToken);
 
@@ -195,21 +203,49 @@ public sealed class PackageJobRunnerTests : IDisposable
         Assert.Contains(Path.Combine(_h.Downloader.DependenciesDirectory, Harness.DependencyFileName), _h.Records.PathsOf(Harness.ProductId));
     }
 
-    [Theory]
-    [InlineData(true, PackageJobOutcome.Completed)]
-    [InlineData(false, PackageJobOutcome.Cancelled)]
-    public async Task InstallCancelled_IsCompletedOnlyIfThePackageGotInstalled(bool installed, PackageJobOutcome expected)
+    [Fact]
+    public async Task DeferredRegistration_IsReportedOnTheResult()
     {
+        _h.Installer.Outcome = InstallOutcome.RegistrationDeferred;
+
+        var result = await _h.RunAsync(_h.Request with { Install = new(Policy: InstallPolicy.DeferIfInUse) }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(PackageJobOutcome.Completed, result.Outcome);
+        Assert.True(result.IsRegistrationDeferred);
+    }
+
+    [Theory]
+    [InlineData(null, null, PackageJobOutcome.Cancelled)]
+    [InlineData(null, "1.0.0.0", PackageJobOutcome.Completed)]
+    public async Task InstallCancelled_OfANewApp_IsCompletedOnlyIfItGotInstalled(string? before, string? after, PackageJobOutcome expected)
+    {
+        _h.Installer.InstalledVersion = before is null ? null : Version.Parse(before);
+        _h.Installer.OnInstall = () => _h.Installer.InstalledVersion = after is null ? null : Version.Parse(after);
         _h.Installer.ThrowOnInstall = new OperationCanceledException();
-        _h.Installer.Installed = installed;
 
         var result = await _h.RunAsync(cancellationToken: TestContext.Current.CancellationToken);
 
-        Assert.Equal(new PackageJobResult(expected, PackageJobStage.Install), result);
+        Assert.Equal(expected, result.Outcome);
+        Assert.Equal(PackageJobStage.Install, result.Stage);
+    }
+
+    // Bug 2: for an update the old version is always installed, so "any version installed" said Completed.
+    [Theory]
+    [InlineData("1.0.0.0", PackageJobOutcome.Cancelled)]
+    [InlineData("2.0.0.0", PackageJobOutcome.Completed)]
+    public async Task InstallCancelled_DuringAnUpdate_IsCompletedOnlyIfTheNewVersionGotInstalled(string after, PackageJobOutcome expected)
+    {
+        _h.Installer.InstalledVersion = new Version(1, 0, 0, 0);
+        _h.Installer.OnInstall = () => _h.Installer.InstalledVersion = Version.Parse(after);
+        _h.Installer.ThrowOnInstall = new OperationCanceledException();
+
+        var result = await _h.RunAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal(expected, result.Outcome);
     }
 
     [Fact]
-    public async Task InstallFailure_IsStoredAsTheRecordsError()
+    public async Task InstallFailure_IsOnTheResult()
     {
         var boom = new InvalidOperationException("deployment failed");
         _h.Installer.ThrowOnInstall = boom;
@@ -217,7 +253,34 @@ public sealed class PackageJobRunnerTests : IDisposable
         var result = await _h.RunAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(new PackageJobResult(PackageJobOutcome.Failed, PackageJobStage.Install, Error: boom), result);
-        Assert.Same(boom, _h.Records.ErrorOf(Harness.ProductId));
+    }
+
+    // B8: a download failure's error was written to the record store only, never to the job's result.
+    [Fact]
+    public async Task DownloadFailure_CarriesTheDownloadersErrorOnTheResult()
+    {
+        var stalled = new PackageDownloadException(PackageDownloadFailure.Stalled, "The download stalled.");
+        _h.Downloader.Outcome = PackageDownloadOutcome.Failed;
+        _h.Downloader.Error = stalled;
+
+        var result = await _h.RunAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal(new PackageJobResult(PackageJobOutcome.Failed, PackageJobStage.Download, Error: stalled), result);
+    }
+
+    // B8: without a record created beforehand (AddDownload), the download used to fail silently.
+    [Fact]
+    public async Task AProductWithoutARecord_GetsOneFromTheRequest()
+    {
+        const string productId = "9NNEW";
+        var request = _h.Request with { ProductId = productId, Title = "Northwind", PackageFamilyName = "Northwind_8wekyb3d8bbwe" };
+
+        var result = await _h.RunAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.True(result.Succeeded);
+        var record = _h.Records.Snapshot(productId);
+        Assert.Equal(("Northwind", "Northwind_8wekyb3d8bbwe"), (record.Title, record.PackageFamilyName));
+        Assert.Contains(record.Files, f => f.IsMainPackage);
     }
 
     // ── Install from the downloaded files (retry) ─────────────────
@@ -231,7 +294,7 @@ public sealed class PackageJobRunnerTests : IDisposable
 
         var result = await _h.InstallDownloadedAsync(_h.Request with { Install = options }, TestContext.Current.CancellationToken);
 
-        Assert.Equal(new PackageJobResult(PackageJobOutcome.Completed, PackageJobStage.Install), result);
+        Assert.Equal(new PackageJobResult(PackageJobOutcome.Completed, PackageJobStage.Install, InstallOutcome: InstallOutcome.Registered), result);
         Assert.Equal(Path.Combine(_h.WorkDir, Harness.MainFileName), _h.Installer.LastMainPath);
         Assert.Equal([Path.Combine(_h.Downloader.DependenciesDirectory, Harness.DependencyFileName)], _h.Installer.LastDependencies);
         Assert.Equal(options, _h.Installer.LastOptions);
@@ -250,7 +313,7 @@ public sealed class PackageJobRunnerTests : IDisposable
     }
 
     [Fact]
-    public async Task InstallDownloaded_Failure_IsStoredAsTheRecordsError()
+    public async Task InstallDownloaded_Failure_IsOnTheResult()
     {
         await _h.RunAsync(cancellationToken: TestContext.Current.CancellationToken);
         var boom = new InvalidOperationException("deployment failed");
@@ -259,7 +322,6 @@ public sealed class PackageJobRunnerTests : IDisposable
         var result = await _h.InstallDownloadedAsync(_h.Request, TestContext.Current.CancellationToken);
 
         Assert.Equal(new PackageJobResult(PackageJobOutcome.Failed, PackageJobStage.Install, Error: boom), result);
-        Assert.Same(boom, _h.Records.ErrorOf(Harness.ProductId));
     }
 
     // ── Faults outside the stage work ─────────────────────────────

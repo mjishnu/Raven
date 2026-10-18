@@ -53,8 +53,9 @@ public static class CustomAppPackageInstaller
         bool createStartMenuShortcut,
         bool createDesktopShortcut,
         IEnumerable<string>? dependencyPackagePaths,
-        IProgress<AppPackageInstaller.InstallProgress>? progress,
+        IProgress<InstallProgress>? progress,
         string archRid,
+        string workDirectory,
         CancellationToken cancellationToken,
         ILogger? logger = null)
     {
@@ -66,16 +67,15 @@ public static class CustomAppPackageInstaller
         var ext = Path.GetExtension(packagePath).ToLowerInvariant();
         var isBundle = BundleExtensions.Contains(ext);
 
-        var workRoot = Path.Combine(
-            Path.GetTempPath(), "Raven", "custom-install", Guid.NewGuid().ToString("N"));
+        var workRoot = Path.Combine(workDirectory, Guid.NewGuid().ToString("N"));
         var outerDir = Path.Combine(workRoot, "outer");
         Directory.CreateDirectory(outerDir);
 
         try
         {
-            progress?.Report(new AppPackageInstaller.InstallProgress(0, "Extracting", "Install"));
+            progress?.Report(new InstallProgress(0, "Extracting", "Install"));
             ExtractPackageToDirectory(packagePath, outerDir);
-            progress?.Report(new AppPackageInstaller.InstallProgress(30, "Extracting", "Install"));
+            progress?.Report(new InstallProgress(30, "Extracting", "Install"));
 
             string looseDir;
             if (isBundle)
@@ -130,7 +130,7 @@ public static class CustomAppPackageInstaller
                 looseDir = outerDir;
             }
 
-            progress?.Report(new AppPackageInstaller.InstallProgress(45, "Preparing", "Install"));
+            progress?.Report(new InstallProgress(45, "Preparing", "Install"));
 
             var appManifestPath = Path.Combine(looseDir, "AppxManifest.xml");
             if (!File.Exists(appManifestPath))
@@ -149,7 +149,7 @@ public static class CustomAppPackageInstaller
             if (Directory.Exists(target))
                 Directory.Delete(target);
             MoveDirectory(looseDir, target);
-            progress?.Report(new AppPackageInstaller.InstallProgress(65, "Preparing", "Install"));
+            progress?.Report(new InstallProgress(65, "Preparing", "Install"));
 
             if (removeSignature)
             {
@@ -175,7 +175,7 @@ public static class CustomAppPackageInstaller
             var packageManager = new PackageManager();
 
             if (dependencyUris.Count > 0)
-                progress?.Report(new AppPackageInstaller.InstallProgress(66, "Dependencies", "Install"));
+                progress?.Report(new InstallProgress(66, "Dependencies", "Install"));
 
             for (var i = 0; i < dependencyUris.Count; i++)
             {
@@ -224,7 +224,7 @@ public static class CustomAppPackageInstaller
 
                 if (createStartMenuShortcut || createDesktopShortcut)
                 {
-                    progress?.Report(new AppPackageInstaller.InstallProgress(85, "Creating shortcut", "Install"));
+                    progress?.Report(new InstallProgress(85, "Creating shortcut", "Install"));
                     CreateAppShortcuts(target, appName, exePath, createStartMenuShortcut, createDesktopShortcut, logger);
                 }
 
@@ -234,7 +234,7 @@ public static class CustomAppPackageInstaller
                         "Custom install completed without package registration | Folder={Folder} | StartMenuShortcut={StartMenu} | DesktopShortcut={Desktop}",
                         target, createStartMenuShortcut, createDesktopShortcut);
                 }
-                progress?.Report(new AppPackageInstaller.InstallProgress(100, "Completed", "Install"));
+                progress?.Report(new InstallProgress(100, "Completed", "Install"));
                 return;
             }
 
@@ -252,7 +252,7 @@ public static class CustomAppPackageInstaller
                 if (cancellationToken.IsCancellationRequested)
                     return;
                 var pct = 70 + (int)Math.Clamp(p.percentage * 0.30, 0, 30);
-                progress?.Report(new AppPackageInstaller.InstallProgress(pct, p.state.ToString(), "Install"));
+                progress?.Report(new InstallProgress(pct, p.state.ToString(), "Install"));
             };
 
             try
@@ -293,7 +293,7 @@ public static class CustomAppPackageInstaller
                 throw;
             }
 
-            progress?.Report(new AppPackageInstaller.InstallProgress(100, "Completed", "Install"));
+            progress?.Report(new InstallProgress(100, "Completed", "Install"));
         }
         catch (Exception ex)
         {

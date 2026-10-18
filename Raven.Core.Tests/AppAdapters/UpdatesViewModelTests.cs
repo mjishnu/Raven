@@ -23,7 +23,7 @@ public sealed class UpdatesViewModelTests
             Status = DownloadStatus.Downloading,
             IsFromUpdateFlow = true,
         };
-        _downloads = new(_dispatcher, new MemoryDownloadListStore(item));
+        _downloads = new(_dispatcher, new MemoryDownloadListStore(item), MemoryDownloadListStore.DownloaderOptions);
         _model = CreateModel(_downloads);
     }
 
@@ -89,7 +89,7 @@ public sealed class UpdatesViewModelTests
     public void CancellingAQueuedUpdate_KeepsTheEarlierRecord_AndCancelsTheJobWhenItStarts(DownloadStatus earlier)
     {
         var downloads = new DownloadManagerService(_dispatcher, new MemoryDownloadListStore(
-            new DownloadItem { ProductId = "c", Title = "Fabrikam", Status = earlier }));
+            new DownloadItem { ProductId = "c", Title = "Fabrikam", Status = earlier }), MemoryDownloadListStore.DownloaderOptions);
         var model = CreateModel(downloads);
         var queued = new UpdateItem { ProductId = "c", Title = "Fabrikam", Status = DownloadStatus.Pending };
         model.AvailableUpdates.Add(queued);
@@ -109,7 +109,7 @@ public sealed class UpdatesViewModelTests
         using var h = new Harness();
         using var resolving = new ManualResetEventSlim();
         h.Resolver.OnResolve = () => resolving.Wait(TestContext.Current.CancellationToken);
-        var downloads = new DownloadManagerService(_dispatcher, new MemoryDownloadListStore());
+        var downloads = new DownloadManagerService(_dispatcher, new MemoryDownloadListStore(), MemoryDownloadListStore.DownloaderOptions);
         var model = CreateModel(downloads, new BatchUpdateService(h.Runner, downloads, NullLogger<BatchUpdateService>.Instance));
         model.AvailableUpdates.Add(new UpdateItem { ProductId = Harness.ProductId, Title = "Contoso App", IsSelected = true });
         model.SelectedCount = 1;
@@ -131,7 +131,7 @@ public sealed class UpdatesViewModelTests
     public async Task Update_SkipsAnAppWhoseInstallIsAlreadyRunning()
     {
         using var h = new Harness();
-        var downloads = new DownloadManagerService(_dispatcher, new MemoryDownloadListStore());
+        var downloads = new DownloadManagerService(_dispatcher, new MemoryDownloadListStore(), MemoryDownloadListStore.DownloaderOptions);
         downloads.AddDownload(Product(Harness.ProductId, "Contoso App")); // active, like an app page job
         _dispatcher.Drain();
         var model = CreateModel(downloads, new BatchUpdateService(h.Runner, downloads, NullLogger<BatchUpdateService>.Instance));

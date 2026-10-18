@@ -3,19 +3,33 @@ using System.Text.Json;
 
 namespace Raven.Core.Persistence;
 
+/// <summary>
+/// A JSON file cached in memory. Writes go to a temp file next to the target, which then replaces
+/// it atomically and keeps the previous version as <c>.backup</c>. Reads share the file with other
+/// processes and retry while it is locked. Only unparsable content counts as corrupt: it is moved to
+/// <c>.corrupted</c> and the backup is used instead. In read-only mode nothing is ever moved or written.
+/// </summary>
 public abstract class PersistentJsonStoreBase<TCache>
 {
     private const string BackupSuffix = ".backup";
     private const string CorruptedSuffix = ".corrupted";
+    private const string TempSuffix = ".tmp";
+
+    // A lock held by another process (an antivirus scan, the other Raven process replacing the
+    // file) usually lasts milliseconds. Six attempts span about 0.8 s before the error surfaces.
+    private const int IoAttempts = 6;
+    private const int FirstRetryDelayMs = 25;
 
     private readonly string _filePath;
+    private readonly bool _readOnly;
     private readonly SemaphoreSlim _syncLock = new(1, 1);
     private TCache? _cache;
     private bool _isInitialized;
 
-    protected PersistentJsonStoreBase(string filePath)
+    protected PersistentJsonStoreBase(string filePath, bool readOnly = false)
     {
         _filePath = filePath;
+        _readOnly = readOnly;
     }
 
     protected async Task<TCache> LoadCacheAsync()
@@ -34,6 +48,7 @@ public abstract class PersistentJsonStoreBase<TCache>
 
     protected async Task SaveCacheAsync(TCache cache)
     {
+        ThrowIfReadOnly();
         await _syncLock.WaitAsync().ConfigureAwait(false);
         try
         {
@@ -49,6 +64,7 @@ public abstract class PersistentJsonStoreBase<TCache>
 
     protected async Task UpdateCacheAsync(Action<TCache> update)
     {
+        ThrowIfReadOnly();
         await _syncLock.WaitAsync().ConfigureAwait(false);
         try
         {
@@ -72,84 +88,84 @@ public abstract class PersistentJsonStoreBase<TCache>
 
     protected virtual Encoding TextEncoding => Encoding.UTF8;
 
+    private void ThrowIfReadOnly()
+    {
+        if (_readOnly)
+            throw new InvalidOperationException($"'{_filePath}' was opened read-only.");
+    }
+
     private async Task InitializeAsync()
     {
         if (_isInitialized)
-        {
             return;
-        }
 
+        // An I/O failure propagates and leaves the store uninitialized, so the next call reads again
+        // instead of writing an empty cache over the user's file.
         _cache = await LoadCoreAsync().ConfigureAwait(false);
         _isInitialized = true;
     }
 
     private async Task<TCache> LoadCoreAsync()
     {
-        if (!File.Exists(_filePath))
-        {
-            return CreateEmptyCache();
-        }
+        var main = await TryReadAsync(_filePath).ConfigureAwait(false);
+        if (main.Exists && main.Cache is { } cache)
+            return cache;
 
-        try
-        {
-            var json = await File.ReadAllTextAsync(_filePath, TextEncoding).ConfigureAwait(false);
-            if (string.IsNullOrWhiteSpace(json))
-            {
-                return CreateEmptyCache();
-            }
+        var backup = await TryReadAsync(_filePath + BackupSuffix).ConfigureAwait(false);
 
-            return DeserializeCache(json) ?? CreateEmptyCache();
-        }
-        catch
-        {
-            return await RecoverFromCorruptionAsync().ConfigureAwait(false);
-        }
+        // Unparsable content is kept aside for diagnosis; the next write recreates the file.
+        if (main.Exists && !_readOnly)
+            QuarantineCorruptFile();
+
+        return backup.Cache ?? CreateEmptyCache();
     }
 
-    private async Task<TCache> RecoverFromCorruptionAsync()
+    /// <summary>Reads and parses one file. A missing file and unparsable content are results; I/O errors throw.</summary>
+    private async Task<(bool Exists, TCache? Cache)> TryReadAsync(string path)
     {
-        var backupPath = $"{_filePath}{BackupSuffix}";
-
-        if (File.Exists(backupPath))
+        string? json = await RetryOnIoErrorAsync(async () =>
         {
             try
             {
-                var json = await File.ReadAllTextAsync(backupPath, TextEncoding).ConfigureAwait(false);
-                if (!string.IsNullOrWhiteSpace(json))
-                {
-                    var recovered = DeserializeCache(json);
-                    if (recovered is not null)
-                    {
-                        OverwriteCorruptedFile();
-                        return recovered;
-                    }
-                }
+                await using var stream = new FileStream(
+                    path,
+                    FileMode.Open,
+                    FileAccess.Read,
+                    FileShare.ReadWrite | FileShare.Delete,
+                    bufferSize: 4096,
+                    useAsync: true
+                );
+                using var reader = new StreamReader(stream, TextEncoding);
+                return await reader.ReadToEndAsync().ConfigureAwait(false);
             }
-            catch
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
             {
-                // Backup is also corrupted.
+                return null;
             }
-        }
+        }).ConfigureAwait(false);
 
-        OverwriteCorruptedFile();
-        return CreateEmptyCache();
+        if (json is null)
+            return (false, default);
+
+        try
+        {
+            return (true, string.IsNullOrWhiteSpace(json) ? default : DeserializeCache(json));
+        }
+        catch (JsonException)
+        {
+            return (true, default);
+        }
     }
 
-    private void OverwriteCorruptedFile()
+    private void QuarantineCorruptFile()
     {
         try
         {
-            if (!File.Exists(_filePath))
-            {
-                return;
-            }
-
-            var corruptedPath = $"{_filePath}{CorruptedSuffix}";
-            File.Move(_filePath, corruptedPath, true);
+            File.Move(_filePath, _filePath + CorruptedSuffix, overwrite: true);
         }
-        catch
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // Ignore cleanup errors.
+            // Best effort: the next write replaces the corrupt file anyway.
         }
     }
 
@@ -157,38 +173,58 @@ public abstract class PersistentJsonStoreBase<TCache>
     {
         var directory = Path.GetDirectoryName(_filePath);
         if (!string.IsNullOrWhiteSpace(directory))
-        {
             Directory.CreateDirectory(directory);
-        }
 
         var serialized = SerializeCache(_cache!);
-        var tempPath = Path.Combine(
-            Path.GetTempPath(),
-            $"{Path.GetFileName(_filePath)}.{Guid.NewGuid():N}.tmp"
-        );
 
+        // Same folder as the target, so the swap below is a rename on one volume, never a copy.
+        var tempPath = $"{_filePath}.{Guid.NewGuid():N}{TempSuffix}";
         try
         {
-            if (File.Exists(_filePath))
+            await using (var stream = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, useAsync: true))
             {
-                File.Copy(_filePath, $"{_filePath}{BackupSuffix}", true);
+                await stream.WriteAsync(new UTF8Encoding(false).GetBytes(serialized)).ConfigureAwait(false);
+                stream.Flush(flushToDisk: true);
             }
 
-            await File.WriteAllTextAsync(tempPath, serialized, new UTF8Encoding(false)).ConfigureAwait(false);
-            File.Move(tempPath, _filePath, true);
+            await RetryOnIoErrorAsync(() =>
+            {
+                try
+                {
+                    File.Replace(tempPath, _filePath, _filePath + BackupSuffix, ignoreMetadataErrors: true);
+                }
+                catch (FileNotFoundException) when (!File.Exists(_filePath))
+                {
+                    File.Move(tempPath, _filePath);
+                }
+                return Task.FromResult(true);
+            }).ConfigureAwait(false);
         }
         finally
         {
             try
             {
-                if (File.Exists(tempPath))
-                {
-                    File.Delete(tempPath);
-                }
+                File.Delete(tempPath);
             }
-            catch
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 // Ignore cleanup errors.
+            }
+        }
+    }
+
+    private static async Task<T> RetryOnIoErrorAsync<T>(Func<Task<T>> operation)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await operation().ConfigureAwait(false);
+            }
+            // Access denied is also transient while another process replaces the file (delete pending).
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && attempt < IoAttempts)
+            {
+                await Task.Delay(FirstRetryDelayMs << (attempt - 1)).ConfigureAwait(false);
             }
         }
     }

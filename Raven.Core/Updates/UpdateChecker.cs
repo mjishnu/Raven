@@ -6,19 +6,21 @@ using StoreListings.Library;
 namespace Raven.Core.Updates;
 
 /// <summary>
-/// Finds updates for the installed Store-signed packaged apps: a cheap DCAT pre-filter, then an
-/// FE3 confirmation, so only versions both services agree are newer get reported.
+/// Finds updates for the installed Store-signed packaged apps, batching the Store and DCAT lookups
+/// and applying <see cref="UpdateDetector"/> to each.
 /// </summary>
 public sealed partial class UpdateChecker
 {
     private const int LOOKUP_BATCH_SIZE = 5;
 
-    private readonly VersionCheckService _versionCheck;
+    private readonly UpdateDetector _detector;
+    private readonly IInstalledPackages _installed;
     private readonly ILogger<UpdateChecker> _logger;
 
-    public UpdateChecker(VersionCheckService versionCheck, ILogger<UpdateChecker> logger)
+    public UpdateChecker(UpdateDetector detector, IInstalledPackages installed, ILogger<UpdateChecker> logger)
     {
-        _versionCheck = versionCheck;
+        _detector = detector;
+        _installed = installed;
         _logger = logger;
     }
 
@@ -29,12 +31,11 @@ public sealed partial class UpdateChecker
         Lang language = Lang.en
     )
     {
-        var installedApps = PackagedAppDiscovery.GetAllInstalledStoreApps();
+        // One query for every installed app; products are matched to it by family name.
+        var installedByPfn = (await _installed.GetStoreAppsAsync(ct))
+            .ToDictionary(a => a.PackageFamilyName, StringComparer.OrdinalIgnoreCase);
 
-        var pfns = installedApps
-            .Select(a => a.PackageFamilyName)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        var pfns = installedByPfn.Keys.ToList();
 
         var results = new List<AvailableUpdate>();
         int completed = 0;
@@ -162,49 +163,28 @@ public sealed partial class UpdateChecker
                         continue;
                     }
 
-                    // DCAT pre-filter then FE3 verification
-                    // only show the update if both agree it's newer than the installed version.
-                    string? storeVersion = null;
-                    if (dcatLookup.TryGetValue(product.ProductId, out var pkgs))
-                    {
-                        storeVersion = pkgs
-                            .Where(p => p.AppVersion.HasValue)
-                            .OrderByDescending(p => p.AppVersion!.Value)
-                            .FirstOrDefault()
-                            ?.AppVersion
-                            ?.ToString();
-                    }
-
                     string? pfn = product.PackageFamilyName;
-                    string? installedVersion = !string.IsNullOrWhiteSpace(pfn)
-                        ? PackagedAppDiscovery.GetInstalledVersion(pfn)
-                        : null;
+                    var installed = !string.IsNullOrWhiteSpace(pfn) ? installedByPfn.GetValueOrDefault(pfn) : null;
 
-                    if (VersionComparison.IsStoreNewer(storeVersion, installedVersion))
+                    if (installed is not null && dcatLookup.TryGetValue(product.ProductId, out var pkgs))
                     {
-                        // Confirm the candidate against FE3 
-                        var verifiedVersion = await _versionCheck.GetLatestVersionAsync(
-                            product.ProductId,
-                            InstallerType.Packaged,
-                            ct,
-                            prefetchedPackages: pkgs,
-                            market: market,
-                            language: language
-                        );
+                        var check = await _detector.CheckAsync(product.ProductId, installed, pkgs.ToList(), market, language, ct);
 
-                        if (VersionComparison.IsStoreNewer(verifiedVersion, installedVersion))
+                        if (check.HasUpdate)
                         {
                             results.Add(
                                 new AvailableUpdate(
-                                    PackageFamilyName: pfn ?? string.Empty,
+                                    PackageFamilyName: pfn!,
                                     ProductId: product.ProductId,
                                     Title: product.Title,
                                     LogoUrl: product.Logo?.Url,
                                     PublisherName: product.PublisherName,
-                                    InstalledVersion: installedVersion ?? string.Empty,
-                                    StoreVersion: verifiedVersion!,
+                                    InstalledVersion: installed.Version.ToString(),
+                                    StoreVersion: check.StoreVersion!,
                                     RevisionId: product.RevisionId,
-                                    IsBundle: product.IsBundle
+                                    IsBundle: product.IsBundle,
+                                    InstalledArchRid: installed.ArchRid,
+                                    IsRegistrationPending: check.State == UpdateState.PendingRestart
                                 )
                             );
                         }

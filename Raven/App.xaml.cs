@@ -76,26 +76,25 @@ public partial class App : Application
     private static IHost BuildHost()
     {
         var dispatcher = DispatcherQueue.GetForCurrentThread();
+        var paths = new RavenPaths();
         var builder = new HostBuilder()
             .UseContentRoot(AppContext.BaseDirectory)
             .ConfigureAppConfiguration(cfg =>
                 cfg.AddJsonFile("appsettings.json", optional: true, reloadOnChange: false)
             );
 
-        builder.UseSerilog((_, _, loggerConfiguration) => ConfigureLogging(loggerConfiguration));
+        builder.UseSerilog((_, _, loggerConfiguration) => ConfigureLogging(loggerConfiguration, paths));
 
         return builder
             .ConfigureServices(
                 (context, services) =>
                 {
                     // Core services (settings, store queries, download/install pipeline)
+                    services.AddSingleton(paths);
                     services.AddRavenCore();
                     services.AddSingleton(dispatcher);
                     services.AddSingleton<IPersistentListStore<DownloadItem>>(_ =>
-                        new PersistentListStore<DownloadItem>(
-                            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                                "Raven/ApplicationData/Downloads.json"),
-                            RavenJsonContext.Indented.ListDownloadItem));
+                        new PersistentListStore<DownloadItem>(paths.DownloadsFile, RavenJsonContext.Indented.ListDownloadItem));
                     services.AddSingleton<DownloadManagerService>();
                     services.AddSingleton<IDownloadRecordStore>(sp => sp.GetRequiredService<DownloadManagerService>());
                     services.AddSingleton<BatchUpdateService>();
@@ -103,7 +102,8 @@ public partial class App : Application
                     // Services
                     services.AddSingleton<IThemeSelectorService, ThemeSelectorService>();
                     services.AddSingleton<IDialogService, DialogService>();
-                    services.AddSingleton<ILocaleService, LocaleService>();
+                    services.AddSingleton<ILanguageOverride, LanguageOverride>();
+                    services.AddSingleton<IPackageRegistrationState, PackageRegistrationState>();
                     services.AddTransient<INavigationViewService, NavigationViewService>();
 
                     services.AddSingleton<PageService>();
@@ -150,7 +150,7 @@ public partial class App : Application
         return sourceContext.Contains("Install", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static void ConfigureLogging(LoggerConfiguration loggerConfiguration)
+    private static void ConfigureLogging(LoggerConfiguration loggerConfiguration, RavenPaths paths)
     {
         const string outputTemplate =
             "[{Timestamp:yyyy-MM-dd HH:mm:ss.fff} {Level:u3}] {SourceContext} {Message:lj}{NewLine}{Exception}--------------------------------------------------------------------------------{NewLine}";
@@ -162,11 +162,11 @@ public partial class App : Application
 
         try
         {
-            AppLogPaths.EnsureLogDirectory();
+            paths.EnsureLogDirectory();
 
             loggerConfiguration
                 .WriteTo.File(
-                    AppLogPaths.RuntimeLogFilePath,
+                    paths.RuntimeLogFile,
                     rollingInterval: RollingInterval.Day,
                     retainedFileCountLimit: 5,
                     shared: true,
@@ -177,7 +177,7 @@ public partial class App : Application
                     lc.Filter
                         .ByIncludingOnly(IsInstallLogEvent)
                         .WriteTo.File(
-                            AppLogPaths.InstallLogFilePath,
+                            paths.InstallLogFile,
                             rollingInterval: RollingInterval.Day,
                             retainedFileCountLimit: 5,
                             shared: true,
@@ -191,7 +191,7 @@ public partial class App : Application
                             e.Level >= LogEventLevel.Error && !IsInstallLogEvent(e)
                         )
                         .WriteTo.File(
-                            AppLogPaths.CrashLogFilePath,
+                            paths.CrashLogFile,
                             rollingInterval: RollingInterval.Day,
                             retainedFileCountLimit: 5,
                             shared: true,
@@ -272,7 +272,7 @@ public partial class App : Application
                     osVersion,
                     RuntimeInformation.OSArchitecture,
                     AppContext.BaseDirectory,
-                    AppLogPaths.LogDirectory
+                    Host.Services.GetRequiredService<RavenPaths>().LogDirectory
                 );
             }
         }

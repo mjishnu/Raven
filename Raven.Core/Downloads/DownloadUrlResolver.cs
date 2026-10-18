@@ -43,16 +43,19 @@ public sealed class DownloadUrlResolver : IDownloadUrlResolver
     private readonly VersionCheckService _versionCheck;
     private readonly IArchitectureSelectorService _architecture;
     private readonly ILogger<DownloadUrlResolver> _logger;
+    private readonly TimeProvider _time;
 
     public DownloadUrlResolver(
         VersionCheckService versionCheck,
         IArchitectureSelectorService architecture,
-        ILogger<DownloadUrlResolver> logger
+        ILogger<DownloadUrlResolver> logger,
+        TimeProvider time
     )
     {
         _versionCheck = versionCheck;
         _architecture = architecture;
         _logger = logger;
+        _time = time;
     }
 
     private static bool IsLikelyResourceOnlyPackage(string? fileName)
@@ -172,6 +175,7 @@ public sealed class DownloadUrlResolver : IDownloadUrlResolver
         Market market,
         Lang language,
         bool ignoreDependencyFilter = false,
+        string? archRid = null,
         Action<DownloadUrlFailureReason>? onFailure = null,
         CancellationToken cancellationToken = default
     )
@@ -182,7 +186,7 @@ public sealed class DownloadUrlResolver : IDownloadUrlResolver
         const string currentBranch = "ge_release";
 
         var OSVersion = SystemInfo.GetExactWindowsVersion();
-        var archRid = _architecture.SelectedArchRid;
+        archRid ??= _architecture.SelectedArchRid;
 
         void Fail(DownloadUrlFailureReason reason)
         {
@@ -207,7 +211,7 @@ public sealed class DownloadUrlResolver : IDownloadUrlResolver
                         cancellationToken,
                         // Reuse the catalog response fetched when the product page opened
                         // (same product/market/language within 5 min) instead of re-downloading it.
-                        prefetchedPackages: DcatPrefetchCache.TryGet(productId, market, language),
+                        prefetchedPackages: DcatPrefetchCache.TryGet(productId, market, language, _time),
                         deviceFamily,
                         market,
                         language,

@@ -563,6 +563,9 @@
   <data name="Download_Status_MissingPackage" xml:space="preserve">
     <value>설치 실패: 메인 패키지가 누락되었습니다.</value>
   </data>
+  <data name="Download_Status_HashMismatch" xml:space="preserve">
+    <value>다운로드 실패: 파일이 게시된 해시와 일치하지 않습니다.</value>
+  </data>
   <data name="Install_Error_ConflictingVersion" xml:space="preserve">
     <value>최신 버전이나 동일한 버전이 이미 설치되어 있습니다.</value>
   </data>

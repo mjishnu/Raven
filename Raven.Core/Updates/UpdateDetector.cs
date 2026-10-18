@@ -1,0 +1,114 @@
+using Raven.Core.Packages;
+using Raven.Core.Platform;
+using Raven.Core.Settings;
+using StoreListings.Library;
+
+namespace Raven.Core.Updates;
+
+public enum UpdateState
+{
+    NotInstalled,
+    UpToDate,
+
+    /// <summary>FE3 confirmed a newer version.</summary>
+    Available,
+
+    /// <summary>FE3 confirmed a newer version, and one is already staged until the app next starts.</summary>
+    PendingRestart,
+}
+
+/// <param name="Installed">The installed package, when there is one.</param>
+/// <param name="StoreVersion">The FE3-verified version when <paramref name="IsVerified"/>; otherwise the catalog's.</param>
+/// <param name="IsVerified">FE3 was asked, because the catalog version looked newer than the installed one.</param>
+public sealed record UpdateCheck(UpdateState State, InstalledPackage? Installed, string? StoreVersion, bool IsVerified)
+{
+    public bool HasUpdate => State is UpdateState.Available or UpdateState.PendingRestart;
+}
+
+/// <summary>The latest version FE3 offers for a packaged product.</summary>
+public interface IStoreVersionLookup
+{
+    /// <param name="archRid">The architecture to look for; null means the user's preferred one.</param>
+    Task<string?> GetLatestPackagedVersionAsync(
+        string productId,
+        IReadOnlyList<DCATPackage>? catalogPackages,
+        Market market,
+        Lang language,
+        string? archRid,
+        CancellationToken cancellationToken
+    );
+}
+
+/// <summary>
+/// The one rule for "is there an update?", used by the Updates page, product pages and (Phase 4) the
+/// background updater. The catalog (DCAT) version of the build that fits this device is a cheap
+/// pre-filter; only when it is newer than the installed version is FE3 asked, and only a version FE3
+/// confirms counts. A confirmed update that is already staged (registration pending) is reported as
+/// <see cref="UpdateState.PendingRestart"/>.
+/// </summary>
+public sealed class UpdateDetector(
+    IStoreVersionLookup fe3,
+    IArchitectureSelectorService architecture,
+    IPackageRegistrationState registration
+)
+{
+    public async Task<UpdateCheck> CheckAsync(
+        string productId,
+        InstalledPackage? installed,
+        IReadOnlyList<DCATPackage> catalogPackages,
+        Market market,
+        Lang language,
+        CancellationToken cancellationToken
+    )
+    {
+        // Compare like with like: the catalog build for the installed package's architecture.
+        var archRid = installed?.ArchRid ?? architecture.SelectedArchRid;
+        var catalogVersion = SelectCatalogPackage(catalogPackages, archRid, SystemInfo.GetExactWindowsVersion())
+            ?.AppVersion?.ToString();
+
+        if (installed is null)
+            return new(UpdateState.NotInstalled, null, catalogVersion, IsVerified: false);
+
+        if (!VersionComparison.IsStoreNewer(catalogVersion, installed.Version))
+            return new(UpdateState.UpToDate, installed, catalogVersion, IsVerified: false);
+
+        var verifiedVersion = await fe3
+            .GetLatestPackagedVersionAsync(productId, catalogPackages, market, language, installed.ArchRid, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (!VersionComparison.IsStoreNewer(verifiedVersion, installed.Version))
+            return new(UpdateState.UpToDate, installed, verifiedVersion, IsVerified: true);
+
+        var state = registration.IsRegistrationPending(installed.PackageFamilyName)
+            ? UpdateState.PendingRestart
+            : UpdateState.Available;
+        return new(state, installed, verifiedVersion, IsVerified: true);
+    }
+
+    /// <summary>
+    /// The catalog package that fits this device: desktop (or universal) builds this Windows version
+    /// can run, falling back to all packages when none match, then the best architecture and version.
+    /// Xbox and other device families' builds are ignored, so their version numbers don't count.
+    /// </summary>
+    public static DCATPackage? SelectCatalogPackage(
+        IReadOnlyList<DCATPackage> packages,
+        string archRid,
+        StoreListings.Library.Version osVersion
+    )
+    {
+        // A package without platform-dependency data can't be ruled out.
+        var desktopPackages = packages
+            .Where(p => p.PlatformDependencies?.Any(pd =>
+                (pd.Platform == DeviceFamily.Desktop || pd.Platform == DeviceFamily.Universal)
+                && pd.MinVersion <= osVersion) ?? true)
+            .ToList();
+
+        return ArchSelection.OrderCandidatesByVersionAndArch(
+            desktopPackages.Count > 0 ? desktopPackages : packages,
+            p => p.PackageFullName ?? p.PackageIdentityName,
+            p => p.AppVersion ?? default,
+            archRid,
+            isPackaged: true
+        ).FirstOrDefault();
+    }
+}

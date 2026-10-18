@@ -9,23 +9,21 @@ namespace Raven.Services;
 
 public sealed partial class AppUpdatePromptService
 {
-    private const string CheckUpdatesOnStartupKey = "CheckForAppUpdatesOnStartup";
-    private const string LastUpdateCheckKey = "LastAppUpdateCheckUtc";
     private static readonly TimeSpan StartupCheckInterval = TimeSpan.FromHours(24);
     private const string RuntimeLoggerCategory = "Raven.Runtime";
 
     private readonly GitHubUpdaterService _gitHubUpdaterService;
-    private readonly ILocalSettingsService _localSettingsService;
+    private readonly ISettingsStore _settings;
     private readonly ILogger _logger;
 
     public AppUpdatePromptService(
         GitHubUpdaterService gitHubUpdaterService,
-        ILocalSettingsService localSettingsService,
+        ISettingsStore settings,
         ILoggerFactory loggerFactory
     )
     {
         _gitHubUpdaterService = gitHubUpdaterService;
-        _localSettingsService = localSettingsService;
+        _settings = settings;
         _logger = loggerFactory.CreateLogger(RuntimeLoggerCategory);
     }
 
@@ -346,9 +344,7 @@ public sealed partial class AppUpdatePromptService
         // the user already dismissed).
         try
         {
-            var lastChecked = await _localSettingsService.ReadSettingAsync<DateTimeOffset?>(
-                LastUpdateCheckKey
-            );
+            var lastChecked = await _settings.GetAsync(RavenSettings.LastAppUpdateCheck);
             if (lastChecked.HasValue)
             {
                 var elapsed = DateTimeOffset.UtcNow - lastChecked.Value;
@@ -372,10 +368,7 @@ public sealed partial class AppUpdatePromptService
             // (silently) on the next launch instead of going dark for 24h.
             try
             {
-                await _localSettingsService.SaveSettingAsync(
-                    LastUpdateCheckKey,
-                    DateTimeOffset.UtcNow
-                );
+                await _settings.SetAsync<DateTimeOffset?>(RavenSettings.LastAppUpdateCheck, DateTimeOffset.UtcNow);
             }
             catch (Exception ex)
             {
@@ -629,21 +622,14 @@ public sealed partial class AppUpdatePromptService
     private async Task PersistStartupPreferenceAsync(CheckBox checkOnStartup)
     {
         var enabled = checkOnStartup.IsChecked != false;
-        await _localSettingsService.SaveSettingAsync(CheckUpdatesOnStartupKey, enabled);
+        await _settings.SetAsync(RavenSettings.CheckForAppUpdatesOnStartup, enabled);
     }
 
     private async Task<bool> GetCheckOnStartupEnabledAsync()
     {
         try
         {
-            var value = await _localSettingsService.ReadSettingAsync<bool?>(CheckUpdatesOnStartupKey);
-            if (value.HasValue)
-            {
-                return value.Value;
-            }
-
-            await _localSettingsService.SaveSettingAsync(CheckUpdatesOnStartupKey, true);
-            return true;
+            return await _settings.GetAsync(RavenSettings.CheckForAppUpdatesOnStartup);
         }
         catch (Exception ex)
         {

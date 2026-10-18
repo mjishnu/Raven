@@ -1,4 +1,6 @@
+using Microsoft.Extensions.Options;
 using Microsoft.UI.Dispatching;
+using Raven.Core.Jobs;
 using Raven.Core.Persistence;
 using Raven.Models;
 using Raven.Services;
@@ -8,8 +10,15 @@ namespace Raven.Core.Tests.AppAdapters;
 
 internal sealed class MemoryDownloadListStore(params DownloadItem[] seed) : IPersistentListStore<DownloadItem>
 {
+    public Exception? LoadError { get; set; }
+
+    /// <summary>A downloads root no test creates; tests that delete files pass deleteFiles: false.</summary>
+    public static IOptions<PackageDownloaderOptions> DownloaderOptions { get; } = Options.Create(
+        new PackageDownloaderOptions { DownloadsRoot = Path.Combine(Path.GetTempPath(), "raven-tests-no-downloads") });
+
     public Action<List<DownloadItem>>? OnSave { get; set; }
-    public Task<List<DownloadItem>> LoadAsync() => Task.FromResult(seed.ToList());
+    public Task<List<DownloadItem>> LoadAsync() =>
+        LoadError is null ? Task.FromResult(seed.ToList()) : Task.FromException<List<DownloadItem>>(LoadError);
     public Task SaveAsync(List<DownloadItem> items)
     {
         OnSave?.Invoke(items);
@@ -23,7 +32,7 @@ public sealed class DownloadManagerServiceTests
     private readonly MemoryDownloadListStore _store = new();
     private readonly DownloadManagerService _downloads;
 
-    public DownloadManagerServiceTests() => _downloads = new(_dispatcher, _store);
+    public DownloadManagerServiceTests() => _downloads = new(_dispatcher, _store, MemoryDownloadListStore.DownloaderOptions);
 
     private static ProductData Product(string id, string title = "Contoso") => new()
     {
@@ -39,6 +48,23 @@ public sealed class DownloadManagerServiceTests
     };
 
     [Fact]
+    public void ADownloadsFileThatFailedToLoad_IsNeverOverwritten()
+    {
+        var saves = 0;
+        var store = new MemoryDownloadListStore { LoadError = new IOException("locked"), OnSave = _ => saves++ };
+        var downloads = new DownloadManagerService(_dispatcher, store, MemoryDownloadListStore.DownloaderOptions);
+
+        var item = downloads.AddDownload(Product("a"));
+        _dispatcher.Drain();
+        downloads.SetStatus(item, DownloadStatus.Completed);
+        _dispatcher.Drain();
+        downloads.Flush();
+        Thread.Sleep(200);
+
+        Assert.Equal(0, saves);
+    }
+
+    [Fact]
     public void RemovalBeforeQueuedInsertion_DoesNotResurrectTheRow()
     {
         _downloads.AddDownload(Product("a"));
@@ -47,7 +73,7 @@ public sealed class DownloadManagerServiceTests
         _dispatcher.Drain();
 
         Assert.Empty(_downloads.Downloads);
-        Assert.Null(_downloads.GetRecord("a"));
+        Assert.Null(_downloads.GetDownload("a"));
     }
 
     [Fact]
@@ -113,12 +139,73 @@ public sealed class DownloadManagerServiceTests
     {
         _downloads.AddDownload(Product("a"));
 
-        _downloads.AddDownloadedFile("a", "package.msix", "verified", isMainPackage: true);
-        _downloads.AddDownloadedFile("a", "package.msix", null, isMainPackage: true);
+        _downloads.FileVerified("a", "package.msix", "verified", isMainPackage: true);
 
-        var file = Assert.Single(_downloads.GetRecord("a")!.Files);
+        var file = Assert.Single(_downloads.EnsureRecord("a", "Contoso", InstallerType.Packaged, null).Files);
         Assert.Equal("verified", file.Hash);
         Assert.True(file.IsMainPackage);
+        Assert.Equal("verified", _downloads.GetFileHash("a", "PACKAGE.msix"));
+    }
+
+    [Fact]
+    public void EnsureRecord_CreatesAMissingRecord_AndKeepsAnExistingOne()
+    {
+        var existing = _downloads.AddDownload(Product("a", "Contoso"));
+
+        _downloads.EnsureRecord("a", "Other title", InstallerType.Packaged, null);
+        var created = _downloads.EnsureRecord("b", "Fabrikam", InstallerType.Unpackaged, "Fabrikam_8wekyb3d8bbwe");
+        _dispatcher.Drain();
+
+        Assert.Same(existing, _downloads.GetDownload("a"));
+        Assert.Equal("Contoso", existing.Title);
+        Assert.Equal(("Fabrikam", InstallerType.Unpackaged), (created.Title, created.InstallerType));
+        Assert.Contains(_downloads.Downloads, d => d.ProductId == "b");
+    }
+
+    [Fact]
+    public void DownloadStarted_DropsEntriesForOtherFiles_AndRecordsTheFolder()
+    {
+        _downloads.AddDownload(Product("a"));
+        _downloads.FileVerified("a", @"C:\d\old.appx", "h1", isMainPackage: false);
+        _downloads.FileVerified("a", @"C:\d\main.msix", "h2", isMainPackage: true);
+
+        _downloads.DownloadStarted("a", @"C:\d", new HashSet<string>([@"C:\d\main.msix"], StringComparer.OrdinalIgnoreCase));
+        _dispatcher.Drain();
+
+        Assert.Equal([@"C:\d\main.msix"], _downloads.GetDownload("a")!.DownloadedFiles.Select(f => f.Path));
+        Assert.Equal(@"C:\d", _downloads.GetDownload("a")!.DownloadPath);
+    }
+
+    [Theory]
+    [InlineData(PackageJobStage.Download, false, true)]
+    [InlineData(PackageJobStage.Install, false, true)]
+    [InlineData(PackageJobStage.Resolve, false, false)]
+    [InlineData(PackageJobStage.Install, true, false)]
+    public void TheReporter_KeepsDownloadAndInstallFailures(PackageJobStage stage, bool unexpected, bool kept)
+    {
+        var item = _downloads.AddDownload(Product("a"));
+        var reporter = new DownloadItemJobReporter(_downloads, item, _dispatcher);
+
+        reporter.Finished(new PackageJobResult(PackageJobOutcome.Failed, stage, Error: new IOException("failed"), Unexpected: unexpected));
+        _dispatcher.Drain();
+
+        Assert.Equal(kept, item.LastInstallError is not null);
+        Assert.Equal(DownloadStatus.Failed, item.Status);
+    }
+
+    [Fact]
+    public void TheReporter_DoesNotKeepAMissingPackage_SoTheRetryDownloadsAgain()
+    {
+        var item = _downloads.AddDownload(Product("a"));
+        var reporter = new DownloadItemJobReporter(_downloads, item, _dispatcher);
+
+        reporter.Finished(new PackageJobResult(
+            PackageJobOutcome.Failed,
+            PackageJobStage.Install,
+            Error: new PackageDownloadException(PackageDownloadFailure.MissingPackage, "missing")));
+        _dispatcher.Drain();
+
+        Assert.Null(item.LastInstallError);
     }
 
     [Fact]
@@ -153,7 +240,7 @@ public sealed class DownloadManagerServiceTests
             Status = status,
             DownloadedFiles = [new() { Path = "recorded.msix" }],
         });
-        var downloads = new DownloadManagerService(_dispatcher, store);
+        var downloads = new DownloadManagerService(_dispatcher, store, MemoryDownloadListStore.DownloaderOptions);
 
         Assert.Equal(DownloadStatus.Cancelled, Assert.Single(downloads.Downloads).Status);
     }
@@ -189,7 +276,7 @@ public sealed class DownloadManagerServiceTests
             new DownloadItem { ProductId = "a", Title = "New", LastAccessedAt = new DateTime(2026, 2, 1) },
             new DownloadItem { ProductId = "b", Title = "Other", LastAccessedAt = new DateTime(2025, 1, 1) });
 
-        var downloads = new DownloadManagerService(_dispatcher, store);
+        var downloads = new DownloadManagerService(_dispatcher, store, MemoryDownloadListStore.DownloaderOptions);
 
         Assert.Equal(["New", "Other"], downloads.Downloads.Select(x => x.Title));
         Assert.Equal("New", downloads.GetDownload("a")!.Title);

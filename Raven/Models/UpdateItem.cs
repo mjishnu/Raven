@@ -80,6 +80,9 @@ public partial class UpdateItem : INotifyPropertyChanged
         }
     }
 
+    /// <summary>The installed package's architecture (null when neutral); the update downloads it.</summary>
+    public string? InstalledArchRid { get; init; }
+
     private string? _revisionId;
     public string? RevisionId
     {

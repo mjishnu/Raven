@@ -13,12 +13,20 @@ namespace Raven.Core.Catalog;
 public sealed class StoreCatalogService
 {
     private readonly IArchitectureSelectorService _architecture;
-    private readonly VersionCheckService _versionCheck;
+    private readonly IInstalledPackages _installed;
+    private readonly UpdateDetector _updates;
+    private readonly TimeProvider _time;
 
-    public StoreCatalogService(IArchitectureSelectorService architecture, VersionCheckService versionCheck)
+    public StoreCatalogService(
+        IArchitectureSelectorService architecture,
+        IInstalledPackages installed,
+        UpdateDetector updates,
+        TimeProvider time)
     {
         _architecture = architecture;
-        _versionCheck = versionCheck;
+        _installed = installed;
+        _updates = updates;
+        _time = time;
     }
 
     public async Task<Product> ProductOrBundleAsync(
@@ -50,29 +58,15 @@ public sealed class StoreCatalogService
 
             // Remember this catalog response so an Install/Update click on the page we are
             // about to open can skip re-fetching the identical DCAT data (5-minute TTL).
-            DcatPrefetchCache.Store(productId, market, language, packages);
+            DcatPrefetchCache.Store(productId, market, language, packages, _time);
 
-            // ---------------------------------------------------------
-            // Architecture Selection
-            // ---------------------------------------------------------
-            var archRid = _architecture.SelectedArchRid;
-
-            // Ignore other device families' builds (Xbox .70 / Core / Mobile) so the shown version
-            // is the desktop one; fall back to everything if the catalog matches none.
-            var osVersion = SystemInfo.GetExactWindowsVersion();
-            var desktopPackages = packages
-                .Where(p => p.PlatformDependencies?.Any(pd =>
-                    (pd.Platform == DeviceFamily.Desktop || pd.Platform == DeviceFamily.Universal)
-                    && pd.MinVersion <= osVersion) ?? true)
-                .ToList();
-
-            var best = ArchSelection.OrderCandidatesByVersionAndArch(
-                desktopPackages.Count > 0 ? desktopPackages : packages,
-                p => p.PackageFullName ?? p.PackageIdentityName,
-                p => p.AppVersion ?? default,
-                archRid,
-                isPackaged: true
-            ).FirstOrDefault();
+            // The desktop build for the preferred architecture (Xbox .70 / Core / Mobile builds are
+            // ignored, so the shown version is the desktop one).
+            var best = UpdateDetector.SelectCatalogPackage(
+                packages,
+                _architecture.SelectedArchRid,
+                SystemInfo.GetExactWindowsVersion()
+            );
 
             if (best == null)
                 throw new Exception("Unable to determine a valid package for this product.");
@@ -137,7 +131,7 @@ public sealed class StoreCatalogService
 
     /// <summary>
     /// For an installed packaged app whose catalog (DCAT) version looks newer than what's installed,
-    /// confirm the update against FE3 
+    /// show the version FE3 confirms, so the product page offers "Update" only for a verified update.
     /// </summary>
     private async Task ConfirmInstalledUpdateVersionAsync(
         ProductData productData,
@@ -147,20 +141,14 @@ public sealed class StoreCatalogService
         CancellationToken cancellationToken
     )
     {
-        var installedVersion = PackagedAppDiscovery.GetInstalledVersion(productData.PackageFamilyName);
-
-        if (!VersionComparison.IsStoreNewer(productData.Version, installedVersion))
+        var installed = await _installed.FindAsync(productData.PackageFamilyName, cancellationToken);
+        if (installed is null)
             return;
 
-        var verifiedVersion = await _versionCheck.GetLatestVersionAsync(
-            productData.ProductId,
-            InstallerType.Packaged,
-            cancellationToken,
-            prefetchedPackages: prefetchedPackages,
-            market: market,
-            language: language
-        );
-
-        productData.Version = verifiedVersion;
+        // Show the version the detector compared (the installed architecture's build, verified by FE3
+        // when it looked newer), so the page never offers an update the detector didn't confirm.
+        var check = await _updates.CheckAsync(productData.ProductId, installed, prefetchedPackages, market, language, cancellationToken);
+        if (check.IsVerified || check.StoreVersion is not null)
+            productData.Version = check.StoreVersion;
     }
 }

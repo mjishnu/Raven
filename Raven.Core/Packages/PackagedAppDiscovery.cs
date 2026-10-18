@@ -3,6 +3,10 @@ using Windows.Management.Deployment;
 
 namespace Raven.Core.Packages;
 
+/// <summary>
+/// Synchronous install lookups and launching for <c>AppViewModel</c>. Everything else uses
+/// <see cref="IInstalledPackages"/>; E5 moves the view model to it and C9 moves launching to a service.
+/// </summary>
 public static class PackagedAppDiscovery
 {
     public enum LaunchFailureReason
@@ -19,9 +23,7 @@ public static class PackagedAppDiscovery
         if (string.IsNullOrWhiteSpace(packageFamilyName))
             return null;
 
-        var pkg = FindPackageByFamilyName(packageFamilyName);
-        var v = pkg?.Id?.Version;
-        return v == null ? null : FormatVersion(v.Value);
+        return InstalledPackages.Find(packageFamilyName)?.Version.ToString();
     }
 
     public sealed record PackagedLaunchResult(
@@ -35,55 +37,7 @@ public static class PackagedAppDiscovery
         if (string.IsNullOrWhiteSpace(packageFamilyName))
             return false;
 
-        return FindPackageByFamilyName(packageFamilyName) != null;
-    }
-
-    public static List<(string PackageFamilyName, string InstalledVersion, string DisplayName)>
-        GetAllInstalledStoreApps()
-    {
-        var pm = new PackageManager();
-        var results = new List<(string PackageFamilyName, string InstalledVersion, string DisplayName)>();
-
-        IEnumerable<Windows.ApplicationModel.Package>? packages = null;
-        try
-        {
-            packages = pm.FindPackagesForUser(string.Empty);
-        }
-        catch
-        {
-            return results;
-        }
-
-        foreach (var pkg in packages)
-        {
-            try
-            {
-                if (pkg.IsFramework) continue;
-                if (pkg.IsResourcePackage) continue;
-                if (pkg.SignatureKind != Windows.ApplicationModel.PackageSignatureKind.Store) continue;
-
-                var pfn = pkg.Id?.FamilyName;
-                if (string.IsNullOrWhiteSpace(pfn)) continue;
-
-                var v = pkg.Id?.Version;
-                var versionStr = v == null ? "0.0.0.0" : FormatVersion(v.Value);
-
-                string displayName;
-                try { displayName = pkg.DisplayName; }
-                catch { displayName = pkg.Id?.Name ?? pfn; }
-
-                results.Add((pfn, versionStr, displayName));
-            }
-            catch
-            {
-                continue;
-            }
-        }
-
-        return results
-            .GroupBy(r => r.PackageFamilyName, StringComparer.OrdinalIgnoreCase)
-            .Select(g => g.OrderByDescending(x => x.InstalledVersion).First())
-            .ToList();
+        return InstalledPackages.Find(packageFamilyName) != null;
     }
 
     public static async Task<PackagedLaunchResult> TryLaunchDetailedAsync(string? packageFamilyName)
@@ -150,7 +104,4 @@ public static class PackagedAppDiscovery
             return null;
         }
     }
-
-    private static string FormatVersion(Windows.ApplicationModel.PackageVersion version) =>
-        $"{version.Major}.{version.Minor}.{version.Build}.{version.Revision}";
 }

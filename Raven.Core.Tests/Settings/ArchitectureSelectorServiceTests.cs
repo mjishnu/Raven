@@ -6,24 +6,10 @@ namespace Raven.Core.Tests.Settings;
 
 public class ArchitectureSelectorServiceTests
 {
-    private sealed class MemorySettings : ILocalSettingsService
-    {
-        public Dictionary<string, object?> Values { get; } = [];
-
-        public Task<T?> ReadSettingAsync<T>(string key) =>
-            Task.FromResult(Values.TryGetValue(key, out var v) ? (T?)v : default);
-
-        public Task SaveSettingAsync<T>(string key, T value)
-        {
-            Values[key] = value;
-            return Task.CompletedTask;
-        }
-    }
-
     [Fact]
     public async Task InitializeUsesSavedArchitecture()
     {
-        var settings = new MemorySettings { Values = { ["PreferredArchitectureRid"] = " ARM64 " } };
+        var settings = new MemorySettingsStore { Values = { ["PreferredArchitectureRid"] = " ARM64 " } };
         var service = new ArchitectureSelectorService(settings);
 
         await service.InitializeAsync();
@@ -32,22 +18,26 @@ public class ArchitectureSelectorServiceTests
         Assert.Equal(StoreEdgeFDArch.ARM64, service.SelectedStoreEdgeArchitecture);
     }
 
-    [Fact]
-    public async Task InitializeFallsBackToSystemArchAndSavesIt()
+    [Theory]
+    [InlineData("mips")]
+    [InlineData(null)]
+    public async Task InitializeFallsBackToSystemArch_WithoutWritingSettings(string? saved)
     {
-        var settings = new MemorySettings { Values = { ["PreferredArchitectureRid"] = "mips" } };
+        var settings = new MemorySettingsStore();
+        if (saved is not null)
+            settings.Values["PreferredArchitectureRid"] = saved;
         var service = new ArchitectureSelectorService(settings);
 
         await service.InitializeAsync();
 
         Assert.Equal(SystemInfo.GetSystemArchRid(), service.SelectedArchRid);
-        Assert.Equal(SystemInfo.GetSystemArchRid(), settings.Values["PreferredArchitectureRid"]);
+        Assert.Equal(saved, settings.Values.GetValueOrDefault("PreferredArchitectureRid"));
     }
 
     [Fact]
     public async Task SetSelectedArchitecturePersistsTheRid()
     {
-        var settings = new MemorySettings();
+        var settings = new MemorySettingsStore();
         var service = new ArchitectureSelectorService(settings);
 
         await service.SetSelectedArchitectureAsync(StoreEdgeFDArch.X86);

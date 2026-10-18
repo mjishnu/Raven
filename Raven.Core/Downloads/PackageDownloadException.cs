@@ -7,6 +7,9 @@ public enum PackageDownloadFailure
 
     /// <summary>The downloaded main package could not be found on disk.</summary>
     MissingPackage,
+
+    /// <summary>The downloaded file doesn't match its published hash.</summary>
+    HashMismatch,
 }
 
 /// <summary>

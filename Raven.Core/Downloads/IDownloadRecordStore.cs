@@ -13,30 +13,24 @@ public sealed record DownloadRecordSnapshot(
 );
 
 /// <summary>
-/// Persistent per-product download state that the download/install pipeline reads and writes:
-/// where files went, their verified hashes, and the last error.
+/// What the download pipeline keeps per product: its downloaded files with their verified hashes, so
+/// verified files are reused instead of downloaded again, and the folder they are in. The store's owner
+/// observes these calls; errors are not stored here but returned on the job's result.
 /// </summary>
 public interface IDownloadRecordStore
 {
-    DownloadRecordSnapshot? GetRecord(string productId);
+    /// <summary>The product's record, created from these details when there is none.</summary>
+    DownloadRecordSnapshot EnsureRecord(string productId, string title, InstallerType installerType, string? packageFamilyName);
 
-    string? GetDownloadedFileHash(string productId, string filePath);
+    /// <summary>The hash recorded for a verified file, or null.</summary>
+    string? GetFileHash(string productId, string filePath);
 
-    void SetDownloadPath(string productId, string downloadPath);
+    /// <summary>A download into <paramref name="downloadPath"/> starts; entries for other files are dropped.</summary>
+    void DownloadStarted(string productId, string downloadPath, IReadOnlySet<string> expectedPaths);
 
-    void RemoveObsoleteFileEntries(string productId, HashSet<string> validPaths);
+    /// <summary>The file is about to be overwritten: forget it and its hash.</summary>
+    void ForgetFile(string productId, string filePath);
 
-    /// <summary>Records a downloaded file, or updates the entry already recorded for it.</summary>
-    /// <param name="hash">Only pass a hash once the file is confirmed complete on disk. A null hash
-    /// keeps the hash already recorded for the file.</param>
-    void AddDownloadedFile(string productId, string filePath, string? hash, bool isMainPackage);
-
-    void ClearDownloadedFileHash(string productId, string filePath);
-
-    void RemoveDownloadedFileEntry(string productId, string filePath);
-
-    void SetLastError(string productId, Exception? error);
-
-    /// <summary>Writes pending changes to disk now.</summary>
-    void Flush();
+    /// <summary>The file is on disk and matches <paramref name="hash"/> (null when no digest was published).</summary>
+    void FileVerified(string productId, string filePath, string? hash, bool isMainPackage);
 }

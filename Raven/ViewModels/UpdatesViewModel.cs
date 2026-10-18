@@ -329,6 +329,7 @@ public partial class UpdatesViewModel : ObservableObject
             StoreVersion = update.StoreVersion,
             RevisionId = update.RevisionId,
             IsBundle = update.IsBundle,
+            InstalledArchRid = update.InstalledArchRid,
         };
 
     private async Task UpdateSelectedAsync()

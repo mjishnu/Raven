@@ -3,6 +3,7 @@ using Raven.Core.Downloads;
 using Raven.Core.Installation;
 using Raven.Core.Jobs;
 using StoreListings.Library;
+using Version = System.Version;
 
 namespace Raven.Core.Tests.Jobs;
 
@@ -14,6 +15,7 @@ internal sealed class FakeResolver : IDownloadUrlResolver
     public string? ThrowForProduct { get; set; }
     public Action? OnResolve { get; set; }
     public bool WasCalled { get; private set; }
+    public string? LastArchRid { get; private set; }
 
     public Task<FileEntry?> ResolveAsync(
         string productId,
@@ -21,11 +23,13 @@ internal sealed class FakeResolver : IDownloadUrlResolver
         Market market,
         Lang language,
         bool ignoreDependencyFilter = false,
+        string? archRid = null,
         Action<DownloadUrlFailureReason>? onFailure = null,
         CancellationToken cancellationToken = default
     )
     {
         WasCalled = true;
+        LastArchRid = archRid;
         OnResolve?.Invoke();
         if (productId == ThrowForProduct)
             throw new IOException("Product lookup failed");
@@ -44,6 +48,7 @@ internal sealed class FakeResolver : IDownloadUrlResolver
 internal sealed class FakeDownloader(MemoryRecordStore records, string workDir) : IPackageDownloader
 {
     public PackageDownloadOutcome Outcome { get; set; } = PackageDownloadOutcome.Completed;
+    public Exception? Error { get; set; }
     public Exception? Throw { get; set; }
     public bool CreateMainFile { get; set; } = true;
     public bool WasCalled { get; private set; }
@@ -51,7 +56,7 @@ internal sealed class FakeDownloader(MemoryRecordStore records, string workDir) 
 
     public Task<PackageDownloadResult> DownloadAsync(
         FileEntry entry,
-        string productId,
+        DownloadRecordSnapshot record,
         IPackageJobReporter reporter,
         CancellationToken cancellationToken
     )
@@ -60,7 +65,16 @@ internal sealed class FakeDownloader(MemoryRecordStore records, string workDir) 
         if (Throw is not null)
             throw Throw;
 
+        var productId = record.ProductId;
+        var mainPath = Path.Combine(workDir, entry.FileName);
+        records.DownloadStarted(
+            productId,
+            workDir,
+            entry.Dependencies.Select(d => Path.Combine(DependenciesDirectory, d.FileName)).Append(mainPath)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase));
+
         var depPaths = new List<string>();
+        string? mainPackagePath = null;
         if (Outcome == PackageDownloadOutcome.Completed)
         {
             Directory.CreateDirectory(DependenciesDirectory);
@@ -68,19 +82,19 @@ internal sealed class FakeDownloader(MemoryRecordStore records, string workDir) 
             {
                 var path = Path.Combine(DependenciesDirectory, dep.FileName);
                 File.WriteAllText(path, "dep");
-                records.AddDownloadedFile(productId, path, "hash", isMainPackage: false);
+                records.FileVerified(productId, path, "hash", isMainPackage: false);
                 depPaths.Add(path);
             }
 
             if (CreateMainFile)
             {
-                var mainPath = Path.Combine(workDir, entry.FileName);
                 File.WriteAllText(mainPath, "main");
-                records.AddDownloadedFile(productId, mainPath, "hash", isMainPackage: true);
+                records.FileVerified(productId, mainPath, "hash", isMainPackage: true);
             }
+            mainPackagePath = mainPath;
         }
 
-        return Task.FromResult(new PackageDownloadResult(Outcome, workDir, DependenciesDirectory, depPaths));
+        return Task.FromResult(new PackageDownloadResult(Outcome, workDir, DependenciesDirectory, depPaths, mainPackagePath, Error));
     }
 }
 
@@ -88,13 +102,16 @@ internal sealed class FakeInstaller : IPackageInstaller
 {
     public Exception? ThrowOnInstall { get; set; }
     public Action? OnInstall { get; set; }
-    public bool Installed { get; set; }
+    public InstallOutcome Outcome { get; set; } = InstallOutcome.Registered;
+
+    /// <summary>The family's installed version; <see cref="OnInstall"/> can change it to simulate the deployment.</summary>
+    public Version? InstalledVersion { get; set; }
     public bool WasCalled { get; private set; }
     public string? LastMainPath { get; private set; }
     public IReadOnlyList<string> LastDependencies { get; private set; } = [];
     public PackageInstallOptions? LastOptions { get; private set; }
 
-    public Task InstallAsync(
+    public Task<InstallOutcome> InstallAsync(
         string mainPackagePath,
         IReadOnlyList<string> dependencyPaths,
         IProgress<int> progress,
@@ -111,10 +128,11 @@ internal sealed class FakeInstaller : IPackageInstaller
         if (ThrowOnInstall is not null)
             throw ThrowOnInstall;
         progress.Report(100);
-        return Task.CompletedTask;
+        return Task.FromResult(Outcome);
     }
 
-    public bool IsInstalled(string? packageFamilyName) => Installed;
+    public Task<Version?> GetInstalledVersionAsync(string? packageFamilyName, CancellationToken cancellationToken) =>
+        Task.FromResult(InstalledVersion);
 }
 
 internal sealed class MemoryRecordStore : IDownloadRecordStore
@@ -125,67 +143,50 @@ internal sealed class MemoryRecordStore : IDownloadRecordStore
         public required InstallerType InstallerType { get; init; }
         public string? PackageFamilyName { get; init; }
         public List<DownloadedFileInfo> Files { get; } = [];
-        public Exception? Error { get; set; }
         public string? DownloadPath { get; set; }
     }
 
     private readonly Dictionary<string, Record> _records = [];
 
-    public int FlushCount { get; private set; }
-
     public void Add(string productId, string title, InstallerType installerType, string? pfn) =>
         _records[productId] = new Record { Title = title, InstallerType = installerType, PackageFamilyName = pfn };
 
-    public Exception? ErrorOf(string productId) => _records[productId].Error;
+    public bool Contains(string productId) => _records.ContainsKey(productId);
+
+    public DownloadRecordSnapshot Snapshot(string productId)
+    {
+        var r = _records[productId];
+        return new DownloadRecordSnapshot(productId, r.Title, r.InstallerType, r.PackageFamilyName, r.Files.ToList());
+    }
 
     public IReadOnlyList<string> PathsOf(string productId) => _records[productId].Files.Select(f => f.Path).ToList();
 
-    public DownloadRecordSnapshot? GetRecord(string productId) =>
-        _records.TryGetValue(productId, out var r)
-            ? new DownloadRecordSnapshot(productId, r.Title, r.InstallerType, r.PackageFamilyName, r.Files.ToList())
-            : null;
+    public string? DownloadPathOf(string productId) => _records[productId].DownloadPath;
 
-    public string? GetDownloadedFileHash(string productId, string filePath) =>
+    public DownloadRecordSnapshot EnsureRecord(string productId, string title, InstallerType installerType, string? packageFamilyName)
+    {
+        if (!_records.ContainsKey(productId))
+            Add(productId, title, installerType, packageFamilyName);
+        return Snapshot(productId);
+    }
+
+    public string? GetFileHash(string productId, string filePath) =>
         _records[productId].Files.FirstOrDefault(f => PathEquals(f.Path, filePath))?.Hash;
 
-    public void SetDownloadPath(string productId, string downloadPath) => _records[productId].DownloadPath = downloadPath;
-
-    public void RemoveObsoleteFileEntries(string productId, HashSet<string> validPaths) =>
-        _records[productId].Files.RemoveAll(f => !validPaths.Contains(f.Path));
-
-    // Mirrors DownloadManagerService: a null hash keeps the hash already recorded for the file.
-    public void AddDownloadedFile(string productId, string filePath, string? hash, bool isMainPackage)
+    public void DownloadStarted(string productId, string downloadPath, IReadOnlySet<string> expectedPaths)
     {
-        var files = _records[productId].Files;
-        var index = files.FindIndex(f => PathEquals(f.Path, filePath));
-        if (index < 0)
-        {
-            files.Add(new DownloadedFileInfo(filePath, hash, isMainPackage));
-            return;
-        }
-
-        var existing = files[index];
-        files[index] = existing with
-        {
-            IsMainPackage = isMainPackage,
-            Hash = string.IsNullOrWhiteSpace(hash) ? existing.Hash : hash,
-        };
+        _records[productId].DownloadPath = downloadPath;
+        _records[productId].Files.RemoveAll(f => !expectedPaths.Contains(f.Path));
     }
 
-    public void ClearDownloadedFileHash(string productId, string filePath)
-    {
-        var files = _records[productId].Files;
-        var index = files.FindIndex(f => PathEquals(f.Path, filePath));
-        if (index >= 0)
-            files[index] = files[index] with { Hash = null };
-    }
-
-    public void RemoveDownloadedFileEntry(string productId, string filePath) =>
+    public void ForgetFile(string productId, string filePath) =>
         _records[productId].Files.RemoveAll(f => PathEquals(f.Path, filePath));
 
-    public void SetLastError(string productId, Exception? error) => _records[productId].Error = error;
-
-    public void Flush() => FlushCount++;
+    public void FileVerified(string productId, string filePath, string? hash, bool isMainPackage)
+    {
+        ForgetFile(productId, filePath);
+        _records[productId].Files.Add(new DownloadedFileInfo(filePath, hash, isMainPackage));
+    }
 
     private static bool PathEquals(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 }

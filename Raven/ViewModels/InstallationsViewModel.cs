@@ -25,6 +25,7 @@ public sealed partial class InstallationsViewModel : ObservableObject
     private readonly IPackageInstaller _installer;
     private readonly IArchitectureSelectorService _architecture;
     private readonly IDialogService _dialogs;
+    private readonly RavenPaths _paths;
     private readonly ILogger<InstallationsViewModel> _logger;
     private readonly List<string> _dependencyPaths = [];
 
@@ -32,12 +33,14 @@ public sealed partial class InstallationsViewModel : ObservableObject
         IPackageInstaller installer,
         IArchitectureSelectorService architecture,
         IDialogService dialogs,
+        RavenPaths paths,
         ILogger<InstallationsViewModel> logger
     )
     {
         _installer = installer;
         _architecture = architecture;
         _dialogs = dialogs;
+        _paths = paths;
         _logger = logger;
     }
 
@@ -213,11 +216,11 @@ public sealed partial class InstallationsViewModel : ObservableObject
             (RemoveSignature, SkipRegistration, CreateStartMenuShortcut, CreateDesktopShortcut);
         var dependencies = _dependencyPaths.ToList();
         var archRid = _architecture.SelectedArchRid;
-        var progress = new Progress<AppPackageInstaller.InstallProgress>(p => ShowProgress(p.Percent));
+        var progress = new Progress<InstallProgress>(p => ShowProgress(p.Percent));
 
         var error = await RunInstallAsync(() => Task.Run(() => CustomAppPackageInstaller.InstallLooseAsync(
             path, folder, removeSignature, skipRegistration, startMenuShortcut, desktopShortcut,
-            dependencies, progress, archRid, CancellationToken.None, _logger)));
+            dependencies, progress, archRid, _paths.CustomInstallWorkDirectory, CancellationToken.None, _logger)));
 
         if (error is CustomInstallException custom)
             await _dialogs.ShowMessageAsync(title, CustomInstallErrorMessage(custom));

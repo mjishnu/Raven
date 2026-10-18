@@ -121,7 +121,9 @@ public sealed class BatchUpdateService
 
             var result = await _runner
                 .RunAsync(
-                    new PackageJobRequest(item.ProductId, InstallerType.Packaged, market, language),
+                    new PackageJobRequest(
+                        item.ProductId, InstallerType.Packaged, market, language,
+                        ArchRid: item.InstalledArchRid, Title: item.Title, PackageFamilyName: item.PackageFamilyName),
                     new DownloadItemJobReporter(_downloads, downloadItem, dispatcher),
                     itemCts.Token
                 )

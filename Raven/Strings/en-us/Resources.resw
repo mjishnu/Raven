@@ -563,6 +563,9 @@ Installed version: {0}</value>
   <data name="Download_Status_MissingPackage" xml:space="preserve">
     <value>Install failed: main package missing.</value>
   </data>
+  <data name="Download_Status_HashMismatch" xml:space="preserve">
+    <value>Download failed: the file doesn't match its published hash.</value>
+  </data>
   <data name="Install_Error_ConflictingVersion" xml:space="preserve">
     <value>A newer or the same version is already installed.</value>
   </data>

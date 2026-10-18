@@ -4,7 +4,8 @@ namespace Raven.Core.Installation;
 public interface IPackageInstaller
 {
     /// <param name="progress">Install progress, 0–100.</param>
-    Task InstallAsync(
+    /// <returns>Whether the new version is registered now or staged until the app next starts.</returns>
+    Task<InstallOutcome> InstallAsync(
         string mainPackagePath,
         IReadOnlyList<string> dependencyPaths,
         IProgress<int> progress,
@@ -12,5 +13,6 @@ public interface IPackageInstaller
         CancellationToken cancellationToken
     );
 
-    bool IsInstalled(string? packageFamilyName);
+    /// <summary>The installed version of the package family, or null when it isn't installed.</summary>
+    Task<Version?> GetInstalledVersionAsync(string? packageFamilyName, CancellationToken cancellationToken);
 }

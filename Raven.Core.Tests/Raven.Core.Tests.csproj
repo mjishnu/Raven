@@ -32,6 +32,7 @@
 		<Compile Include="..\Raven\ViewModels\CardListViewModel.cs" Link="AppAdapters\CardListViewModel.cs" />
 		<Compile Include="..\Raven\Helpers\DispatcherQueueExtensions.cs" Link="AppAdapters\DispatcherQueueExtensions.cs" />
 		<Compile Include="..\Raven\Helpers\DotsAnimation.cs" Link="AppAdapters\DotsAnimation.cs" />
+		<Compile Include="..\Raven\Helpers\RavenJsonContext.cs" Link="AppAdapters\RavenJsonContext.cs" />
 		<Compile Include="..\Raven\ViewModels\UpdatesViewModel.cs" Link="AppAdapters\UpdatesViewModel.cs" />
 	</ItemGroup>
 </Project>

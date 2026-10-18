@@ -18,7 +18,7 @@ public sealed class BatchUpdateServiceTests : IDisposable
 
     public BatchUpdateServiceTests()
     {
-        _downloads = new(_dispatcher, new MemoryDownloadListStore());
+        _downloads = new(_dispatcher, new MemoryDownloadListStore(), MemoryDownloadListStore.DownloaderOptions);
         AddDownload(Harness.ProductId, "Contoso App");
     }
 
@@ -53,7 +53,7 @@ public sealed class BatchUpdateServiceTests : IDisposable
     public void NewItem_ReceivesItsFirstAndTerminalStatus_BeforeQueuedInsertionIsVisible()
     {
         var dispatcher = new DispatcherQueue();
-        var downloads = new DownloadManagerService(dispatcher, new MemoryDownloadListStore());
+        var downloads = new DownloadManagerService(dispatcher, new MemoryDownloadListStore(), MemoryDownloadListStore.DownloaderOptions);
         var item = downloads.AddDownload(new ProductData
         {
             ProductId = Harness.ProductId,

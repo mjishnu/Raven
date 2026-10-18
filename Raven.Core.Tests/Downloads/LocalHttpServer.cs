@@ -19,6 +19,12 @@ internal sealed class LocalHttpServer : IDisposable
     /// <summary>When true, GET responses send half the body and then go silent until disposed.</summary>
     public bool StallMidBody { get; set; }
 
+    /// <summary>When true, GET responses send half the body and then close the connection.</summary>
+    public bool CloseMidBody { get; set; }
+
+    /// <summary>When true, a <c>Range: bytes=a-b</c> request gets a 206 with that slice, and HEAD advertises ranges.</summary>
+    public bool HonorRanges { get; set; }
+
     public int RequestCount => Volatile.Read(ref _requestCount);
 
     public LocalHttpServer()
@@ -56,9 +62,12 @@ internal sealed class LocalHttpServer : IDisposable
                 var reader = new StreamReader(stream, Encoding.ASCII, leaveOpen: true);
                 var requestLine = await reader.ReadLineAsync(_cts.Token) ?? string.Empty;
                 string? line;
+                string? range = null;
                 while (!string.IsNullOrEmpty(line = await reader.ReadLineAsync(_cts.Token)))
                 {
-                    // Headers are ignored: every response is a full 200 (or the configured status).
+                    // Only Range is read (when HonorRanges is set); other headers are ignored.
+                    if (line.StartsWith("Range: bytes=", StringComparison.OrdinalIgnoreCase))
+                        range = line["Range: bytes=".Length..];
                 }
 
                 Interlocked.Increment(ref _requestCount);
@@ -67,10 +76,22 @@ internal sealed class LocalHttpServer : IDisposable
                 var path = parts.Length > 1 ? parts[1].TrimStart('/') : string.Empty;
                 var (status, body) = Respond(path);
 
+                var extraHeaders = HonorRanges ? "Accept-Ranges: bytes\r\n" : string.Empty;
+                if (HonorRanges && range is not null && status == 200)
+                {
+                    var bounds = range.Split('-');
+                    var from = long.Parse(bounds[0], System.Globalization.CultureInfo.InvariantCulture);
+                    var to = bounds[1].Length > 0 ? Math.Min(long.Parse(bounds[1], System.Globalization.CultureInfo.InvariantCulture), body.Length - 1) : body.Length - 1;
+                    extraHeaders += $"Content-Range: bytes {from}-{to}/{body.Length}\r\n";
+                    body = body[(int)from..(int)(to + 1)];
+                    status = 206;
+                }
+
                 var header =
-                    $"HTTP/1.1 {status} {(status == 200 ? "OK" : "Error")}\r\n"
+                    $"HTTP/1.1 {status} {(status is 200 or 206 ? "OK" : "Error")}\r\n"
                     + $"Content-Length: {body.Length}\r\n"
                     + "Content-Type: application/octet-stream\r\n"
+                    + extraHeaders
                     + "Connection: close\r\n\r\n";
                 await stream.WriteAsync(Encoding.ASCII.GetBytes(header), _cts.Token);
                 if (method != "HEAD" && StallMidBody && body.Length > 1)
@@ -78,6 +99,13 @@ internal sealed class LocalHttpServer : IDisposable
                     await stream.WriteAsync(body.AsMemory(0, body.Length / 2), _cts.Token);
                     await stream.FlushAsync(_cts.Token);
                     await Task.Delay(Timeout.Infinite, _cts.Token);
+                }
+                else if (method != "HEAD" && CloseMidBody && body.Length > 1)
+                {
+                    await stream.WriteAsync(body.AsMemory(0, body.Length / 2), _cts.Token);
+                    await stream.FlushAsync(_cts.Token);
+                    client.Client.LingerState = new LingerOption(true, 0);
+                    return;
                 }
                 else if (method != "HEAD")
                     await stream.WriteAsync(body, _cts.Token);

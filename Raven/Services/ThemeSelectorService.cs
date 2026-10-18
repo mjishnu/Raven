@@ -7,15 +7,13 @@ namespace Raven.Services;
 
 public class ThemeSelectorService : IThemeSelectorService
 {
-    private const string SettingsKey = "AppBackgroundRequestedTheme";
-
     public ElementTheme Theme { get; set; } = ElementTheme.Default;
 
-    private readonly ILocalSettingsService _localSettingsService;
+    private readonly ISettingsStore _settings;
 
-    public ThemeSelectorService(ILocalSettingsService localSettingsService)
+    public ThemeSelectorService(ISettingsStore settings)
     {
-        _localSettingsService = localSettingsService;
+        _settings = settings;
     }
 
     public async Task InitializeAsync()
@@ -46,7 +44,7 @@ public class ThemeSelectorService : IThemeSelectorService
 
     private async Task<ElementTheme> LoadThemeFromSettingsAsync()
     {
-        var themeName = await _localSettingsService.ReadSettingAsync<string>(SettingsKey);
+        var themeName = await _settings.GetAsync(RavenSettings.Theme);
 
         if (Enum.TryParse(themeName, out ElementTheme cacheTheme))
         {
@@ -58,6 +56,6 @@ public class ThemeSelectorService : IThemeSelectorService
 
     private async Task SaveThemeInSettingsAsync(ElementTheme theme)
     {
-        await _localSettingsService.SaveSettingAsync(SettingsKey, theme.ToString());
+        await _settings.SetAsync(RavenSettings.Theme, theme.ToString());
     }
 }

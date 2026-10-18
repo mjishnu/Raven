@@ -20,19 +20,20 @@ internal static class DcatPrefetchCache
     private static DateTimeOffset _fetchedAt;
     private static IReadOnlyList<DCATPackage>? _packages;
 
-    public static void Store(string productId, Market market, Lang language, IReadOnlyList<DCATPackage> packages)
+    // C5 makes this an injected singleton that owns its TimeProvider; until then callers pass theirs.
+    public static void Store(string productId, Market market, Lang language, IReadOnlyList<DCATPackage> packages, TimeProvider time)
     {
         lock (_gate)
         {
             _productId = productId;
             _market = market;
             _language = language;
-            _fetchedAt = DateTimeOffset.UtcNow;
+            _fetchedAt = time.GetUtcNow();
             _packages = packages;
         }
     }
 
-    public static IReadOnlyList<DCATPackage>? TryGet(string productId, Market market, Lang language)
+    public static IReadOnlyList<DCATPackage>? TryGet(string productId, Market market, Lang language, TimeProvider time)
     {
         lock (_gate)
         {
@@ -40,7 +41,7 @@ internal static class DcatPrefetchCache
                 && string.Equals(_productId, productId, StringComparison.OrdinalIgnoreCase)
                 && _market == market
                 && _language == language
-                && DateTimeOffset.UtcNow - _fetchedAt < Ttl)
+                && time.GetUtcNow() - _fetchedAt < Ttl)
             {
                 return _packages;
             }

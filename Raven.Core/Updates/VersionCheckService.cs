@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Raven.Core.Downloads;
 using Raven.Core.Packages;
 using Raven.Core.Platform;
@@ -12,13 +13,17 @@ namespace Raven.Core.Updates;
 /// Can be reused from any page that needs version information. Register as a singleton: it
 /// caches the FE3 cookie for the lifetime of the process.
 /// </summary>
-public sealed class VersionCheckService
+public sealed partial class VersionCheckService : IStoreVersionLookup
 {
     private readonly IArchitectureSelectorService _architecture;
+    private readonly ILogger<VersionCheckService> _logger;
+    private readonly TimeProvider _time;
 
-    public VersionCheckService(IArchitectureSelectorService architecture)
+    public VersionCheckService(IArchitectureSelectorService architecture, ILogger<VersionCheckService> logger, TimeProvider time)
     {
         _architecture = architecture;
+        _logger = logger;
+        _time = time;
     }
 
     internal sealed record PackagedSelectionContext(
@@ -59,7 +64,7 @@ public sealed class VersionCheckService
         lock (_cookieLock)
         {
             return _cachedCookie is not null
-                && DateTimeOffset.UtcNow < _cachedCookieExpiryUtc - TimeSpan.FromMinutes(5)
+                && _time.GetUtcNow() < _cachedCookieExpiryUtc - TimeSpan.FromMinutes(5)
                 ? _cachedCookie
                 : null;
         }
@@ -126,6 +131,7 @@ public sealed class VersionCheckService
 
             if (!packageResult.IsSuccess)
             {
+                LogStoreQueryFailed(packageResult.Exception, "DCAT packages", productId);
                 onFailure?.Invoke(DownloadUrlFailureReason.StoreQueryFailed);
                 return null;
             }
@@ -153,6 +159,7 @@ public sealed class VersionCheckService
             var cookieResult = await FE3Handler.GetCookieAsync(cancellationToken);
             if (!cookieResult.IsSuccess)
             {
+                LogStoreQueryFailed(cookieResult.Exception, "FE3 cookie", productId);
                 onFailure?.Invoke(DownloadUrlFailureReason.StoreQueryFailed);
                 return null;
             }
@@ -192,10 +199,12 @@ public sealed class VersionCheckService
                 return null;
             }
 
+            LogCachedCookieRejected(fe3sync.Exception, productId);
             InvalidateCachedCookie(cachedCookie);
             var freshCookieResult = await FE3Handler.GetCookieAsync(cancellationToken);
             if (!freshCookieResult.IsSuccess)
             {
+                LogStoreQueryFailed(freshCookieResult.Exception, "FE3 cookie", productId);
                 onFailure?.Invoke(DownloadUrlFailureReason.StoreQueryFailed);
                 return null;
             }
@@ -216,6 +225,8 @@ public sealed class VersionCheckService
 
         if (!fe3sync.IsSuccess)
         {
+            if (!cancellationToken.IsCancellationRequested)
+                LogStoreQueryFailed(fe3sync.Exception, "FE3 SyncUpdates", productId);
             onFailure?.Invoke(DownloadUrlFailureReason.StoreQueryFailed);
             return null;
         }
@@ -291,6 +302,12 @@ public sealed class VersionCheckService
         return null;
     }
 
+    [LoggerMessage(EventId = 1, Level = LogLevel.Warning, Message = "Store query failed: {Query} for {ProductId}")]
+    private partial void LogStoreQueryFailed(Exception? exception, string query, string productId);
+
+    [LoggerMessage(EventId = 2, Level = LogLevel.Information, Message = "FE3 rejected the cached cookie for {ProductId}; retrying with a fresh one")]
+    private partial void LogCachedCookieRejected(Exception? exception, string productId);
+
     private static IEnumerable<(
         string InstallerUrl,
         string FileName,
@@ -340,10 +357,29 @@ public sealed class VersionCheckService
         return candidates;
     }
 
+    Task<string?> IStoreVersionLookup.GetLatestPackagedVersionAsync(
+        string productId,
+        IReadOnlyList<DCATPackage>? catalogPackages,
+        Market market,
+        Lang language,
+        string? archRid,
+        CancellationToken cancellationToken
+    ) =>
+        GetLatestVersionAsync(
+            productId,
+            InstallerType.Packaged,
+            cancellationToken,
+            prefetchedPackages: catalogPackages,
+            market: market,
+            language: language,
+            archRid: archRid
+        );
+
     /// <summary>
     /// Returns the latest available version string for the given product,
     /// or <c>null</c> if the version could not be determined.
     /// </summary>
+    /// <param name="archRid">The architecture to look for; null means the user's preferred one.</param>
     public async Task<string?> GetLatestVersionAsync(
         string productId,
         InstallerType installerType,
@@ -354,11 +390,12 @@ public sealed class VersionCheckService
         Lang language = Lang.en,
         string flightRing = "Retail",
         string flightingBranchName = "Retail",
-        string currentBranch = "ge_release"
+        string currentBranch = "ge_release",
+        string? archRid = null
     )
     {
         var osVersion = SystemInfo.GetExactWindowsVersion();
-        var archRid = _architecture.SelectedArchRid;
+        archRid ??= _architecture.SelectedArchRid;
 
         switch (installerType)
         {

@@ -34,7 +34,7 @@ public partial class DownloadsViewModel : ObservableObject
     [RelayCommand]
     private void OpenDownloadsFolder()
     {
-        var folder = DownloadManagerService.GetDownloadsRootFolder();
+        var folder = _downloads.DownloadsRootFolder;
         Directory.CreateDirectory(folder);
         Process.Start(new ProcessStartInfo { FileName = folder, UseShellExecute = true });
     }
