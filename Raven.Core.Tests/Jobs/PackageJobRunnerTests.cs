@@ -1,0 +1,282 @@
+using Raven.Core.Downloads;
+using Raven.Core.Installation;
+using Raven.Core.Jobs;
+using StoreListings.Library;
+
+namespace Raven.Core.Tests.Jobs;
+
+public sealed class PackageJobRunnerTests : IDisposable
+{
+    private readonly Harness _h = new();
+
+    public void Dispose() => _h.Dispose();
+
+    // ── Resolve stage ─────────────────────────────────────────────
+
+    [Fact]
+    public async Task PreCancelledToken_FinishesCancelled_WithoutResolving()
+    {
+        var result = await _h.RunAsync(cancellationToken: new CancellationToken(canceled: true));
+
+        Assert.Equal(new PackageJobResult(PackageJobOutcome.Cancelled, PackageJobStage.Resolve), result);
+        Assert.Equal(["Finished"], _h.Reporter.Calls);
+        Assert.False(_h.Resolver.WasCalled);
+    }
+
+    [Fact]
+    public async Task ResolveFailure_FinishesFailedWithReason_AndNeverDownloads()
+    {
+        _h.Resolver.Reason = DownloadUrlFailureReason.ArchitectureIncompatible;
+
+        var result = await _h.RunAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal(
+            new PackageJobResult(PackageJobOutcome.Failed, PackageJobStage.Resolve, DownloadUrlFailureReason.ArchitectureIncompatible),
+            result);
+        Assert.Equal(["ResolveStarted", "ResolveEnded", "Finished"], _h.Reporter.Calls);
+        Assert.False(_h.Downloader.WasCalled);
+        Assert.Null(_h.Records.ErrorOf(Harness.ProductId));
+    }
+
+    [Fact]
+    public async Task ResolverCancelled_FinishesCancelledInResolve()
+    {
+        _h.Resolver.Throw = new OperationCanceledException();
+
+        var result = await _h.RunAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal(new PackageJobResult(PackageJobOutcome.Cancelled, PackageJobStage.Resolve), result);
+        Assert.Equal(["ResolveStarted", "ResolveEnded", "Finished"], _h.Reporter.Calls);
+    }
+
+    [Fact]
+    public async Task ResolverThrows_FinishesFailedAsUnexpected_WithoutStoringTheError()
+    {
+        var boom = new HttpRequestException("network down");
+        _h.Resolver.Throw = boom;
+
+        var result = await _h.RunAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal(
+            new PackageJobResult(PackageJobOutcome.Failed, PackageJobStage.Resolve, Error: boom, Unexpected: true),
+            result);
+        Assert.Null(_h.Records.ErrorOf(Harness.ProductId));
+        Assert.False(_h.Downloader.WasCalled);
+    }
+
+    [Fact]
+    public async Task CancelledWhileResolving_WinsOverTheResolvedUrl()
+    {
+        using var cts = new CancellationTokenSource();
+        _h.Resolver.OnResolve = cts.Cancel;
+
+        var result = await _h.RunAsync(cancellationToken: cts.Token);
+
+        Assert.Equal(new PackageJobResult(PackageJobOutcome.Cancelled, PackageJobStage.Resolve), result);
+        Assert.False(_h.Downloader.WasCalled);
+    }
+
+    [Fact]
+    public async Task CancelRequest_IsReportedWhenItHappens_InAnyStage()
+    {
+        using var cts = new CancellationTokenSource();
+        _h.Resolver.OnResolve = cts.Cancel;
+
+        await _h.RunAsync(cancellationToken: cts.Token);
+
+        Assert.Equal(["ResolveStarted", "CancellationRequested", "ResolveEnded", "Finished"], _h.Reporter.Calls);
+    }
+
+    // ── Download stage ────────────────────────────────────────────
+
+    [Theory]
+    [InlineData(PackageDownloadOutcome.Cancelled, PackageJobOutcome.Cancelled)]
+    [InlineData(PackageDownloadOutcome.Failed, PackageJobOutcome.Failed)]
+    public async Task DownloadNotCompleted_EndsInDownloadStage_WithoutInstalling(
+        PackageDownloadOutcome downloadOutcome, PackageJobOutcome expected)
+    {
+        _h.Downloader.Outcome = downloadOutcome;
+
+        var result = await _h.RunAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal(new PackageJobResult(expected, PackageJobStage.Download), result);
+        Assert.False(_h.Installer.WasCalled);
+        Assert.Equal("Finished", _h.Reporter.Calls[^1]);
+    }
+
+    [Fact]
+    public async Task DownloaderThrows_FinishesFailedAsUnexpected()
+    {
+        var boom = new IOException("disk full");
+        _h.Downloader.Throw = boom;
+
+        var result = await _h.RunAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal(
+            new PackageJobResult(PackageJobOutcome.Failed, PackageJobStage.Download, Error: boom, Unexpected: true),
+            result);
+    }
+
+    [Fact]
+    public async Task DownloaderThrowsCancellation_FinishesCancelledInDownload()
+    {
+        _h.Downloader.Throw = new OperationCanceledException();
+
+        var result = await _h.RunAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal(new PackageJobResult(PackageJobOutcome.Cancelled, PackageJobStage.Download), result);
+    }
+
+    [Fact]
+    public async Task DownloadOnly_SkipsInstall()
+    {
+        var result = await _h.RunAsync(_h.Request with { DownloadOnly = true }, cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal(new PackageJobResult(PackageJobOutcome.Completed, PackageJobStage.Download), result);
+        Assert.False(_h.Installer.WasCalled);
+        Assert.DoesNotContain("InstallStarted", _h.Reporter.Calls);
+    }
+
+    [Fact]
+    public async Task UnpackagedProduct_SkipsInstall()
+    {
+        var result = await _h.RunAsync(_h.Request with { InstallerType = InstallerType.Unpackaged }, cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal(new PackageJobResult(PackageJobOutcome.Completed, PackageJobStage.Download), result);
+        Assert.False(_h.Installer.WasCalled);
+    }
+
+    // ── Install stage ─────────────────────────────────────────────
+
+    [Fact]
+    public async Task MissingMainPackage_FailsInInstall_WithoutStoringTheError()
+    {
+        _h.Downloader.CreateMainFile = false;
+
+        var result = await _h.RunAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal(PackageJobOutcome.Failed, result.Outcome);
+        Assert.Equal(PackageJobStage.Install, result.Stage);
+        Assert.Equal(PackageDownloadFailure.MissingPackage, Assert.IsType<PackageDownloadException>(result.Error).Failure);
+        Assert.False(result.Unexpected);
+        Assert.False(_h.Installer.WasCalled);
+        Assert.Null(_h.Records.ErrorOf(Harness.ProductId));
+        Assert.Equal(["ResolveStarted", "ResolveEnded", "InstallStarted", "Finished"], _h.Reporter.Calls);
+    }
+
+    [Fact]
+    public async Task Install_PassesMainPackageDependenciesAndOptions()
+    {
+        var options = new PackageInstallOptions(InstallDependenciesSeparately: true, InstallPolicy.DeferIfInUse);
+
+        var result = await _h.RunAsync(_h.Request with { Install = options }, cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal(new PackageJobResult(PackageJobOutcome.Completed, PackageJobStage.Install), result);
+        Assert.Equal(Path.Combine(_h.WorkDir, Harness.MainFileName), _h.Installer.LastMainPath);
+        Assert.Equal([Path.Combine(_h.Downloader.DependenciesDirectory, Harness.DependencyFileName)], _h.Installer.LastDependencies);
+        Assert.Equal(options, _h.Installer.LastOptions);
+        Assert.Equal(["ResolveStarted", "ResolveEnded", "InstallStarted", "InstallProgress", "InstallProgress", "Finished"], _h.Reporter.Calls);
+        Assert.Equal([50, 100], _h.Reporter.InstallProgressValues);
+    }
+
+    [Fact]
+    public async Task StaleDependency_IsDeletedFromDiskAndRecord_BeforeInstalling()
+    {
+        Directory.CreateDirectory(_h.Downloader.DependenciesDirectory);
+        var stale = Path.Combine(_h.Downloader.DependenciesDirectory, "Old.Framework_1.0.0.0_x64__8wekyb3d8bbwe.appx");
+        File.WriteAllText(stale, "old");
+        _h.Records.AddDownloadedFile(Harness.ProductId, stale, "hash", isMainPackage: false);
+
+        await _h.RunAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.False(File.Exists(stale));
+        Assert.DoesNotContain(stale, _h.Records.PathsOf(Harness.ProductId));
+        Assert.DoesNotContain(stale, _h.Installer.LastDependencies);
+        Assert.Contains(Path.Combine(_h.Downloader.DependenciesDirectory, Harness.DependencyFileName), _h.Records.PathsOf(Harness.ProductId));
+    }
+
+    [Theory]
+    [InlineData(true, PackageJobOutcome.Completed)]
+    [InlineData(false, PackageJobOutcome.Cancelled)]
+    public async Task InstallCancelled_IsCompletedOnlyIfThePackageGotInstalled(bool installed, PackageJobOutcome expected)
+    {
+        _h.Installer.ThrowOnInstall = new OperationCanceledException();
+        _h.Installer.Installed = installed;
+
+        var result = await _h.RunAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal(new PackageJobResult(expected, PackageJobStage.Install), result);
+    }
+
+    [Fact]
+    public async Task InstallFailure_IsStoredAsTheRecordsError()
+    {
+        var boom = new InvalidOperationException("deployment failed");
+        _h.Installer.ThrowOnInstall = boom;
+
+        var result = await _h.RunAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal(new PackageJobResult(PackageJobOutcome.Failed, PackageJobStage.Install, Error: boom), result);
+        Assert.Same(boom, _h.Records.ErrorOf(Harness.ProductId));
+    }
+
+    // ── Install from the downloaded files (retry) ─────────────────
+
+    [Fact]
+    public async Task InstallDownloaded_InstallsTheRecordedFiles_WithTheRequestOptions()
+    {
+        await _h.RunAsync(cancellationToken: TestContext.Current.CancellationToken);
+        _h.Reporter.Calls.Clear();
+        var options = new PackageInstallOptions(ForceUpdateFromAnyVersion: true);
+
+        var result = await _h.InstallDownloadedAsync(_h.Request with { Install = options }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(new PackageJobResult(PackageJobOutcome.Completed, PackageJobStage.Install), result);
+        Assert.Equal(Path.Combine(_h.WorkDir, Harness.MainFileName), _h.Installer.LastMainPath);
+        Assert.Equal([Path.Combine(_h.Downloader.DependenciesDirectory, Harness.DependencyFileName)], _h.Installer.LastDependencies);
+        Assert.Equal(options, _h.Installer.LastOptions);
+        Assert.Equal(["InstallStarted", "InstallProgress", "InstallProgress", "Finished"], _h.Reporter.Calls);
+    }
+
+    [Fact]
+    public async Task InstallDownloaded_MissingMainPackage_FailsWithMissingPackage()
+    {
+        var result = await _h.InstallDownloadedAsync(_h.Request, TestContext.Current.CancellationToken);
+
+        Assert.Equal(PackageJobStage.Install, result.Stage);
+        Assert.Equal(PackageDownloadFailure.MissingPackage, Assert.IsType<PackageDownloadException>(result.Error).Failure);
+        Assert.False(_h.Installer.WasCalled);
+        Assert.Equal(["InstallStarted", "Finished"], _h.Reporter.Calls);
+    }
+
+    [Fact]
+    public async Task InstallDownloaded_Failure_IsStoredAsTheRecordsError()
+    {
+        await _h.RunAsync(cancellationToken: TestContext.Current.CancellationToken);
+        var boom = new InvalidOperationException("deployment failed");
+        _h.Installer.ThrowOnInstall = boom;
+
+        var result = await _h.InstallDownloadedAsync(_h.Request, TestContext.Current.CancellationToken);
+
+        Assert.Equal(new PackageJobResult(PackageJobOutcome.Failed, PackageJobStage.Install, Error: boom), result);
+        Assert.Same(boom, _h.Records.ErrorOf(Harness.ProductId));
+    }
+
+    // ── Faults outside the stage work ─────────────────────────────
+
+    [Theory]
+    [InlineData(nameof(IPackageJobReporter.ResolveStarted), PackageJobStage.Resolve)]
+    [InlineData(nameof(IPackageJobReporter.InstallStarted), PackageJobStage.Install)]
+    public async Task ReporterThrows_StillFinishes_FailedAsUnexpected(string callback, PackageJobStage stage)
+    {
+        _h.Reporter.ThrowIn = callback;
+
+        var result = await _h.RunAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal(PackageJobOutcome.Failed, result.Outcome);
+        Assert.Equal(stage, result.Stage);
+        Assert.True(result.Unexpected);
+        Assert.IsType<InvalidOperationException>(result.Error);
+        Assert.Equal("Finished", _h.Reporter.Calls[^1]);
+    }
+}

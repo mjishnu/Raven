@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<PropertyGroup>
+		<TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+		<SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+		<OutputType>Exe</OutputType>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<Nullable>enable</Nullable>
+		<IsPackable>false</IsPackable>
+	</PropertyGroup>
+	<ItemGroup>
+		<PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+		<PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.12" />
+		<PackageReference Include="Microsoft.Extensions.Logging" Version="10.0.12" />
+		<PackageReference Include="xunit.v3" Version="4.0.1" />
+	</ItemGroup>
+	<ItemGroup>
+		<ProjectReference Include="..\Raven.Core\Raven.Core.csproj" />
+	</ItemGroup>
+	<ItemGroup>
+		<Using Include="Xunit" />
+		<Using Include="Raven.Core.Settings" />
+		<Using Include="Raven.Core.Updates" />
+		<Using Include="Raven.Core.Catalog" />
+		<Using Include="Raven.Core.Downloads" />
+		<Using Include="Raven.Core.Installation" />
+	</ItemGroup>
+	<!-- Exercise the UI adapters without loading WinUI or the Raven application. -->
+	<ItemGroup>
+		<Compile Include="..\Raven\Models\DownloadItem.cs" Link="AppAdapters\DownloadItem.cs" />
+		<Compile Include="..\Raven\Models\UpdateItem.cs" Link="AppAdapters\UpdateItem.cs" />
+		<Compile Include="..\Raven\Services\BatchUpdateService.cs" Link="AppAdapters\BatchUpdateService.cs" />
+		<Compile Include="..\Raven\Services\DownloadItemJobReporter.cs" Link="AppAdapters\DownloadItemJobReporter.cs" />
+		<Compile Include="..\Raven\Services\DownloadManagerService.cs" Link="AppAdapters\DownloadManagerService.cs" />
+		<Compile Include="..\Raven\ViewModels\AppActions.cs" Link="AppAdapters\AppActions.cs" />
+		<Compile Include="..\Raven\ViewModels\CardListViewModel.cs" Link="AppAdapters\CardListViewModel.cs" />
+		<Compile Include="..\Raven\Helpers\DispatcherQueueExtensions.cs" Link="AppAdapters\DispatcherQueueExtensions.cs" />
+		<Compile Include="..\Raven\Helpers\DotsAnimation.cs" Link="AppAdapters\DotsAnimation.cs" />
+		<Compile Include="..\Raven\ViewModels\UpdatesViewModel.cs" Link="AppAdapters\UpdatesViewModel.cs" />
+	</ItemGroup>
+</Project>

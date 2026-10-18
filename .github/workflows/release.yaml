@@ -131,6 +131,10 @@ jobs:
           key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/packages.lock.json') }}
           restore-keys: nuget-${{ runner.os }}-
 
+      - name: Run Unit Tests
+        if: matrix.arch == 'x64'
+        run: dotnet test --project Raven.Core.Tests/Raven.Core.Tests.csproj -c Release
+
       - name: Publish WinUI 3 App (NativeAOT, Framework-Dependent Windows App SDK)
         shell: pwsh
         run: >
