@@ -160,7 +160,10 @@ public sealed partial class InstallationsViewModel : ObservableObject
 
         while (true)
         {
-            _logger.LogInformation("Install start | Path={Path} | Options={Options}", path, options);
+            if (_logger.IsEnabled(LogLevel.Information))
+            {
+                _logger.LogInformation("Install start | Path={Path} | Options={Options}", path, options);
+            }
             var error = await RunInstallAsync(() =>
                 _installer.InstallAsync(path, dependencies, new Progress<int>(ShowProgress), options, CancellationToken.None));
 
@@ -198,9 +201,12 @@ public sealed partial class InstallationsViewModel : ObservableObject
             return;
         }
 
-        _logger.LogInformation(
-            "Custom install start | Path={Path} | Folder={Folder} | RemoveSig={RemoveSig} | Deps={Deps}",
-            path, folder, RemoveSignature, _dependencyPaths.Count);
+        if (_logger.IsEnabled(LogLevel.Information))
+        {
+            _logger.LogInformation(
+                "Custom install start | Path={Path} | Folder={Folder} | RemoveSig={RemoveSig} | Deps={Deps}",
+                path, folder, RemoveSignature, _dependencyPaths.Count);
+        }
 
         // Read the inputs here, on the UI thread; the install itself runs on a background thread.
         var (removeSignature, skipRegistration, startMenuShortcut, desktopShortcut) =

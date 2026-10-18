@@ -91,11 +91,14 @@ public static class CustomAppPackageInstaller
                     ?? throw new CustomInstallException(
                         CustomInstallError.NoCompatibleArch, "No compatible architecture in bundle.");
 
-                logger?.LogInformation(
-                    "Custom install: selected bundle package {File} (arch {Arch}) for {Rid}",
-                    selected.FileName,
-                    selected.Architecture,
-                    archRid);
+                if (logger?.IsEnabled(LogLevel.Information) == true)
+                {
+                    logger.LogInformation(
+                        "Custom install: selected bundle package {File} (arch {Arch}) for {Rid}",
+                        selected.FileName,
+                        selected.Architecture,
+                        archRid);
+                }
 
                 var innerPkgPath = Path.Combine(outerDir, selected.FileName);
                 if (!File.Exists(innerPkgPath))
@@ -112,7 +115,10 @@ public static class CustomAppPackageInstaller
                     var resPkgPath = Path.Combine(outerDir, resFile);
                     if (File.Exists(resPkgPath))
                     {
-                        logger?.LogInformation("Custom install: overlaying bundle resource package {File}", resFile);
+                        if (logger?.IsEnabled(LogLevel.Information) == true)
+                        {
+                            logger.LogInformation("Custom install: overlaying bundle resource package {File}", resFile);
+                        }
                         ExtractPackageToDirectory(resPkgPath, innerDir, overwrite: false, ignoreFootprint: true);
                     }
                 }
@@ -222,9 +228,12 @@ public static class CustomAppPackageInstaller
                     CreateAppShortcuts(target, appName, exePath, createStartMenuShortcut, createDesktopShortcut, logger);
                 }
 
-                logger?.LogInformation(
-                    "Custom install completed without package registration | Folder={Folder} | StartMenuShortcut={StartMenu} | DesktopShortcut={Desktop}",
-                    target, createStartMenuShortcut, createDesktopShortcut);
+                if (logger?.IsEnabled(LogLevel.Information) == true)
+                {
+                    logger.LogInformation(
+                        "Custom install completed without package registration | Folder={Folder} | StartMenuShortcut={StartMenu} | DesktopShortcut={Desktop}",
+                        target, createStartMenuShortcut, createDesktopShortcut);
+                }
                 progress?.Report(new AppPackageInstaller.InstallProgress(100, "Completed", "Install"));
                 return;
             }
@@ -373,8 +382,11 @@ public static class CustomAppPackageInstaller
                 ShellInterop.Release(shortcut);
             }
 
-            logger?.LogInformation(
-                "Custom install: created {Location} shortcut at {Path}", locationName, shortcutPath);
+            if (logger?.IsEnabled(LogLevel.Information) == true)
+            {
+                logger.LogInformation(
+                    "Custom install: created {Location} shortcut at {Path}", locationName, shortcutPath);
+            }
         }
         catch (Exception ex)
         {
@@ -481,7 +493,10 @@ public static class CustomAppPackageInstaller
         }
         catch (Exception ex)
         {
-            logger?.LogDebug(ex, "Custom install: dependency-installed check failed for {Dep}", depPackagePath);
+            if (logger?.IsEnabled(LogLevel.Debug) == true)
+            {
+                logger.LogDebug(ex, "Custom install: dependency-installed check failed for {Dep}", depPackagePath);
+            }
             return false;
         }
     }

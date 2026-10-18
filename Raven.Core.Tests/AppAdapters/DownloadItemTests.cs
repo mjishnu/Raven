@@ -9,7 +9,7 @@ public sealed class DownloadItemTests
     [Fact]
     public void DeploymentError_KeepsItsClassification_AfterBeingStored()
     {
-        const int conflictingPackage = DeploymentErrors.ERROR_INSTALL_CONFLICTING_PACKAGE;
+        const int conflictingPackage = DeploymentErrors.ErrorInstallConflictingPackage;
         var item = new DownloadItem
         {
             LastInstallError = new PackageDeploymentException(

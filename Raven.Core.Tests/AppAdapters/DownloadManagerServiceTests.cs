@@ -149,7 +149,8 @@ public sealed class DownloadManagerServiceTests
     {
         var store = new MemoryDownloadListStore(new DownloadItem
         {
-            ProductId = "a", Status = status,
+            ProductId = "a",
+            Status = status,
             DownloadedFiles = [new() { Path = "recorded.msix" }],
         });
         var downloads = new DownloadManagerService(_dispatcher, store);

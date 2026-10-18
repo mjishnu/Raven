@@ -1,8 +1,8 @@
 ﻿using CommunityToolkit.Mvvm.ComponentModel;
-using StoreListings.Library;
 using Microsoft.Extensions.Logging;
 using Raven.Contracts.Services;
 using Raven.Helpers;
+using StoreListings.Library;
 
 namespace Raven.ViewModels;
 

@@ -121,20 +121,26 @@ public sealed partial class AppUpdatePromptService
 
                 if (release.IsUpToDate)
                 {
-                    _logger.LogInformation(
-                        "Already on latest version: {CurrentVersion}",
-                        release.LatestVersion?.ToString() ?? release.TagName
-                    );
+                    if (_logger.IsEnabled(LogLevel.Information))
+                    {
+                        _logger.LogInformation(
+                            "Already on latest version: {CurrentVersion}",
+                            release.LatestVersion?.ToString() ?? release.TagName
+                        );
+                    }
                     dialog.Title = "Settings_UpdaterAlreadyLatestTitle".GetLocalized();
                     SetCheckActionState("Settings_UpdaterAlreadyLatestContent".GetLocalized());
                     return;
                 }
 
                 availableRelease = release;
-                _logger.LogInformation(
-                    "Update available: version {LatestVersion}",
-                    release.LatestVersion?.ToString() ?? release.TagName
-                );
+                if (_logger.IsEnabled(LogLevel.Information))
+                {
+                    _logger.LogInformation(
+                        "Update available: version {LatestVersion}",
+                        release.LatestVersion?.ToString() ?? release.TagName
+                    );
+                }
                 SetUpdateAvailableState(release);
             }
             catch (OperationCanceledException)
@@ -188,10 +194,13 @@ public sealed partial class AppUpdatePromptService
                 isDownloading = true;
                 downloadCts = ReplaceTokenSource(downloadCts, cancellationToken);
 
-                _logger.LogInformation(
-                    "Update installation started: version {Version}",
-                    availableRelease.LatestVersion?.ToString() ?? availableRelease.TagName
-                );
+                if (_logger.IsEnabled(LogLevel.Information))
+                {
+                    _logger.LogInformation(
+                        "Update installation started: version {Version}",
+                        availableRelease.LatestVersion?.ToString() ?? availableRelease.TagName
+                    );
+                }
 
                 ShowInstallingProgress(progressBar, progressText);
                 SetStartupPreferenceVisibility(checkOnStartup, isVisible: false);
@@ -378,10 +387,13 @@ public sealed partial class AppUpdatePromptService
                 return;
             }
 
-            _logger.LogInformation(
-                "Update available on startup: version {Version}",
-                release.LatestVersion?.ToString() ?? release.TagName
-            );
+            if (_logger.IsEnabled(LogLevel.Information))
+            {
+                _logger.LogInformation(
+                    "Update available on startup: version {Version}",
+                    release.LatestVersion?.ToString() ?? release.TagName
+                );
+            }
             await ShowAvailableUpdateDialogAsync(release, xamlRoot, cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -444,10 +456,13 @@ public sealed partial class AppUpdatePromptService
                 isDownloading = true;
                 downloadCts = ReplaceTokenSource(downloadCts, cancellationToken);
 
-                _logger.LogInformation(
-                    "Update installation started (startup): version {Version}",
-                    release.LatestVersion?.ToString() ?? release.TagName
-                );
+                if (_logger.IsEnabled(LogLevel.Information))
+                {
+                    _logger.LogInformation(
+                        "Update installation started (startup): version {Version}",
+                        release.LatestVersion?.ToString() ?? release.TagName
+                    );
+                }
 
                 ShowInstallingProgress(progressBar, progressText);
                 SetStartupPreferenceVisibility(checkOnStartup, isVisible: false);

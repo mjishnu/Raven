@@ -36,9 +36,12 @@ public static class SideloadingCheckService
             if (policyValue is int policyInt)
             {
                 var policyEnabled = policyInt == 1;
-                logger?.LogInformation(
-                    "Sideloading: Group Policy key present, AllowAllTrustedApps={Value} → {State}",
-                    policyInt, policyEnabled ? "Enabled" : "Disabled");
+                if (logger?.IsEnabled(LogLevel.Information) == true)
+                {
+                    logger.LogInformation(
+                        "Sideloading: Group Policy key present, AllowAllTrustedApps={Value} → {State}",
+                        policyInt, policyEnabled ? "Enabled" : "Disabled");
+                }
                 return policyEnabled;
             }
 
@@ -47,9 +50,12 @@ public static class SideloadingCheckService
             if (localValue is int localInt)
             {
                 var localEnabled = localInt == 1;
-                logger?.LogInformation(
-                    "Sideloading: AppModelUnlock key present, AllowAllTrustedApps={Value} → {State}",
-                    localInt, localEnabled ? "Enabled" : "Disabled");
+                if (logger?.IsEnabled(LogLevel.Information) == true)
+                {
+                    logger.LogInformation(
+                        "Sideloading: AppModelUnlock key present, AllowAllTrustedApps={Value} → {State}",
+                        localInt, localEnabled ? "Enabled" : "Disabled");
+                }
                 return localEnabled;
             }
 
@@ -57,9 +63,12 @@ public static class SideloadingCheckService
             var osBuild = Environment.OSVersion.Version.Build;
             var defaultEnabled = osBuild >= SideloadingDefaultEnabledBuild;
 
-            logger?.LogInformation(
-                "Sideloading: No registry key found. OS Build={Build} → treating as {State}",
-                osBuild, defaultEnabled ? "Enabled" : "Disabled");
+            if (logger?.IsEnabled(LogLevel.Information) == true)
+            {
+                logger.LogInformation(
+                    "Sideloading: No registry key found. OS Build={Build} → treating as {State}",
+                    osBuild, defaultEnabled ? "Enabled" : "Disabled");
+            }
 
             return defaultEnabled;
         }
@@ -87,9 +96,12 @@ public static class SideloadingCheckService
             if (policyValue is int policyInt)
             {
                 var enabled = policyInt == 1;
-                logger?.LogInformation(
-                    "DeveloperMode: Group Policy key present, {Value} → {State}",
-                    DeveloperModeValueName, enabled ? "Enabled" : "Disabled");
+                if (logger?.IsEnabled(LogLevel.Information) == true)
+                {
+                    logger.LogInformation(
+                        "DeveloperMode: Group Policy key present, {Value} → {State}",
+                        DeveloperModeValueName, enabled ? "Enabled" : "Disabled");
+                }
                 return enabled;
             }
 
@@ -97,9 +109,12 @@ public static class SideloadingCheckService
             if (localValue is int localInt)
             {
                 var enabled = localInt == 1;
-                logger?.LogInformation(
-                    "DeveloperMode: AppModelUnlock key present, {Value} → {State}",
-                    DeveloperModeValueName, enabled ? "Enabled" : "Disabled");
+                if (logger?.IsEnabled(LogLevel.Information) == true)
+                {
+                    logger.LogInformation(
+                        "DeveloperMode: AppModelUnlock key present, {Value} → {State}",
+                        DeveloperModeValueName, enabled ? "Enabled" : "Disabled");
+                }
                 return enabled;
             }
 

@@ -18,7 +18,7 @@ public class LocalSettingsService : ILocalSettingsService
     {
         var localApplicationData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         var applicationDataFolder = Path.Combine(
-            localApplicationData, 
+            localApplicationData,
             options.Value.ApplicationDataFolder ?? _defaultApplicationDataFolder);
         var settingsFile = options.Value.LocalSettingsFile ?? _defaultLocalSettingsFile;
         var settingsPath = Path.Combine(applicationDataFolder, settingsFile);

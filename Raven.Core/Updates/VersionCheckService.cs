@@ -159,7 +159,7 @@ public sealed class VersionCheckService
             fe3Cookie = cookieResult.Value;
         }
 
-        var wuCategoryId = packages.First().WuCategoryId;
+        var wuCategoryId = packages[0].WuCategoryId;
         if (string.IsNullOrEmpty(wuCategoryId))
         {
             onFailure?.Invoke(DownloadUrlFailureReason.StoreQueryFailed);
@@ -262,7 +262,7 @@ public sealed class VersionCheckService
             cancellationToken
         );
 
-        if (!unpackagedResult.IsSuccess || unpackagedResult.Value == null || !unpackagedResult.Value.Any())
+        if (!unpackagedResult.IsSuccess || unpackagedResult.Value == null || unpackagedResult.Value.Count == 0)
         {
             onFailure?.Invoke(DownloadUrlFailureReason.NoInstallerAvailable);
             return null;
@@ -322,12 +322,12 @@ public sealed class VersionCheckService
         if (exactMatches.Count > 0)
             return exactMatches;
 
-        var langMatches = candidates.Where(c => c.locale == langStr || c.locale.StartsWith($"{langStr}-")).ToList();
+        var langMatches = candidates.Where(c => c.locale == langStr || c.locale.StartsWith($"{langStr}-", StringComparison.CurrentCulture)).ToList();
         if (langMatches.Count > 0)
             return langMatches;
 
         // 2. English fallback
-        var englishMatches = candidates.Where(c => c.locale == "en" || c.locale.StartsWith("en-")).ToList();
+        var englishMatches = candidates.Where(c => c.locale == "en" || c.locale.StartsWith("en-", StringComparison.CurrentCulture)).ToList();
         if (englishMatches.Count > 0)
             return englishMatches;
 
@@ -363,47 +363,47 @@ public sealed class VersionCheckService
         switch (installerType)
         {
             case InstallerType.Packaged:
-            {
-                var selectionContext = await GetPackagedSelectionContextAsync(
-                    productId,
-                    cancellationToken,
-                    prefetchedPackages,
-                    deviceFamily,
-                    market,
-                    language,
-                    flightRing,
-                    flightingBranchName,
-                    currentBranch,
-                    osVersion,
-                    archRid
-                );
+                {
+                    var selectionContext = await GetPackagedSelectionContextAsync(
+                        productId,
+                        cancellationToken,
+                        prefetchedPackages,
+                        deviceFamily,
+                        market,
+                        language,
+                        flightRing,
+                        flightingBranchName,
+                        currentBranch,
+                        osVersion,
+                        archRid
+                    );
 
-                if (selectionContext is null)
-                    return null;
+                    if (selectionContext is null)
+                        return null;
 
-                var bestMatch = ArchSelection.OrderCandidatesByVersionAndArch(
-                    selectionContext.Candidates,
-                    c => c.FileName ?? c.PackageIdentityName,
-                    c => c.Version,
-                    selectionContext.ArchRid,
-                    isPackaged: true
-                ).FirstOrDefault();
+                    var bestMatch = ArchSelection.OrderCandidatesByVersionAndArch(
+                        selectionContext.Candidates,
+                        c => c.FileName ?? c.PackageIdentityName,
+                        c => c.Version,
+                        selectionContext.ArchRid,
+                        isPackaged: true
+                    ).FirstOrDefault();
 
-                return bestMatch?.Version.ToString();
-            }
+                    return bestMatch?.Version.ToString();
+                }
 
             case InstallerType.Unpackaged:
-            {
-                var selectionContext = await GetUnpackagedSelectionContextAsync(
-                    productId,
-                    cancellationToken,
-                    market,
-                    language,
-                    archRid
-                );
+                {
+                    var selectionContext = await GetUnpackagedSelectionContextAsync(
+                        productId,
+                        cancellationToken,
+                        market,
+                        language,
+                        archRid
+                    );
 
-                return selectionContext?.Version;
-            }
+                    return selectionContext?.Version;
+                }
 
             default:
                 return null;

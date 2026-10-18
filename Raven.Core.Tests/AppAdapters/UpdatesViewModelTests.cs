@@ -18,8 +18,10 @@ public sealed class UpdatesViewModelTests
     {
         var item = new DownloadItem
         {
-            ProductId = "a", Title = "Contoso",
-            Status = DownloadStatus.Downloading, IsFromUpdateFlow = true,
+            ProductId = "a",
+            Title = "Contoso",
+            Status = DownloadStatus.Downloading,
+            IsFromUpdateFlow = true,
         };
         _downloads = new(_dispatcher, new MemoryDownloadListStore(item));
         _model = CreateModel(_downloads);
@@ -31,9 +33,14 @@ public sealed class UpdatesViewModelTests
 
     private static ProductData Product(string id, string title) => new()
     {
-        ProductId = id, Title = title, Description = "", PublisherName = "",
+        ProductId = id,
+        Title = title,
+        Description = "",
+        PublisherName = "",
         Logo = new Image("", "Transparent", 0, 0),
-        Screenshots = [], Rating = 0, RatingCount = 0,
+        Screenshots = [],
+        Rating = 0,
+        RatingCount = 0,
         InstallerType = InstallerType.Packaged,
     };
 

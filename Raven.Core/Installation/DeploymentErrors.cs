@@ -10,8 +10,8 @@ namespace Raven.Core.Installation;
 /// </summary>
 public static partial class DeploymentErrors
 {
-    public const int ERROR_PACKAGED_SERVICE_REQUIRES_ADMIN = unchecked((int)0x80073D28);
-    public const int ERROR_INSTALL_CONFLICTING_PACKAGE = unchecked((int)0x80073D06);
+    public const int ErrorPackagedServiceRequiresAdmin = unchecked((int)0x80073D28);
+    public const int ErrorInstallConflictingPackage = unchecked((int)0x80073D06);
 
     /// <summary>
     /// Extracts the underlying deployment <see cref="COMException"/> from an exception.
@@ -27,10 +27,10 @@ public static partial class DeploymentErrors
         };
 
     public static bool IsPackagedServiceAdminRequired(int hresult) =>
-        hresult == ERROR_PACKAGED_SERVICE_REQUIRES_ADMIN;
+        hresult == ErrorPackagedServiceRequiresAdmin;
 
     public static bool IsNewerOrSameVersionInstalled(int hresult) =>
-        hresult == ERROR_INSTALL_CONFLICTING_PACKAGE;
+        hresult == ErrorInstallConflictingPackage;
 
     public static bool IsAdminRequired(Exception? exception)
     {

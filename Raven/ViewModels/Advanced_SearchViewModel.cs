@@ -1,9 +1,9 @@
 ﻿using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using StoreListings.Library;
 using Raven.Contracts.Services;
 using Raven.Helpers;
+using StoreListings.Library;
 
 namespace Raven.ViewModels;
 

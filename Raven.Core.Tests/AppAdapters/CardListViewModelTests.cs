@@ -1,5 +1,5 @@
-using Raven.Contracts.Services;
 using Microsoft.Extensions.Logging.Abstractions;
+using Raven.Contracts.Services;
 using Raven.ViewModels;
 using StoreListings.Library;
 

@@ -25,7 +25,7 @@ public static class InstallErrorMessages
 
         return hresult switch
         {
-            DeploymentErrors.ERROR_INSTALL_CONFLICTING_PACKAGE => "Install_Error_ConflictingVersion".GetLocalized(),
+            DeploymentErrors.ErrorInstallConflictingPackage => "Install_Error_ConflictingVersion".GetLocalized(),
             ERROR_DEPLOYMENT_IN_PROGRESS => "Install_Error_DeploymentInProgress".GetLocalized(),
             ERROR_INVALID_PACKAGE => "Install_Error_InvalidPackage".GetLocalized(),
             ERROR_PACKAGE_NOT_FOUND => "Install_Error_PackageNotFound".GetLocalized(),
@@ -33,7 +33,7 @@ public static class InstallErrorMessages
             ERROR_DEPLOYMENT_FAILURE => "Install_Error_DeploymentFailure".GetLocalizedFormat(
                 extendedHresult is { } extended ? GetFriendlyExtendedError(extended) ?? "" : ""
             ).Trim(),
-            DeploymentErrors.ERROR_PACKAGED_SERVICE_REQUIRES_ADMIN => "Install_Error_AdminRequired".GetLocalized(),
+            DeploymentErrors.ErrorPackagedServiceRequiresAdmin => "Install_Error_AdminRequired".GetLocalized(),
             _ => "Install_Error_GenericDeployment".GetLocalizedFormat(hresult, message),
         };
     }

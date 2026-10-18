@@ -264,7 +264,7 @@
   <data name="Settings_UpdaterCheckCanceledContent" xml:space="preserve">
     <value>Az ellenőrzés megszakítva. Próbálja meg újra bármikor.</value>
   </data>
-  <data name="Settings_UpdaterStartupCheckbox" xml:space="preserve">
+  <data name="Settings_UpdaterStartupCheckbox.Content" xml:space="preserve">
     <value>Indításkor ellenőrizze a frissítéseket</value>
   </data>
   <data name="Settings_UpdaterProgressPercent" xml:space="preserve">
@@ -909,5 +909,17 @@ A Windows beállításokban a Fejlesztői mód bekapcsolásával engedélyezheti
   </data>
   <data name="Network_Offline.Subtitle" xml:space="preserve">
     <value>Ellenőrizze a hálózati beállításokat, majd próbálja újra.</value>
+  </data>
+  <data name="Install_Error_DependencyProvidedButNotUsed" xml:space="preserve">
+    <value>A megadott függőségek közül egyre vagy többre nincs szüksége a fő csomagnak. Próbálja meg csak a fő csomagot telepíteni.</value>
+  </data>
+  <data name="Install_Btn_InstallDependenciesSeparately" xml:space="preserve">
+    <value>Függőségek külön telepítése</value>
+  </data>
+  <data name="AppPage_InstallDependenciesSeparately.Text" xml:space="preserve">
+    <value>Külön telepítés</value>
+  </data>
+  <data name="InstallationsPage_InstallDependenciesSeparately.Content" xml:space="preserve">
+    <value>Függőségek külön telepítése</value>
   </data>
 </root>

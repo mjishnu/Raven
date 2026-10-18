@@ -264,7 +264,7 @@
   <data name="Settings_UpdaterCheckCanceledContent" xml:space="preserve">
     <value>확인결제가 취소되었습니다. 언제든지 다시 시도해 주세요.</value>
   </data>
-  <data name="Settings_UpdaterStartupCheckbox" xml:space="preserve">
+  <data name="Settings_UpdaterStartupCheckbox.Content" xml:space="preserve">
     <value>시작 시 업데이트 확인</value>
   </data>
   <data name="Settings_UpdaterProgressPercent" xml:space="preserve">
@@ -911,5 +911,17 @@ Windows 설정에서 개발자 모드를 켜서 활성화할 수 있습니다.</
   </data>
   <data name="Network_Offline.Subtitle" xml:space="preserve">
     <value>네트워크 설정을 확인한 후 다시 시도하세요.</value>
+  </data>
+  <data name="Install_Error_DependencyProvidedButNotUsed" xml:space="preserve">
+    <value>제공된 종속성 중 하나 이상이 기본 패키지에 필요하지 않습니다. 기본 패키지만 설치해 보세요.</value>
+  </data>
+  <data name="Install_Btn_InstallDependenciesSeparately" xml:space="preserve">
+    <value>종속성 별도 설치</value>
+  </data>
+  <data name="AppPage_InstallDependenciesSeparately.Text" xml:space="preserve">
+    <value>별도 설치</value>
+  </data>
+  <data name="InstallationsPage_InstallDependenciesSeparately.Content" xml:space="preserve">
+    <value>종속성 별도 설치</value>
   </data>
 </root>

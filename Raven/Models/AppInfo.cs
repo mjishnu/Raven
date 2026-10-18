@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using StoreListings.Library;
 
@@ -109,7 +110,7 @@ public partial class AppInfo : INotifyPropertyChanged
         {
             if (!string.IsNullOrWhiteSpace(_lastUpdated) && DateTime.TryParse(_lastUpdated, out var parsed))
             {
-                return parsed.ToString("MMMM dd, yyyy");
+                return parsed.ToString("MMMM dd, yyyy", CultureInfo.CurrentCulture);
             }
 
             return "N/A";
@@ -219,13 +220,13 @@ public partial class AppInfo : INotifyPropertyChanged
         {
             var count = val.Value;
             if (count >= 1_000_000_000)
-                return (count / 1_000_000_000D).ToString("0.#") + "B";
+                return (count / 1_000_000_000D).ToString("0.#", CultureInfo.CurrentCulture) + "B";
             if (count >= 1_000_000)
-                return (count / 1_000_000D).ToString("0.#") + "M";
+                return (count / 1_000_000D).ToString("0.#", CultureInfo.CurrentCulture) + "M";
             if (count >= 1_000)
-                return (count / 1_000D).ToString("0") + "K";
+                return (count / 1_000D).ToString("0", CultureInfo.CurrentCulture) + "K";
             if (count > 0)
-                return count.ToString();
+                return count.ToString(CultureInfo.CurrentCulture);
         }
         return null;
     }
@@ -241,13 +242,13 @@ public partial class AppInfo : INotifyPropertyChanged
             const long TB = GB * 1024L;
 
             if (sizeInBytes >= TB)
-                return (sizeInBytes / (double)TB).ToString("0.#") + " TB";
+                return (sizeInBytes / (double)TB).ToString("0.#", CultureInfo.CurrentCulture) + " TB";
             if (sizeInBytes >= GB)
-                return (sizeInBytes / (double)GB).ToString("0.#") + " GB";
+                return (sizeInBytes / (double)GB).ToString("0.#", CultureInfo.CurrentCulture) + " GB";
             if (sizeInBytes >= MB)
-                return (sizeInBytes / (double)MB).ToString("0.#") + " MB";
+                return (sizeInBytes / (double)MB).ToString("0.#", CultureInfo.CurrentCulture) + " MB";
             if (sizeInBytes >= KB)
-                return (sizeInBytes / (double)KB).ToString("0.#") + " KB";
+                return (sizeInBytes / (double)KB).ToString("0.#", CultureInfo.CurrentCulture) + " KB";
             return sizeInBytes + " B";
         }
         return null;

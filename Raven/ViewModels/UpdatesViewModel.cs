@@ -1,8 +1,8 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using Microsoft.Extensions.Logging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.Logging;
 using Microsoft.UI.Dispatching;
 using Raven.Contracts.Services;
 using Raven.Helpers;
@@ -256,7 +256,7 @@ public partial class UpdatesViewModel : ObservableObject
     private async Task CheckForUpdatesAsync()
     {
         _logger.LogInformation("Checking for updates");
-        
+
         foreach (var item in AvailableUpdates)
             item.PropertyChanged -= OnUpdateItemPropertyChanged;
         AvailableUpdates.Clear();

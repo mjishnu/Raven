@@ -4,8 +4,8 @@ using Microsoft.UI.Xaml.Navigation;
 using Raven.Contracts.Services;
 using Raven.Helpers;
 using Raven.Views;
-using Windows.System;
 using StoreListings.Library;
+using Windows.System;
 
 namespace Raven.ViewModels;
 

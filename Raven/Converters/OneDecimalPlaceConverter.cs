@@ -1,4 +1,5 @@
-﻿using Microsoft.UI.Xaml.Data;
+﻿using System.Globalization;
+using Microsoft.UI.Xaml.Data;
 
 namespace Raven.Converters;
 
@@ -8,7 +9,7 @@ public partial class OneDecimalPlaceConverter : IValueConverter
     {
         if (value is double doubleValue)
         {
-            return doubleValue.ToString("F1"); // Format with one decimal place
+            return doubleValue.ToString("F1", CultureInfo.CurrentCulture); // Format with one decimal place
         }
         return value?.ToString() ?? string.Empty;
     }

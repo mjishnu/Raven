@@ -9,6 +9,9 @@ on:
         required: true
         type: string
 
+permissions:
+  contents: read
+
 jobs:
   publish:
     runs-on: windows-latest
@@ -42,7 +45,7 @@ jobs:
           "version=$($tag -replace '^v')" >> $env:GITHUB_OUTPUT
           "urls=$($urls -join ' ')" >> $env:GITHUB_OUTPUT
 
-      - uses: cargo-bins/cargo-binstall@main
+      - uses: cargo-bins/cargo-binstall@8a2045612414e945291083f820cd50b4d8fc2218 # v1.26.0
         env:
           GITHUB_TOKEN: ${{ github.token }}
 
@@ -50,18 +53,18 @@ jobs:
         shell: pwsh
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: cargo-binstall komac -y
+        run: cargo-binstall komac@2.17.1 -y
 
       - name: Submit update to WinGet
         shell: pwsh
         env:
           GITHUB_TOKEN: ${{ secrets.WINGET_TOKEN }}
           KOMAC_FORK_OWNER: ${{ github.repository_owner }}
-        run: >-
-          komac update $env:IDENTIFIER
-          --version '${{ steps.release.outputs.version }}'
-          --urls ${{ steps.release.outputs.urls }}
-          --submit
+          RELEASE_VERSION: ${{ steps.release.outputs.version }}
+          RELEASE_URLS: ${{ steps.release.outputs.urls }}
+        run: |
+          $urls = $env:RELEASE_URLS -split ' '
+          komac update $env:IDENTIFIER --version $env:RELEASE_VERSION --urls $urls --submit
 
       - name: Clean up merged branches
         if: always() && steps.release.outcome == 'success'

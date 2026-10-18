@@ -78,7 +78,7 @@ public sealed class PackageDownloader : IPackageDownloader
         FileEntry entry,
         string productId,
         IPackageJobReporter reporter,
-        CancellationToken token
+        CancellationToken cancellationToken
     )
     {
         var record = _records.GetRecord(productId);
@@ -132,7 +132,7 @@ public sealed class PackageDownloader : IPackageDownloader
 
         for (int i = 0; i < flattened.Count; i++)
         {
-            if (token.IsCancellationRequested)
+            if (cancellationToken.IsCancellationRequested)
             {
                 cancelled = true;
                 break;
@@ -172,13 +172,13 @@ public sealed class PackageDownloader : IPackageDownloader
 
             for (int attempt = 1; attempt <= _maxRetriesPerFile; attempt++)
             {
-                if (token.IsCancellationRequested)
+                if (cancellationToken.IsCancellationRequested)
                 {
                     cancelled = true;
                     break;
                 }
 
-                using var attemptCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+                using var attemptCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 var attemptToken = attemptCts.Token;
 
                 // Per-attempt progress tracking
@@ -281,7 +281,7 @@ public sealed class PackageDownloader : IPackageDownloader
                             .ConfigureAwait(false);
                     }
 
-                    if (token.IsCancellationRequested)
+                    if (cancellationToken.IsCancellationRequested)
                     {
                         cancelled = true;
                         break;
@@ -294,7 +294,7 @@ public sealed class PackageDownloader : IPackageDownloader
                     _records.AddDownloadedFile(productId, destinationPath, expectedHash, isMain);
                     break;
                 }
-                catch (OperationCanceledException) when (token.IsCancellationRequested)
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
                     cancelled = true;
                     break;
@@ -306,7 +306,7 @@ public sealed class PackageDownloader : IPackageDownloader
 
                     try
                     {
-                        await Task.Delay(delayMs, token).ConfigureAwait(false);
+                        await Task.Delay(delayMs, cancellationToken).ConfigureAwait(false);
                     }
                     catch (OperationCanceledException)
                     {

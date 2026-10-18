@@ -3,9 +3,9 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Navigation;
-using StoreListings.Library;
 using Raven.Helpers;
 using Raven.ViewModels;
+using StoreListings.Library;
 
 namespace Raven.Views;
 

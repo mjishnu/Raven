@@ -24,7 +24,7 @@ public sealed class DownloadItemStatusAnimator
 
     public void Start(DownloadItem item, string baseText, int intervalMs = INTERVAL_MS)
     {
-        if (item is null) throw new ArgumentNullException(nameof(item));
+        ArgumentNullException.ThrowIfNull(item);
 
         void StartCore()
         {
@@ -48,12 +48,12 @@ public sealed class DownloadItemStatusAnimator
 
     public void UpdateBase(DownloadItem item, string baseText)
     {
-        if (item is null) throw new ArgumentNullException(nameof(item));
+        ArgumentNullException.ThrowIfNull(item);
 
         void UpdateCore()
         {
             _baseText[item.ProductId] = baseText;
-            
+
             if (_timers.ContainsKey(item.ProductId))
             {
                 UpdateItem(item);

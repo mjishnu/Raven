@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 
 namespace Raven.Core.Platform;
 
@@ -14,7 +15,7 @@ public static class ElevationHelper
 
             var argsList = args != null ? new List<string>(args) : new List<string>();
             argsList.Add("--wait-for-pid");
-            argsList.Add(Environment.ProcessId.ToString());
+            argsList.Add(Environment.ProcessId.ToString(CultureInfo.CurrentCulture));
 
             var startInfo = new ProcessStartInfo
             {

@@ -264,7 +264,7 @@
   <data name="Settings_UpdaterCheckCanceledContent" xml:space="preserve">
     <value>Check canceled. Try again anytime.</value>
   </data>
-  <data name="Settings_UpdaterStartupCheckbox" xml:space="preserve">
+  <data name="Settings_UpdaterStartupCheckbox.Content" xml:space="preserve">
     <value>Check for updates on startup</value>
   </data>
   <data name="Settings_UpdaterProgressPercent" xml:space="preserve">

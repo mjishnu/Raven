@@ -9,7 +9,7 @@ namespace Raven.Core.Updates;
 /// Finds updates for the installed Store-signed packaged apps: a cheap DCAT pre-filter, then an
 /// FE3 confirmation, so only versions both services agree are newer get reported.
 /// </summary>
-public sealed class UpdateChecker
+public sealed partial class UpdateChecker
 {
     private const int LOOKUP_BATCH_SIZE = 5;
 
@@ -80,7 +80,7 @@ public sealed class UpdateChecker
                         }
                         catch (Exception ex)
                         {
-                            _logger.LogWarning(ex, "Update check: Store lookup failed for a batch of {Count} apps", batch.Count);
+                            LogStoreLookupFailed(ex, batch.Count);
                             batchResult = Result<List<StoreEdgeFDProduct>>.Failure(ex);
                         }
 
@@ -144,7 +144,7 @@ public sealed class UpdateChecker
                     }
                     catch (Exception ex)
                     {
-                        _logger.LogWarning(ex, "Update check: DCAT lookup failed for {Count} products", packagedIds.Count);
+                        LogDcatLookupFailed(ex, packagedIds.Count);
                     }
                 }
 
@@ -235,10 +235,19 @@ public sealed class UpdateChecker
             catch (OperationCanceledException) { }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Update check: Store lookup producer failed");
+                LogStoreLookupProducerFailed(ex);
             }
         }
 
         return results;
     }
+
+    [LoggerMessage(EventId = 1, Level = LogLevel.Warning, Message = "Update check: Store lookup failed for a batch of {Count} apps")]
+    private partial void LogStoreLookupFailed(Exception exception, int count);
+
+    [LoggerMessage(EventId = 2, Level = LogLevel.Warning, Message = "Update check: DCAT lookup failed for {Count} products")]
+    private partial void LogDcatLookupFailed(Exception exception, int count);
+
+    [LoggerMessage(EventId = 3, Level = LogLevel.Error, Message = "Update check: Store lookup producer failed")]
+    private partial void LogStoreLookupProducerFailed(Exception exception);
 }

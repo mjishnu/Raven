@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
-using Raven.Models;
 using Raven.Helpers;
+using Raven.Models;
 
 // Only the UI/persistence boundary is substituted. The adapters and observable models
 // are linked from Raven, so these tests execute the production ordering and subscriptions.

@@ -1,7 +1,7 @@
 ﻿using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
-using StoreListings.Library;
 using Raven.ViewModels;
+using StoreListings.Library;
 
 namespace Raven.Views;
 

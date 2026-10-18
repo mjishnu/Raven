@@ -1,17 +1,16 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Reflection;
 using System.Runtime.InteropServices;
-
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Microsoft.UI.Xaml;
 using Microsoft.UI.Dispatching;
-
+using Microsoft.UI.Xaml;
+using Raven.Contracts.Services;
 using Raven.Core;
 using Raven.Core.Persistence;
-using Raven.Contracts.Services;
 using Raven.Helpers;
 using Raven.Models;
 using Raven.Services;
@@ -171,7 +170,8 @@ public partial class App : Application
                     rollingInterval: RollingInterval.Day,
                     retainedFileCountLimit: 5,
                     shared: true,
-                    outputTemplate: outputTemplate
+                    outputTemplate: outputTemplate,
+                    formatProvider: CultureInfo.CurrentCulture
                 )
                 .WriteTo.Logger(lc =>
                     lc.Filter
@@ -181,7 +181,8 @@ public partial class App : Application
                             rollingInterval: RollingInterval.Day,
                             retainedFileCountLimit: 5,
                             shared: true,
-                            outputTemplate: outputTemplate
+                            outputTemplate: outputTemplate,
+                            formatProvider: CultureInfo.CurrentCulture
                         )
                 )
                 .WriteTo.Logger(lc =>
@@ -194,7 +195,8 @@ public partial class App : Application
                             rollingInterval: RollingInterval.Day,
                             retainedFileCountLimit: 5,
                             shared: true,
-                            outputTemplate: outputTemplate
+                            outputTemplate: outputTemplate,
+                            formatProvider: CultureInfo.CurrentCulture
                         )
                 );
         }

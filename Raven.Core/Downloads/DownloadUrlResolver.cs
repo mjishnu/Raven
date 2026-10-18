@@ -1,10 +1,10 @@
 using Microsoft.Extensions.Logging;
-using StoreListings.Library;
 using Raven.Core.Catalog;
 using Raven.Core.Packages;
 using Raven.Core.Platform;
 using Raven.Core.Settings;
 using Raven.Core.Updates;
+using StoreListings.Library;
 
 namespace Raven.Core.Downloads;
 

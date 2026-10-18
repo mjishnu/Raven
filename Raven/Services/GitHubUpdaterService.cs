@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.IO.Compression;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -106,7 +107,7 @@ public sealed class GitHubUpdaterService
         };
 
         startInfo.ArgumentList.Add("--pid");
-        startInfo.ArgumentList.Add(process.Id.ToString());
+        startInfo.ArgumentList.Add(process.Id.ToString(CultureInfo.InvariantCulture));
         startInfo.ArgumentList.Add("--source");
         startInfo.ArgumentList.Add(sourceDirectory);
         startInfo.ArgumentList.Add("--target");

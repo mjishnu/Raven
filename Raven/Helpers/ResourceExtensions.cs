@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Windows.ApplicationModel.Resources;
 using Microsoft.Windows.Globalization;
 
@@ -42,13 +43,13 @@ public static class ResourceExtensions
         var template = resourceKey.GetLocalized();
         try
         {
-            return string.Format(template, args);
+            return string.Format(CultureInfo.CurrentCulture, template, args);
         }
         catch (FormatException)
         {
             try
             {
-                return string.Format(GetForLanguage(resourceKey, FallbackLanguage), args);
+                return string.Format(CultureInfo.CurrentCulture, GetForLanguage(resourceKey, FallbackLanguage), args);
             }
             catch
             {

@@ -1,5 +1,5 @@
-using System.ComponentModel;
 using System.Collections;
+using System.ComponentModel;
 using System.Diagnostics;
 using Microsoft.UI;
 using Microsoft.UI.Composition;
@@ -9,10 +9,10 @@ using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
-using StoreListings.Library;
 using Raven.Helpers;
 using Raven.layouts;
 using Raven.ViewModels;
+using StoreListings.Library;
 using Windows.Foundation;
 
 namespace Raven.Views.Shared;
@@ -22,7 +22,7 @@ public sealed partial class CardViewControl : UserControl
     #region Fields
     private Compositor? _compositor;
     private SpringVector3NaturalMotionAnimation? _springAnimation;
-    private bool filterBtnActive = false;
+    private bool filterBtnActive;
     private readonly DotsAnimation _loadingDots = new();
     private bool _showingLoading;
 

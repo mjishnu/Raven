@@ -110,7 +110,7 @@ public static class PackagedAppDiscovery
             }
 
             var entries = await pkg.GetAppListEntriesAsync();
-            var entry = entries.FirstOrDefault();
+            var entry = entries.Count > 0 ? entries[0] : null;
             if (entry == null)
             {
                 return new PackagedLaunchResult(

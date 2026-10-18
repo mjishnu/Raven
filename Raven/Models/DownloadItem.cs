@@ -2,8 +2,8 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text.Json.Serialization;
-using StoreListings.Library;
 using Raven.Helpers;
+using StoreListings.Library;
 
 namespace Raven.Models;
 

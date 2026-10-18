@@ -4,7 +4,7 @@ namespace Raven.Contracts.Services;
 
 public interface INavigationViewService
 {
-object? SettingsItem
+    object? SettingsItem
     {
         get;
     }

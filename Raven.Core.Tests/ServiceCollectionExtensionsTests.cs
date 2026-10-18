@@ -3,8 +3,8 @@ using Raven.Core.Catalog;
 using Raven.Core.Downloads;
 using Raven.Core.Installation;
 using Raven.Core.Jobs;
-using Raven.Core.Tests.Jobs;
 using Raven.Core.Settings;
+using Raven.Core.Tests.Jobs;
 using Raven.Core.Updates;
 
 namespace Raven.Core.Tests;
