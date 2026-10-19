@@ -8,6 +8,8 @@ public interface ILocaleService
 
     Lang Language { get; }
 
+    Lang StartupLanguage { get; }
+
     event EventHandler? LocaleChanged;
 
     Task InitializeAsync();

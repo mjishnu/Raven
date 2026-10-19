@@ -24,7 +24,7 @@ public partial class DownloadsViewModel : ObservableObject
 
     // AppPage fetches the product itself when the item has no product info.
     [RelayCommand]
-    private void OpenApp(DownloadItem item) => _navigationService.NavigateTo(typeof(AppViewModel).FullName!, item);
+    private void OpenApp(DownloadItem item) => _navigationService.NavigateTo(PageKeys.App, item);
 
     [RelayCommand]
     private void Cancel(string productId) => _downloads.CancelDownload(productId);

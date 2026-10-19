@@ -70,7 +70,7 @@ indent_size = 2
 
 # Format Raven with --exclude StoreListings; the submodule owns its policy.
 
-[{Raven,Raven.Core,Raven.Core.Tests,Raven.Updater}/**.cs]
+[{Raven,Raven.Core,Raven.Tests,Raven.Updater}/**.cs]
 # Existing optional positional APIs retain cancellation placement until their planned replacements.
 dotnet_diagnostic.CA1068.severity = none
 # Raven's APIs are consumed from C#; Visual Basic keyword restrictions add no value.
@@ -101,15 +101,11 @@ dotnet_diagnostic.CA1873.severity = none
 dotnet_diagnostic.CA1707.severity = none
 dotnet_diagnostic.CA1720.severity = none
 
-[Raven/{ViewModels/Advanced_SearchViewModel,Views/Advanced_SearchPage.xaml}.cs]
-# The planned E10 rename owns the XAML/DI/resource rename as one change.
-dotnet_diagnostic.CA1707.severity = none
-
-[{Raven.Core/Downloads/DeltaDownloadHelper,Raven.Core/Downloads/FileHash,Raven.Core.Tests/Downloads/PackageDownloaderTests}.cs]
+[{Raven.Core/Downloads/DeltaDownloadHelper,Raven.Core/Downloads/FileHash,Raven.Tests/Downloads/PackageDownloaderTests}.cs]
 # FE3 block-map and package digests require the protocol's SHA-1 algorithm.
 dotnet_diagnostic.CA5350.severity = none
 
-[Raven/Models/DownloadItem.cs]
+[Raven.Core/Installation/InstallFailureInfo.cs]
 # Rehydrate persisted deployment failures with their original HRESULT and exception classification.
 dotnet_diagnostic.CA2201.severity = none
 
@@ -125,7 +121,7 @@ dotnet_diagnostic.CA1822.severity = none
 # The generated command delegates an I/O operation through this view model instance.
 dotnet_diagnostic.CA1822.severity = none
 
-[Raven.Core.Tests/**.cs]
+[Raven.Tests/**.cs]
 # Test names describe scenarios using underscores, rather than public-library naming conventions.
 dotnet_diagnostic.CA1707.severity = none
 
@@ -133,7 +129,7 @@ dotnet_diagnostic.CA1707.severity = none
 # Process-owned async semaphore never allocates AvailableWaitHandle; concurrent store users share its lifetime.
 dotnet_diagnostic.CA1001.severity = none
 
-[Raven/{ViewModels/AppViewModel,ViewModels/Advanced_SearchViewModel,ViewModels/BundlesViewModel,ViewModels/UpdatesViewModel,Views/AppPage.xaml,Helpers/DotsAnimation}.cs]
+[Raven/{ViewModels/AppViewModel,ViewModels/AdvancedSearchViewModel,ViewModels/BundlesViewModel,ViewModels/UpdatesViewModel,Views/AppPage.xaml,Helpers/DotsAnimation}.cs]
 # Cancellation sources follow navigation, Stop/Cleanup or singleton job lifetime, rather than IDisposable activation.
 dotnet_diagnostic.CA1001.severity = none
 
@@ -141,11 +137,6 @@ dotnet_diagnostic.CA1001.severity = none
 # Startup policy checks log infrequent transitions; avoid generated-message scaffolding here.
 dotnet_diagnostic.CA1848.severity = none
 
-[Raven.Core.Tests/**.cs]
+[Raven.Tests/**.cs]
 # Classifier and failure-path tests deliberately construct the exact runtime/general exception types.
 dotnet_diagnostic.CA2201.severity = none
-
-[Raven.Core.Tests/AppAdapters/UiTestDoubles.cs]
-# Until H1 removes these fakes, their instance methods and names must match the WinUI APIs.
-dotnet_diagnostic.CA1711.severity = none
-dotnet_diagnostic.CA1822.severity = none

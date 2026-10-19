@@ -1,17 +1,16 @@
-﻿using Microsoft.UI.Xaml;
-
+﻿
 namespace Raven.Contracts.Services;
 
 public interface IThemeSelectorService
 {
-    ElementTheme Theme
+    AppTheme Theme
     {
         get;
     }
 
     Task InitializeAsync();
 
-    Task SetThemeAsync(ElementTheme theme);
+    Task SetThemeAsync(AppTheme theme);
 
     Task SetRequestedThemeAsync();
 }

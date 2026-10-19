@@ -1,8 +1,8 @@
 using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
-using System.Diagnostics;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using Microsoft.UI.Dispatching;
+using Raven.Contracts.Services;
 using Raven.Core.Persistence;
 using Raven.Helpers;
 using Raven.Models;
@@ -10,15 +10,18 @@ using StoreListings.Library;
 
 namespace Raven.Services;
 
-public class DownloadManagerService : IDownloadRecordStore
+public sealed partial class DownloadManagerService : IDownloadRecordStore, IDisposable
 {
-    private readonly DispatcherQueue _dispatcher;
-    private readonly IPersistentListStore<DownloadItem> _fileStore;
-    private readonly object _lock = new();
+    private readonly IUiDispatcher _dispatcher;
+    private readonly ILocalizer _localizer;
+    private readonly IPersistentListStore<DownloadRecord> _fileStore;
+    private readonly Lock _lock = new();
     // Register records immediately: background jobs can read them before the UI inserts their rows.
     private readonly Dictionary<string, DownloadItem> _items = [];
     private readonly ObservableCollection<DownloadItem> _downloads = [];
-    private readonly Task _loadTask;
+    private Task? _loadTask;
+    private readonly ILogger<DownloadManagerService> _logger;
+    private readonly TimeProvider _timeProvider;
     private readonly ConcurrentDictionary<string, CancellationTokenSource> _cancellationTokens = new();
     private readonly ConcurrentDictionary<string, bool> _cancellationRequested = new();
     // Set when Downloads.json couldn't be read: saving the partial in-memory list would replace the
@@ -26,26 +29,29 @@ public class DownloadManagerService : IDownloadRecordStore
     private volatile bool _loadFailed;
 
     public DownloadManagerService(
-        DispatcherQueue dispatcher,
-        IPersistentListStore<DownloadItem> fileStore,
-        IOptions<PackageDownloaderOptions> downloaderOptions)
+        IUiDispatcher dispatcher,
+        IPersistentListStore<DownloadRecord> fileStore,
+        IOptions<PackageDownloaderOptions> downloaderOptions,
+        ILogger<DownloadManagerService> logger, TimeProvider timeProvider, ILocalizer localizer)
     {
         _dispatcher = dispatcher;
+        _localizer = localizer;
         _fileStore = fileStore;
         DownloadsRootFolder = downloaderOptions.Value.DownloadsRoot;
-        // No UI observers exist until EnsureLoaded returns. Keep startup file I/O off the UI thread.
-        _loadTask = Task.Run(async () =>
+        _logger = logger;
+        _timeProvider = timeProvider;
+    }
+
+    public Task InitializeAsync() => _loadTask ??= LoadSafelyAsync();
+
+    private async Task LoadSafelyAsync()
+    {
+        try { await LoadDownloadsAsync(); }
+        catch (Exception error)
         {
-            try
-            {
-                await LoadDownloadsAsync().ConfigureAwait(false);
-            }
-            catch (Exception ex)
-            {
-                _loadFailed = true;
-                Debug.WriteLine($"Error loading downloads: {ex.Message}");
-            }
-        });
+            _loadFailed = true;
+            _logger.LogError(error, "Failed to load downloads; saving is disabled for this session");
+        }
     }
 
     public ObservableCollection<DownloadItem> Downloads
@@ -53,7 +59,11 @@ public class DownloadManagerService : IDownloadRecordStore
         get { EnsureLoaded(); return _downloads; }
     }
 
-    private void EnsureLoaded() => _loadTask.GetAwaiter().GetResult();
+    private void EnsureLoaded()
+    {
+        if (!InitializeAsync().IsCompletedSuccessfully)
+            throw new InvalidOperationException("Await InitializeAsync before accessing downloads.");
+    }
 
     /// <summary>The folder that holds one download folder per app.</summary>
     public string DownloadsRootFolder { get; }
@@ -66,7 +76,7 @@ public class DownloadManagerService : IDownloadRecordStore
     }
 
     public DownloadItem AddDownload(ProductData productInfo) =>
-        Add(new DownloadItem
+        Add(new DownloadItem(_localizer)
         {
             ProductId = productInfo.ProductId,
             Title = productInfo.Title,
@@ -76,7 +86,7 @@ public class DownloadManagerService : IDownloadRecordStore
             InstallerType = productInfo.InstallerType,
             PackageFamilyName = productInfo.PackageFamilyName,
             Status = DownloadStatus.Downloading,
-            LastAccessedAt = DateTime.Now,
+            LastAccessedAt = _timeProvider.GetUtcNow().UtcDateTime,
             ProductInfo = productInfo,
         });
 
@@ -102,7 +112,7 @@ public class DownloadManagerService : IDownloadRecordStore
                     return;
                 _downloads.Insert(ActiveSlot(item), item);
             }
-            Flush();
+            SaveDownloadsThrottled(force: true);
         });
         return item;
     }
@@ -130,12 +140,12 @@ public class DownloadManagerService : IDownloadRecordStore
                 return;
         }
         bool wasActive = item.IsActive;
-        item.LastAccessedAt = DateTime.Now;
-        if (status is DownloadStatus.Completed or DownloadStatus.Cancelled or DownloadStatus.Failed or DownloadStatus.Cancelling)
-            item.StatusTextOverride = null;
-        if (status == DownloadStatus.Completed)
+        item.LastAccessedAt = _timeProvider.GetUtcNow().UtcDateTime;
+        if (status is DownloadStatus.PendingRestart or DownloadStatus.Completed or DownloadStatus.Cancelled or DownloadStatus.Failed or DownloadStatus.Cancelling)
+            item.IsResolving = false;
+        if (status is DownloadStatus.Completed or DownloadStatus.PendingRestart)
             item.Progress = 100;
-        if (status is DownloadStatus.Completed or DownloadStatus.Cancelled or DownloadStatus.Failed)
+        if (status is DownloadStatus.PendingRestart or DownloadStatus.Completed or DownloadStatus.Cancelled or DownloadStatus.Failed)
             _cancellationRequested.TryRemove(item.ProductId, out _);
 
         item.Status = status;
@@ -153,7 +163,7 @@ public class DownloadManagerService : IDownloadRecordStore
             }
         }
         // Persist the applied status, including when the caller was a background job.
-        Flush();
+        SaveDownloadsThrottled(force: true);
     });
 
     public void SetStoreVersion(DownloadItem item, string? version)
@@ -165,7 +175,7 @@ public class DownloadManagerService : IDownloadRecordStore
             if (string.Equals(item.StoreVersion, version, StringComparison.OrdinalIgnoreCase))
                 return;
             item.StoreVersion = version;
-            Flush();
+            SaveDownloadsThrottled(force: true);
         });
     }
 
@@ -178,7 +188,7 @@ public class DownloadManagerService : IDownloadRecordStore
             if (string.Equals(item.RevisionId, revisionId, StringComparison.OrdinalIgnoreCase))
                 return;
             item.RevisionId = revisionId;
-            Flush();
+            SaveDownloadsThrottled(force: true);
         });
     }
 
@@ -191,7 +201,7 @@ public class DownloadManagerService : IDownloadRecordStore
             if (GetDownload(productId) is not { } item)
                 return;
             item.LastInstallError = localized;
-            Flush();
+            SaveDownloadsThrottled(force: true);
         });
     }
 
@@ -256,14 +266,14 @@ public class DownloadManagerService : IDownloadRecordStore
 
     public DownloadRecordSnapshot EnsureRecord(string productId, string title, InstallerType installerType, string? packageFamilyName)
     {
-        var item = Add(new DownloadItem
+        var item = Add(new DownloadItem(_localizer)
         {
             ProductId = productId,
             Title = title,
             InstallerType = installerType,
             PackageFamilyName = packageFamilyName,
             Status = DownloadStatus.Downloading,
-            LastAccessedAt = DateTime.Now,
+            LastAccessedAt = _timeProvider.GetUtcNow().UtcDateTime,
         });
 
         lock (_lock)
@@ -297,7 +307,7 @@ public class DownloadManagerService : IDownloadRecordStore
             if (GetDownload(productId) is not { } item || item.DownloadPath == downloadPath)
                 return;
             item.DownloadPath = downloadPath;
-            Flush();
+            SaveDownloadsThrottled(force: true);
         });
     }
 
@@ -337,9 +347,11 @@ public class DownloadManagerService : IDownloadRecordStore
     // Runs before the guarded getters expose the collection; never wait on _loadTask here.
     private async Task LoadDownloadsAsync()
     {
-        var items = await _fileStore.LoadAsync().ConfigureAwait(false);
-        foreach (var item in items.OrderByDescending(d => d.LastAccessedAt))
+        var items = await _fileStore.LoadAsync();
+        foreach (var record in items.OrderByDescending(d => d.LastAccessedAt))
         {
+            var item = DownloadItem.FromRecord(record, _localizer);
+            item.LastAccessedAt = item.LastAccessedAt.ToUniversalTime();
             // Keep the most recent record of a product; a malformed duplicate must not abort the load,
             // or the next save would write back only the records read so far.
             if (string.IsNullOrEmpty(item.ProductId) || !_items.TryAdd(item.ProductId, item))
@@ -350,42 +362,50 @@ public class DownloadManagerService : IDownloadRecordStore
         }
     }
 
-    private async Task SaveDownloadsAsync()
-    {
-        if (_loadFailed)
-            return;
-
-        List<DownloadItem> snapshot;
-        lock (_lock)
-            snapshot = _items.Values.ToList();
-        await _fileStore.SaveAsync(snapshot).ConfigureAwait(false);
-    }
-
-    private readonly object _saveGate = new();
+    private readonly Lock _saveGate = new();
     private Task _saveTask = Task.CompletedTask;
     private System.Threading.Timer? _debounceTimer;
 
-    public void Flush() => SaveDownloadsThrottled(force: true);
+    public async Task FlushAsync()
+    {
+        await InitializeAsync().ConfigureAwait(false);
+        Task save;
+        lock (_saveGate)
+        {
+            _debounceTimer?.Change(Timeout.Infinite, Timeout.Infinite);
+            save = QueueSnapshotSave();
+        }
+        await save.ConfigureAwait(false);
+    }
 
     private void SaveDownloadsThrottled(bool force = false)
     {
         lock (_saveGate)
         {
-            _debounceTimer ??= new System.Threading.Timer(
-                _ => FlushPendingSave(), null, Timeout.Infinite, Timeout.Infinite);
+            _debounceTimer ??= new System.Threading.Timer(_ =>
+            {
+                lock (_saveGate)
+                    _ = QueueSnapshotSave().RunAndLog(_logger, "Save downloads");
+            }, null, Timeout.Infinite, Timeout.Infinite);
             _debounceTimer.Change(force ? 0 : 1500, Timeout.Infinite);
         }
     }
 
-    private void FlushPendingSave()
+    private Task QueueSnapshotSave()
     {
-        lock (_saveGate)
-        {
-            // Never write concurrently, even if a save takes longer than the debounce interval.
-            _saveTask = _saveTask.ContinueWith(
-                _ => SaveDownloadsAsync(), CancellationToken.None,
-                TaskContinuationOptions.None, TaskScheduler.Default).Unwrap();
-        }
+        if (_loadFailed)
+            return _saveTask;
+        List<DownloadRecord> snapshot;
+        lock (_lock)
+            snapshot = _items.Values.Select(item => item.ToRecord()).ToList();
+        return _saveTask = SaveAfterAsync(_saveTask, snapshot);
+    }
+
+    private async Task SaveAfterAsync(Task previous, List<DownloadRecord> snapshot)
+    {
+        try { await previous.ConfigureAwait(false); }
+        catch (Exception error) { _logger.LogError(error, "Previous downloads save failed; retrying latest snapshot"); }
+        await _fileStore.SaveAsync(snapshot).ConfigureAwait(false);
     }
 
     public void RemoveDownload(string productId, bool deleteFiles = true) => _dispatcher.RunOnUIThread(() =>
@@ -402,7 +422,7 @@ public class DownloadManagerService : IDownloadRecordStore
             _items.Remove(productId);
             _downloads.Remove(item);
         }
-        Flush();
+        SaveDownloadsThrottled(force: true);
     });
 
     public void ResetAllDownloads(bool deleteFiles = true) => _dispatcher.RunOnUIThread(() =>
@@ -428,7 +448,7 @@ public class DownloadManagerService : IDownloadRecordStore
         // Unregistered jobs still need to consume the cancellation remembered by CancelDownload.
         if (deleteFiles)
             DeleteDownloadsRootFolder();
-        Flush();
+        SaveDownloadsThrottled(force: true);
     });
 
     private void DeleteDownloadsRootFolder()
@@ -441,7 +461,7 @@ public class DownloadManagerService : IDownloadRecordStore
         }
         catch (Exception ex)
         {
-            Debug.WriteLine($"Error deleting downloads root folder: {ex.Message}");
+            _logger.LogWarning(ex, "Failed to delete downloads root");
         }
     }
 
@@ -462,7 +482,7 @@ public class DownloadManagerService : IDownloadRecordStore
                     }
                     catch (Exception ex)
                     {
-                        Debug.WriteLine($"Error deleting file {file.Path}: {ex.Message}");
+                        _logger.LogWarning(ex, "Failed to delete downloaded file {FilePath}", file.Path);
                     }
                 }
             }
@@ -473,20 +493,22 @@ public class DownloadManagerService : IDownloadRecordStore
         }
         catch (Exception ex)
         {
-            Debug.WriteLine($"Error deleting files for {item.ProductId}: {ex.Message}");
+            _logger.LogWarning(ex, "Failed to delete downloads for {ProductId}", item.ProductId);
         }
     }
 
     /// <summary>Core reports typed download failures in English; persist and show them localized.</summary>
-    private static Exception? LocalizeError(Exception? error) =>
+    public void Dispose() => _debounceTimer?.Dispose();
+
+    private Exception? LocalizeError(Exception? error) =>
         error is PackageDownloadException pde
             ? new PackageDownloadException(
                 pde.Failure,
                 pde.Failure switch
                 {
-                    PackageDownloadFailure.Stalled => "Download_Status_Stalled".GetLocalized(),
-                    PackageDownloadFailure.MissingPackage => "Download_Status_MissingPackage".GetLocalized(),
-                    PackageDownloadFailure.HashMismatch => "Download_Status_HashMismatch".GetLocalized(),
+                    PackageDownloadFailure.Stalled => _localizer.Get("Download_Status_Stalled"),
+                    PackageDownloadFailure.MissingPackage => _localizer.Get("Download_Status_MissingPackage"),
+                    PackageDownloadFailure.HashMismatch => _localizer.Get("Download_Status_HashMismatch"),
                     _ => pde.Message,
                 }
             )

@@ -1,23 +1,18 @@
 using System.Diagnostics;
-using System.Globalization;
 using System.Reflection;
 using System.Runtime.InteropServices;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using Microsoft.Windows.AppLifecycle;
 using Raven.Contracts.Services;
-using Raven.Core;
-using Raven.Core.Persistence;
+using Raven.Hosting;
 using Raven.Helpers;
-using Raven.Models;
 using Raven.Services;
 using Raven.ViewModels;
 using Raven.Views;
-using Serilog;
-using Serilog.Events;
 
 namespace Raven;
 
@@ -29,6 +24,7 @@ public partial class App : Application
     }
 
     private readonly ILogger<App> _logger;
+    public Task ShutdownTask { get; private set; } = Task.CompletedTask;
 
     public static IServiceProvider? Services
     {
@@ -48,7 +44,7 @@ public partial class App : Application
         if (Services.GetService(typeof(T)) is not T service)
         {
             throw new ArgumentException(
-                $"{typeof(T)} needs to be registered in ConfigureServices within App.xaml.cs."
+                $"{typeof(T)} needs to be registered in RavenHost."
             );
         }
 
@@ -64,173 +60,22 @@ public partial class App : Application
     {
         InitializeComponent();
 
-        Host = BuildHost();
+        Host = RavenHost.BuildUi(DispatcherQueue.GetForCurrentThread());
         Services = Host.Services;
         _logger = Host.Services.GetRequiredService<ILogger<App>>();
 
-        UnhandledException += App_UnhandledException;
-        AppDomain.CurrentDomain.UnhandledException += CurrentDomain_UnhandledException;
-        TaskScheduler.UnobservedTaskException += TaskScheduler_UnobservedTaskException;
+        CrashHandlers.Install(_logger, this);
     }
 
-    private static IHost BuildHost()
+    internal void HandleActivation(AppActivationArguments args)
     {
-        var dispatcher = DispatcherQueue.GetForCurrentThread();
-        var paths = new RavenPaths();
-        var builder = new HostBuilder()
-            .UseContentRoot(AppContext.BaseDirectory)
-            .ConfigureAppConfiguration(cfg =>
-                cfg.AddJsonFile("appsettings.json", optional: true, reloadOnChange: false)
-            );
+        if (_logger.IsEnabled(LogLevel.Information))
+            _logger.LogInformation("Activation redirected | Kind={ActivationKind}", args.Kind);
+        if (MainWindow is null)
+            return; // OnLaunched will activate the window once startup is ready.
 
-        builder.UseSerilog((_, _, loggerConfiguration) => ConfigureLogging(loggerConfiguration, paths));
-
-        return builder
-            .ConfigureServices(
-                (context, services) =>
-                {
-                    // Core services (settings, store queries, download/install pipeline)
-                    services.AddSingleton(paths);
-                    services.AddRavenCore();
-                    services.AddSingleton(dispatcher);
-                    services.AddSingleton<IPersistentListStore<DownloadItem>>(_ =>
-                        new PersistentListStore<DownloadItem>(paths.DownloadsFile, RavenJsonContext.Indented.ListDownloadItem));
-                    services.AddSingleton<DownloadManagerService>();
-                    services.AddSingleton<IDownloadRecordStore>(sp => sp.GetRequiredService<DownloadManagerService>());
-                    services.AddSingleton<BatchUpdateService>();
-
-                    // Services
-                    services.AddSingleton<IThemeSelectorService, ThemeSelectorService>();
-                    services.AddSingleton<IDialogService, DialogService>();
-                    services.AddSingleton<ILanguageOverride, LanguageOverride>();
-                    services.AddSingleton<IPackageRegistrationState, PackageRegistrationState>();
-                    services.AddTransient<INavigationViewService, NavigationViewService>();
-
-                    services.AddSingleton<PageService>();
-                    services.AddSingleton<INavigationService, NavigationService>();
-
-                    // The shell is resolved from DI; other pages are created by Frame.Navigate
-                    // and get their view model from App.GetService.
-                    services.AddTransient<ShellPage>();
-                    services.AddTransient<ShellViewModel>();
-
-                    // Per page instance: state that belongs to one visit.
-                    services.AddTransient<AppViewModel>();
-                    services.AddTransient<BundlesViewModel>();
-                    services.AddTransient<SettingsViewModel>();
-
-                    // Singletons: state (and running work) that survives navigating away.
-                    services.AddSingleton<MainViewModel>();
-                    services.AddSingleton<SearchViewModel>();
-                    services.AddSingleton<Advanced_SearchViewModel>();
-                    services.AddSingleton<DownloadsViewModel>();
-                    services.AddSingleton<InstallationsViewModel>();
-                    services.AddSingleton<UpdatesViewModel>();
-
-                    services.AddSingleton<GitHubUpdaterService>();
-                    services.AddSingleton<AppUpdatePromptService>();
-
-                    // Configuration
-                    services.Configure<LocalSettingsOptions>(
-                        context.Configuration.GetSection(nameof(LocalSettingsOptions))
-                    );
-                }
-            )
-            .Build();
-    }
-
-    private static bool IsInstallLogEvent(LogEvent logEvent)
-    {
-        if (!logEvent.Properties.TryGetValue("SourceContext", out var sourceContextValue))
-            return false;
-
-        if (sourceContextValue is not ScalarValue { Value: string sourceContext })
-            return false;
-
-        return sourceContext.Contains("Install", StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static void ConfigureLogging(LoggerConfiguration loggerConfiguration, RavenPaths paths)
-    {
-        const string outputTemplate =
-            "[{Timestamp:yyyy-MM-dd HH:mm:ss.fff} {Level:u3}] {SourceContext} {Message:lj}{NewLine}{Exception}--------------------------------------------------------------------------------{NewLine}";
-
-        loggerConfiguration
-            .MinimumLevel.Information()
-            .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
-            .Enrich.FromLogContext();
-
-        try
-        {
-            paths.EnsureLogDirectory();
-
-            loggerConfiguration
-                .WriteTo.File(
-                    paths.RuntimeLogFile,
-                    rollingInterval: RollingInterval.Day,
-                    retainedFileCountLimit: 5,
-                    shared: true,
-                    outputTemplate: outputTemplate,
-                    formatProvider: CultureInfo.CurrentCulture
-                )
-                .WriteTo.Logger(lc =>
-                    lc.Filter
-                        .ByIncludingOnly(IsInstallLogEvent)
-                        .WriteTo.File(
-                            paths.InstallLogFile,
-                            rollingInterval: RollingInterval.Day,
-                            retainedFileCountLimit: 5,
-                            shared: true,
-                            outputTemplate: outputTemplate,
-                            formatProvider: CultureInfo.CurrentCulture
-                        )
-                )
-                .WriteTo.Logger(lc =>
-                    lc.Filter
-                        .ByIncludingOnly(e =>
-                            e.Level >= LogEventLevel.Error && !IsInstallLogEvent(e)
-                        )
-                        .WriteTo.File(
-                            paths.CrashLogFile,
-                            rollingInterval: RollingInterval.Day,
-                            retainedFileCountLimit: 5,
-                            shared: true,
-                            outputTemplate: outputTemplate,
-                            formatProvider: CultureInfo.CurrentCulture
-                        )
-                );
-        }
-        catch (Exception ex)
-        {
-            Debug.WriteLine($"[App] File logging unavailable: {ex}");
-        }
-    }
-
-    private void App_UnhandledException(
-        object sender,
-        Microsoft.UI.Xaml.UnhandledExceptionEventArgs e
-    )
-    {
-        _logger.LogError(e.Exception, "Unhandled UI exception");
-
-        Debug.WriteLine($"[App] UNHANDLED EXCEPTION: {e.Exception?.GetType().FullName}");
-        Debug.WriteLine($"[App] Message   : {e.Exception?.Message}");
-        Debug.WriteLine($"[App] Inner     : {e.Exception?.InnerException?.Message}");
-        Debug.WriteLine($"[App] StackTrace:\n{e.Exception?.StackTrace}");
-    }
-
-    private void CurrentDomain_UnhandledException(object? sender, System.UnhandledExceptionEventArgs e)
-    {
-        _logger.LogCritical(e.ExceptionObject as Exception, "Unhandled domain exception");
-    }
-
-    private void TaskScheduler_UnobservedTaskException(
-        object? sender,
-        UnobservedTaskExceptionEventArgs e
-    )
-    {
-        _logger.LogError(e.Exception, "Unobserved task exception");
-        e.SetObserved();
+        WindowExtensions.Restore(MainWindow);
+        WindowExtensions.SetForegroundWindow(MainWindow);
     }
 
     protected async override void OnLaunched(LaunchActivatedEventArgs args)
@@ -238,22 +83,36 @@ public partial class App : Application
         base.OnLaunched(args);
 
         MainWindow = new MainWindow();
+        MainWindow.Closed += async (_, _) =>
+        {
+            ShutdownTask = Host.Services.GetRequiredService<DownloadManagerService>().FlushAsync().RunAndLog(_logger, "Close flush");
+            await ShutdownTask;
+        };
 
         LogStartupDetails();
 
         // Start loading persisted downloads before the first page needs them.
-        _ = Host.Services.GetRequiredService<DownloadManagerService>();
+        await Host.Services.GetRequiredService<DownloadManagerService>().InitializeAsync();
 
         var theme = Host.Services.GetRequiredService<IThemeSelectorService>();
         await theme.InitializeAsync();
         await Host.Services.GetRequiredService<ILocaleService>().InitializeAsync();
         await Host.Services.GetRequiredService<IArchitectureSelectorService>().InitializeAsync();
 
-        MainWindow.Content = Host.Services.GetRequiredService<ShellPage>();
+        var shell = Host.Services.GetRequiredService<ShellPage>();
+        shell.Loaded += OnShellLoaded;
+        MainWindow.Content = shell;
         Host.Services.GetRequiredService<INavigationService>()
-            .NavigateTo(typeof(MainViewModel).FullName!, args.Arguments);
+            .NavigateTo(PageKeys.Home, args.Arguments);
         MainWindow.Activate();
         await theme.SetRequestedThemeAsync();
+
+    }
+
+    private void OnShellLoaded(object sender, RoutedEventArgs args)
+    {
+        ((ShellPage)sender).Loaded -= OnShellLoaded;
+        _ = Host.Services.GetRequiredService<StartupTasks>().InitializeAsync().RunAndLog(_logger, "Startup tasks");
     }
 
     private void LogStartupDetails()

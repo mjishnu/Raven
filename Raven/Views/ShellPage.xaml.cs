@@ -16,19 +16,16 @@ namespace Raven.Views;
 public sealed partial class ShellPage : Page
 {
     public ShellViewModel ViewModel { get; }
-    private readonly AppUpdatePromptService _appUpdatePromptService;
 
     public ShellPage(
-        ShellViewModel viewModel,
-        AppUpdatePromptService appUpdatePromptService
+        ShellViewModel viewModel, NavigationService navigation, NavigationViewService navigationView
     )
     {
         ViewModel = viewModel;
-        _appUpdatePromptService = appUpdatePromptService;
         InitializeComponent();
 
-        ViewModel.NavigationService.Frame = NavigationFrame;
-        ViewModel.NavigationViewService.Initialize(NavigationViewControl);
+        navigation.Initialize(NavigationFrame);
+        navigationView.Initialize(NavigationViewControl);
         App.MainWindow.ExtendsContentIntoTitleBar = true;
         App.MainWindow.AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
         App.MainWindow.SetTitleBar(AppTitleBar);
@@ -128,9 +125,8 @@ public sealed partial class ShellPage : Page
         );
     }
 
-    private async void OnLoaded(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
+    private void OnLoaded(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
     {
-        TitleBarHelper.UpdateTitleBar(RequestedTheme);
         this.AddHandler(PointerPressedEvent, new PointerEventHandler(OnPagePointerPressed), true);
         RegisterBackForwardKeyboardAccelerators();
 
@@ -140,11 +136,7 @@ public sealed partial class ShellPage : Page
             settingsItem.PointerExited += NavItem_PointerExited;
         }
 
-        if (XamlRoot is null)
-            return;
 
-        await ViewModel.CheckSideloadingAsync();
-        await _appUpdatePromptService.CheckForUpdatesOnStartupAsync(XamlRoot);
     }
 
     private void OnPagePointerPressed(object sender, PointerRoutedEventArgs e)
@@ -236,27 +228,8 @@ public sealed partial class ShellPage : Page
         args.Handled = result;
     }
 
-    private bool TryGoBack()
-    {
-        if (ViewModel.NavigationService.Frame is { CanGoBack: true } frame)
-        {
-            frame.GoBack();
-            return true;
-        }
-
-        return false;
-    }
-
-    private bool TryGoForward()
-    {
-        if (ViewModel.NavigationService.Frame is { CanGoForward: true } frame)
-        {
-            frame.GoForward();
-            return true;
-        }
-
-        return false;
-    }
+    private bool TryGoBack() => ViewModel.NavigationService.GoBack();
+    private bool TryGoForward() => ViewModel.NavigationService.GoForward();
 
     private void Window_Activated(object sender, WindowActivatedEventArgs args)
     {
@@ -277,10 +250,7 @@ public sealed partial class ShellPage : Page
 
     private void TitleBar_BackClick(object sender, RoutedEventArgs args)
     {
-        if (NavigationFrame.CanGoBack)
-        {
-            NavigationFrame.GoBack();
-        }
+        ViewModel.NavigationService.GoBack();
     }
 
     private void SearchBox_QuerySubmitted(
@@ -297,18 +267,18 @@ public sealed partial class ShellPage : Page
             if (args.ChosenSuggestion is string suggestionText)
             {
                 // Navigate to SearchPage with the string suggestion text.
-                NavigationFrame.Navigate(typeof(SearchPage), suggestionText);
+                ViewModel.NavigationService.NavigateTo(PageKeys.Search, suggestionText);
             }
             else if (args.ChosenSuggestion is Card cardSuggestion)
             {
-                // Navigate to AppPage with the card object.
-                NavigationFrame.Navigate(typeof(SearchPage), cardSuggestion);
+                // Search using the selected card.
+                ViewModel.NavigationService.NavigateTo(PageKeys.Search, cardSuggestion);
             }
         }
         else if (!string.IsNullOrWhiteSpace(args.QueryText))
         {
             // No suggestion was chosen; use the typed query for searching.
-            NavigationFrame.Navigate(typeof(SearchPage), args.QueryText);
+            ViewModel.NavigationService.NavigateTo(PageKeys.Search, args.QueryText);
         }
 
         // Clear the items and text of the AutoSuggestBox.

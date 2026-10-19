@@ -4,6 +4,8 @@ namespace Raven.Contracts.Services;
 public interface IDialogService
 {
     Task ShowAppUpdatesAsync();
+    Task CheckForAppUpdatesOnStartupAsync();
+    Task ShowLicenseAsync();
 
     Task ShowMessageAsync(string title, string message);
 

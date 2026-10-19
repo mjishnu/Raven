@@ -1,29 +1,27 @@
-﻿<UserControl
+﻿<ContentDialog
     x:Class="Raven.Views.Dialogs.UpdateDialogContent"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-    mc:Ignorable="d">
+    xmlns:helpers="using:Raven.Helpers"
+    Title="{x:Bind ViewModel.Title, Mode=OneWay}"
+    PrimaryButtonText="{x:Bind ViewModel.PrimaryText, Mode=OneWay}"
+    CloseButtonText="{x:Bind ViewModel.CloseText, Mode=OneWay}"
+    IsPrimaryButtonEnabled="{x:Bind ViewModel.CanAct, Mode=OneWay}"
+    DefaultButton="Primary"
+    Opened="Dialog_Opened"
+    Closing="Dialog_Closing"
+    Closed="Dialog_Closed"
+    PrimaryButtonClick="Dialog_PrimaryButtonClick">
     <StackPanel Spacing="10">
-        <TextBlock
-            x:Name="StatusMessageTextBlock"
+        <TextBlock x:Name="StatusMessage"
+            helpers:StatusDots.Text="{x:Bind ViewModel.Message, Mode=OneWay}"
+            helpers:StatusDots.IsAnimating="{x:Bind ViewModel.IsBusy, Mode=OneWay}"
             TextWrapping="Wrap" />
-
-        <CheckBox
-            x:Name="StartupPreferenceCheckBox"
-            x:Uid="Settings_UpdaterStartupCheckbox" />
-
-        <ProgressBar
-            x:Name="StatusProgressBar"
-            Minimum="0"
-            Maximum="100"
-            Value="0"
-            Height="6"
-            Visibility="Collapsed" />
-
-        <TextBlock
-            x:Name="StatusProgressTextBlock"
-            Visibility="Collapsed" />
+        <ProgressBar x:Name="StatusProgress" Minimum="0" Maximum="100" Height="6"
+            Value="{x:Bind ViewModel.Progress, Mode=OneWay}"
+            IsIndeterminate="{x:Bind ViewModel.IsIndeterminate, Mode=OneWay}"
+            Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+        <TextBlock x:Name="ProgressLabel" Text="{x:Bind ViewModel.ProgressText, Mode=OneWay}"
+            Visibility="{x:Bind ViewModel.IsDownloading, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
     </StackPanel>
-</UserControl>
+</ContentDialog>

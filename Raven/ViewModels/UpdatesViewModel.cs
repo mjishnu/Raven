@@ -3,9 +3,7 @@ using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
-using Microsoft.UI.Dispatching;
 using Raven.Contracts.Services;
-using Raven.Helpers;
 using Raven.Models;
 using Raven.Services;
 using StoreListings.Library;
@@ -20,19 +18,16 @@ public partial class UpdatesViewModel : ObservableObject
     private readonly BatchUpdateService _batchUpdates;
     private readonly DownloadManagerService _downloads;
     private readonly ILogger<UpdatesViewModel> _logger;
-    private readonly DotsAnimation _checkingDots = new();
     private readonly HashSet<DownloadItem> _observedDownloads = [];
 
-    private readonly DispatcherQueue _dispatcher;
+    private readonly IUiDispatcher _dispatcher;
+    private readonly ILocalizer _localizer;
 
-    [ObservableProperty]
-    public partial ObservableCollection<UpdateItem> AvailableUpdates { get; set; } = [];
+    public ObservableCollection<UpdateItem> AvailableUpdates { get; } = [];
 
-    [ObservableProperty]
-    public partial ObservableCollection<UpdateItem> CompletedUpdates { get; set; } = [];
+    public ObservableCollection<UpdateItem> CompletedUpdates { get; } = [];
 
-    [ObservableProperty]
-    public partial ObservableCollection<DownloadItem> FailedUpdates { get; set; } = [];
+    public ObservableCollection<DownloadItem> FailedUpdates { get; } = [];
 
     [ObservableProperty]
     public partial bool IsChecking { get; set; }
@@ -46,8 +41,6 @@ public partial class UpdatesViewModel : ObservableObject
     [ObservableProperty]
     public partial string CheckingProgressBase { get; set; } = string.Empty;
 
-    [ObservableProperty]
-    public partial string CheckingProgressDots { get; set; } = string.Empty;
 
     public bool HasUpdates => AvailableUpdates.Count > 0;
     public bool HasCompletedUpdates => CompletedUpdates.Count > 0;
@@ -64,14 +57,13 @@ public partial class UpdatesViewModel : ObservableObject
     }
 
     public string ButtonText =>
-        IsChecking ? "Updates_ButtonChecking".GetLocalized()
-        : SelectedCount > 0 ? "Updates_ButtonUpdate".GetLocalizedFormat(SelectedCount)
-        : "Updates_ButtonCheck".GetLocalized();
+        IsChecking ? _localizer.Get("Updates_ButtonChecking")
+        : SelectedCount > 0 ? _localizer.Format("Updates_ButtonUpdate", SelectedCount)
+        : _localizer.Get("Updates_ButtonCheck");
 
     public bool ButtonEnabled => !IsChecking && (!IsUpdating || SelectedCount > 0);
 
     private CancellationTokenSource? _checkCts;
-    private CancellationTokenSource? _updateCts;
 
     public UpdatesViewModel(
         INavigationService navigationService,
@@ -79,17 +71,20 @@ public partial class UpdatesViewModel : ObservableObject
         UpdateChecker updateChecker,
         BatchUpdateService batchUpdates,
         DownloadManagerService downloads,
-        DispatcherQueue dispatcher,
-        ILogger<UpdatesViewModel> logger
+        IUiDispatcher dispatcher,
+        ILogger<UpdatesViewModel> logger, ILocalizer localizer
     )
     {
         _navigationService = navigationService;
         _localeService = localeService;
         _updateChecker = updateChecker;
         _batchUpdates = batchUpdates;
+        if (batchUpdates is not null)
+            batchUpdates.SessionChanged += (_, _) => IsUpdating = batchUpdates.IsUpdating;
         _downloads = downloads;
         _dispatcher = dispatcher;
         _logger = logger;
+        _localizer = localizer;
 
         AvailableUpdates.CollectionChanged += (_, _) =>
         {
@@ -236,13 +231,13 @@ public partial class UpdatesViewModel : ObservableObject
     [RelayCommand]
     private void OpenUpdate(UpdateItem item) =>
         _navigationService.NavigateTo(
-            typeof(AppViewModel).FullName!,
-            new DownloadItem { ProductId = item.ProductId, InstallerType = InstallerType.Packaged, LogoUrl = item.LogoUrl }
+            PageKeys.App,
+            new DownloadItem(_localizer) { ProductId = item.ProductId, InstallerType = InstallerType.Packaged, LogoUrl = item.LogoUrl }
         );
 
     [RelayCommand]
     private void OpenFailedUpdate(DownloadItem item) =>
-        _navigationService.NavigateTo(typeof(AppViewModel).FullName!, item.ProductId);
+        _navigationService.NavigateTo(PageKeys.App, item.ProductId);
 
     [RelayCommand]
     private void ToggleSelectAll()
@@ -274,12 +269,11 @@ public partial class UpdatesViewModel : ObservableObject
         _checkCts = new CancellationTokenSource();
         IsChecking = true;
 
-        CheckingProgressBase = "Updates_CheckingBase".GetLocalized();
-        _checkingDots.Start(value => CheckingProgressDots = value);
+        CheckingProgressBase = _localizer.Get("Updates_CheckingBase");
 
         // The dots keep animating while the base text updates.
         var progress = new Progress<(int completed, int total)>(p =>
-            CheckingProgressBase = "Updates_CheckingProgress".GetLocalizedFormat(p.completed, p.total));
+            CheckingProgressBase = _localizer.Format("Updates_CheckingProgress", p.completed, p.total));
 
         List<UpdateItem> updates = [];
 
@@ -299,26 +293,29 @@ public partial class UpdatesViewModel : ObservableObject
 
         _dispatcher.RunOnUIThread(() =>
         {
-            _checkingDots.Stop();
 
             for (int i = 0; i < updates.Count; i++)
             {
                 var item = updates[i];
-                AvailableUpdates.Add(item);
-                item.PropertyChanged += OnUpdateItemPropertyChanged;
+                if (item.Status == DownloadStatus.PendingRestart)
+                    CompletedUpdates.Add(item);
+                else
+                {
+                    AvailableUpdates.Add(item);
+                    item.PropertyChanged += OnUpdateItemPropertyChanged;
+                }
             }
 
             IsChecking = false;
             CheckingProgressBase = string.Empty;
-            CheckingProgressDots = string.Empty;
             RecalculateSelectedCount();
             OnPropertyChanged(nameof(HasUpdates));
             OnPropertyChanged(nameof(ShowEmptyState));
         });
     }
 
-    private static UpdateItem ToUpdateItem(AvailableUpdate update) =>
-        new()
+    private UpdateItem ToUpdateItem(AvailableUpdate update) =>
+        new(_localizer)
         {
             PackageFamilyName = update.PackageFamilyName,
             ProductId = update.ProductId,
@@ -330,6 +327,7 @@ public partial class UpdatesViewModel : ObservableObject
             RevisionId = update.RevisionId,
             IsBundle = update.IsBundle,
             InstalledArchRid = update.InstalledArchRid,
+            Status = update.IsRegistrationPending ? DownloadStatus.PendingRestart : null,
         };
 
     private async Task UpdateSelectedAsync()
@@ -344,28 +342,11 @@ public partial class UpdatesViewModel : ObservableObject
         foreach (var updateItem in toUpdate)
             _downloads.SetLastError(updateItem.ProductId, null);
 
-        bool freshStart = !IsUpdating;
-        IsUpdating = true;
-
-        if (freshStart)
-        {
-            _updateCts?.Cancel();
-            _updateCts?.Dispose();
-            _updateCts = new CancellationTokenSource();
-        }
-        else
-        {
-            // Reuse the existing CTS so new items join the current cancellation scope
-            // without interrupting already-running downloads.
-            _updateCts ??= new CancellationTokenSource();
-        }
-
         try
         {
             await _batchUpdates.UpdateAppsAsync(
                 toUpdate,
-                _dispatcher,
-                _updateCts.Token,
+                CancellationToken.None,
                 OnUpdateItemCompleted,
                 _localeService.Market,
                 _localeService.Language
@@ -383,26 +364,19 @@ public partial class UpdatesViewModel : ObservableObject
             {
                 item.Status = null;
                 item.Progress = 0;
-                item.StatusTextOverride = null;
-                item.DisplayDetailsText = string.Empty;
                 item.IsSelected = false;
             }
 
             RecalculateSelectedCount();
 
-            // Clear the updating flag only once no items remain active.
-            if (!AvailableUpdates.Any(x => x.IsProgressVisible))
-            {
-                IsUpdating = false;
-                OnPropertyChanged(nameof(ShowEmptyState));
-            }
+
         }
     }
 
     private void OnUpdateItemCompleted(UpdateItem item)
     {
         // Called on the UI thread via RunOnUIThread in ProcessItemAsync.
-        if (item.Status == DownloadStatus.Completed)
+        if (item.Status is DownloadStatus.Completed or DownloadStatus.PendingRestart)
         {
             item.PropertyChanged -= OnUpdateItemPropertyChanged;
             AvailableUpdates.Remove(item);
@@ -413,8 +387,6 @@ public partial class UpdatesViewModel : ObservableObject
             // Cancelled or Failed: reset state and keep in the available list for retry.
             item.Status = null;
             item.Progress = 0;
-            item.StatusTextOverride = null;
-            item.DisplayDetailsText = string.Empty;
             item.IsSelected = false;
             RecalculateSelectedCount();
         }

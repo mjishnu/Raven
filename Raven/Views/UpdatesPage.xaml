@@ -3,6 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:helpers="using:Raven.Helpers"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:models="using:Raven.Models"
     mc:Ignorable="d">
@@ -113,7 +114,7 @@
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     HorizontalTextAlignment="Left"
                     Style="{ThemeResource BodyTextBlockStyle}"
-                    Text="{x:Bind ViewModel.CheckingProgressDots, Mode=OneWay}" />
+                    x:Name="CheckingDots" />
             </StackPanel>
         </StackPanel>
         <!--  State C: Updates available and/or completed (scrollable list)  -->
@@ -320,7 +321,12 @@
                                                 Text="{x:Bind StoreVersion, Mode=OneWay}" />
                                         </StackPanel>
                                         <!--  Progress area (visible when active)  -->
-                                        <StackPanel Spacing="4" Visibility="{x:Bind IsProgressVisible, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                                        <StackPanel Spacing="4" Visibility="{x:Bind IsQueued, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                                            <TextBlock Text="{x:Bind StatusText, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}"
+                                                Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                                            <ProgressBar IsIndeterminate="True" />
+                                        </StackPanel>
+                                        <StackPanel DataContext="{Binding Job, Mode=OneWay}" Spacing="4" Visibility="{x:Bind IsJobProgressVisible, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="*" />
@@ -330,7 +336,7 @@
                                                     Grid.Column="0"
                                                     Foreground="{ThemeResource TextFillColorTertiaryBrush}"
                                                     Style="{ThemeResource CaptionTextBlockStyle}"
-                                                    Text="{Binding StatusText, Mode=OneWay}" />
+                                                    helpers:StatusDots.Text="{Binding StatusText, Mode=OneWay}" helpers:StatusDots.IsAnimating="{Binding IsActive, Mode=OneWay}" />
                                                 <!--  Download details (percent + size) - Downloading only  -->
                                                 <TextBlock
                                                     Grid.Column="1"
@@ -434,7 +440,7 @@
                                         Grid.Row="1"
                                         Foreground="{ThemeResource TextFillColorTertiaryBrush}"
                                         Style="{ThemeResource CaptionTextBlockStyle}"
-                                        Text="{Binding StatusText, Mode=OneWay}" />
+                                        helpers:StatusDots.Text="{Binding StatusText, Mode=OneWay}" helpers:StatusDots.IsAnimating="{Binding IsActive, Mode=OneWay}" />
                                 </Grid>
                             </Grid>
                         </DataTemplate>

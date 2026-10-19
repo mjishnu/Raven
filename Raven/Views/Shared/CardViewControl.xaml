@@ -133,7 +133,7 @@
         HorizontalAlignment="Center"
         VerticalAlignment="Center"
         Opacity="0.9"
-        Visibility="Collapsed"
+        Visibility="{x:Bind ViewModel.IsLoading, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}"
       >
         <ProgressRing Width="50" Height="50" Background="LightGray" IsActive="True" />
         <StackPanel
@@ -149,15 +149,16 @@
       <!--  Error State  -->
       <shared:ErrorPanelControl
         x:Name="ErrorPanel"
-        Visibility="Collapsed" />
+        Title="{x:Bind ViewModel.ErrorTitle, Mode=OneWay}"
+        Subtitle="{x:Bind ViewModel.ErrorSubtitle, Mode=OneWay}"
+        Glyph="{x:Bind ViewModel.ErrorGlyph, Mode=OneWay}"
+        Visibility="{x:Bind ViewModel.HasError, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
       <!--  Content State: one ScrollViewer hosts header + virtualized ItemsRepeater + inline loader.
             ItemsRepeater virtualizes off this ScrollViewer's effective viewport, so the header is
             scroll content (scrolls away) and the loader sits inline below the cards.  -->
-      <!--  Defaults to Visible so cached returns (OnNavigatedTo's cached branch, which does NOT
-            call InitialLoadCards) still show the list. InitialLoadCards collapses it synchronously
-            on the fresh-load path before first render, so there is no empty flash.  -->
       <ScrollViewer
         x:Name="Scroller"
+        Visibility="{x:Bind ViewModel.IsContentVisible, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}"
         HorizontalScrollBarVisibility="Disabled"
         HorizontalScrollMode="Disabled"
         VerticalScrollBarVisibility="Auto"
@@ -221,16 +222,16 @@
                 Grid.Column="0"
                 Margin="39,27,13,0"
                 HorizontalAlignment="Stretch"
-                ItemsSource="{x:Bind ItemSourceFilter1}"
-                SelectedIndex="{x:Bind SelectedFilterIndex1, Mode=TwoWay}"
+                ItemsSource="{x:Bind ViewModel.ItemSourceFilter1, Mode=OneWay}"
+                SelectedIndex="{x:Bind ViewModel.Filter1Index, Mode=TwoWay}"
               />
               <ComboBox
                 x:Name="FilterBox2"
                 Grid.Column="1"
                 Margin="0,27,39,0"
                 HorizontalAlignment="Stretch"
-                ItemsSource="{x:Bind ItemSourceFilter2}"
-                SelectedIndex="{x:Bind SelectedFilterIndex2, Mode=TwoWay}"
+                ItemsSource="{x:Bind ViewModel.ItemSourceFilter2, Mode=OneWay}"
+                SelectedIndex="{x:Bind ViewModel.Filter2Index, Mode=TwoWay}"
               />
             </Grid>
             <Grid Margin="39,25,39,25">
@@ -252,7 +253,7 @@
           x:Name="CardRepeater"
           Margin="56,0,56,0"
           ItemTemplate="{StaticResource NormalItemTemplate}"
-          ItemsSource="{x:Bind ItemsSource}"
+          ItemsSource="{x:Bind ViewModel.Cards, Mode=OneWay}"
           Layout="{StaticResource VirtualGridLayout}"
         />
         <!--  Inline Load-More Indicator (in-flow, directly below the cards)  -->
@@ -264,7 +265,7 @@
           HorizontalAlignment="Center"
           Background="LightGray"
           IsActive="True"
-          Visibility="Collapsed"
+          Visibility="{x:Bind ViewModel.IsLoadingMore, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}"
         />
         </StackPanel>
       </ScrollViewer>
@@ -273,7 +274,7 @@
         x:Name="NoResultsPanel"
         HorizontalAlignment="Center"
         VerticalAlignment="Center"
-        Visibility="Collapsed"
+        Visibility="{x:Bind ViewModel.IsEmptyVisible, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}"
       >
         <FontIcon FontSize="42" Glyph="" />
         <TextBlock

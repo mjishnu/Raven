@@ -123,7 +123,7 @@
   <data name="Shell_Main.Content" xml:space="preserve">
     <value>Kezdőlap</value>
   </data>
-  <data name="Shell_Advanced_Search.Content" xml:space="preserve">
+  <data name="Shell_AdvancedSearch.Content" xml:space="preserve">
     <value>Részletes Keresés</value>
   </data>
   <data name="Shell_Install.Content" xml:space="preserve">
@@ -264,7 +264,7 @@
   <data name="Settings_UpdaterCheckCanceledContent" xml:space="preserve">
     <value>Az ellenőrzés megszakítva. Próbálja meg újra bármikor.</value>
   </data>
-  <data name="Settings_UpdaterStartupCheckbox.Content" xml:space="preserve">
+  <data name="Settings_CheckOnStartup.Content" xml:space="preserve">
     <value>Indításkor ellenőrizze a frissítéseket</value>
   </data>
   <data name="Settings_UpdaterProgressPercent" xml:space="preserve">
@@ -924,5 +924,8 @@ A Windows beállításokban a Fejlesztői mód bekapcsolásával engedélyezheti
   </data>
   <data name="InstallationsPage_InstallDependenciesSeparately.Content" xml:space="preserve">
     <value>Függőségek külön telepítése</value>
+  </data>
+  <data name="Status_PendingRestart" xml:space="preserve">
+    <value>Újraindításra vár</value>
   </data>
 </root>

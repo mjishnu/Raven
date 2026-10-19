@@ -1,86 +1,75 @@
-using System.Runtime.InteropServices;
-
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.Windows.AppLifecycle;
+using Raven.Hosting;
 
 namespace Raven;
 
-public static partial class Program
+public static class Program
 {
-    [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)]
-    private static partial int MessageBoxW(nint hWnd, string text, string caption, uint type);
-
-    private const uint MB_OK = 0x00000000;
-    private const uint MB_ICONWARNING = 0x00000030;
+    private static readonly ConcurrentQueue<AppActivationArguments> Activations = new();
+    private static DispatcherQueue? _dispatcher;
+    private static App? _application;
 
     [STAThread]
     private static void Main(string[] args)
     {
         WinRT.ComWrappersSupport.InitializeComWrappers();
 
-        var argsList = new List<string>(args);
-        var pidIndex = argsList.IndexOf("--wait-for-pid");
-        if (pidIndex >= 0 && pidIndex + 1 < argsList.Count)
+        // Phase 4 headless launch seam: branch for --background-update here, before
+        // --wait-for-pid, DecideRedirection and any UI initialization. No headless mode yet.
+        var launch = LaunchArgs.Parse(args);
+        if (launch.WaitForPid is { } pid)
         {
-            if (int.TryParse(argsList[pidIndex + 1], out int pid))
+            try
             {
-                try
-                {
-                    var process = System.Diagnostics.Process.GetProcessById(pid);
-                    process.WaitForExit(10000);
-                }
-                catch
-                {
-                    // Ignore, process might have already exited
-                }
+                using var process = Process.GetProcessById(pid);
+                process.WaitForExit(10000);
+            }
+            catch
+            {
+                // Ignore, process might have already exited.
             }
         }
 
-        var isRedirect = DecideRedirection();
-        if (isRedirect)
+        // AppInstance owns UI single instancing; no second named mutex or MessageBox.
+        if (DecideRedirection())
             return;
-
-        var mutex = new Mutex(true, "Raven_SingleInstance_Mutex", out var isNewInstance);
-        if (!isNewInstance)
-        {
-            _ = MessageBoxW(
-                0,
-                "Another instance of Raven is already running.\nPlease close it before launching this one.",
-                "Raven",
-                MB_OK | MB_ICONWARNING);
-            return;
-        }
 
         try
         {
-            Application.Start((p) =>
+            Application.Start(_ =>
             {
-                var context = new DispatcherQueueSynchronizationContext(
-                    DispatcherQueue.GetForCurrentThread());
-                SynchronizationContext.SetSynchronizationContext(context);
-                _ = new App();
+                _dispatcher = DispatcherQueue.GetForCurrentThread();
+                SynchronizationContext.SetSynchronizationContext(new DispatcherQueueSynchronizationContext(_dispatcher));
+                _application = new App();
+                DispatchActivations();
             });
         }
         finally
         {
-            mutex.ReleaseMutex();
+            try
+            {
+                _application?.ShutdownTask.GetAwaiter().GetResult();
+                _application?.Host.Dispose();
+            }
+            finally
+            {
+                Serilog.Log.CloseAndFlush();
+            }
         }
     }
 
-    /// <summary>
-    /// Handles single-instance redirection. Must run synchronously BEFORE
-    /// Application.Start so the STA thread is not yet running a message loop.
-    /// Returns true if this process is a secondary instance and should exit.
-    /// </summary>
+    /// <summary>Redirects before starting the UI while keeping the STA responsive.</summary>
     private static bool DecideRedirection()
     {
         var keyInstance = AppInstance.FindOrRegisterForKey("raven_main_instance");
-
         if (!keyInstance.IsCurrent)
         {
             var activationArgs = AppInstance.GetCurrent().GetActivatedEventArgs();
-            keyInstance.RedirectActivationToAsync(activationArgs).AsTask().Wait();
+            ActivationRedirector.RedirectAndWait(() => keyInstance.RedirectActivationToAsync(activationArgs).AsTask());
             return true;
         }
 
@@ -88,15 +77,18 @@ public static partial class Program
         return false;
     }
 
-    private static void OnActivated(object? sender, AppActivationArguments e)
+    private static void OnActivated(object? sender, AppActivationArguments args)
     {
-        if (App.MainWindow is not null)
-        {
-            _ = App.MainWindow.DispatcherQueue.TryEnqueue(() =>
-            {
-                WindowExtensions.Restore(App.MainWindow);
-                WindowExtensions.SetForegroundWindow(App.MainWindow);
-            });
-        }
+        Activations.Enqueue(args);
+        _ = Volatile.Read(ref _dispatcher)?.TryEnqueue(DispatchActivations);
+    }
+
+    private static void DispatchActivations()
+    {
+        if (_application is null)
+            return;
+
+        while (Activations.TryDequeue(out var args))
+            _application.HandleActivation(args);
     }
 }

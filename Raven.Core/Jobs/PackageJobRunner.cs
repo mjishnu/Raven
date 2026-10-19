@@ -18,13 +18,15 @@ public sealed class PackageJobRunner
     private readonly IPackageInstaller _installer;
     private readonly IDownloadRecordStore _records;
     private readonly ILogger<PackageJobRunner> _logger;
+    private readonly Raven.Core.Packages.IPackageRegistrationState _registration;
 
     public PackageJobRunner(
         IDownloadUrlResolver resolver,
         IPackageDownloader downloader,
         IPackageInstaller installer,
         IDownloadRecordStore records,
-        ILogger<PackageJobRunner> logger
+        ILogger<PackageJobRunner> logger,
+        Raven.Core.Packages.IPackageRegistrationState registration
     )
     {
         _resolver = resolver;
@@ -32,6 +34,7 @@ public sealed class PackageJobRunner
         _installer = installer;
         _records = records;
         _logger = logger;
+        _registration = registration;
     }
 
     /// <summary>Resolves, downloads and (unless the request says otherwise) installs the product.</summary>
@@ -221,6 +224,10 @@ public sealed class PackageJobRunner
             // Near 100% the deployment may finish despite the cancel. It did if the installed version
             // changed; an update leaves the old version installed when it is really cancelled. (A
             // reinstall of the same version that completed anyway reports Cancelled.)
+            if (!string.IsNullOrWhiteSpace(record.PackageFamilyName)
+                && _registration.IsRegistrationPending(record.PackageFamilyName))
+                return new(PackageJobOutcome.Completed, PackageJobStage.Install, InstallOutcome: InstallOutcome.RegistrationDeferred);
+
             var versionAfter = await _installer
                 .GetInstalledVersionAsync(record.PackageFamilyName, CancellationToken.None)
                 .ConfigureAwait(false);

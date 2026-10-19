@@ -1,7 +1,6 @@
 ﻿using CommunityToolkit.Mvvm.ComponentModel;
 using Microsoft.Extensions.Logging;
 using Raven.Contracts.Services;
-using Raven.Helpers;
 using StoreListings.Library;
 
 namespace Raven.ViewModels;
@@ -21,8 +20,8 @@ public sealed partial class SearchViewModel : CardListViewModel
         ILocaleService localeService,
         INavigationService navigationService,
         StoreSearchService store,
-        ILogger<SearchViewModel> logger)
-        : base(localeService, navigationService, logger)
+        ILogger<SearchViewModel> logger, ILocalizer localizer)
+        : base(localeService, navigationService, logger, localizer)
     {
         _store = store;
         RefreshLocalizedFilters();
@@ -33,24 +32,55 @@ public sealed partial class SearchViewModel : CardListViewModel
 
     public string HeaderText => string.IsNullOrEmpty(Query) ? string.Empty : $"\"{Query}\"";
 
+    public override async Task ActivateAsync(object? parameter, bool isNew)
+    {
+        if (parameter is string query)
+        {
+            bool cached = HasCachedResults && Query == query;
+            if (cached && !isNew)
+            {
+                RestoreAppliedFilters();
+                return;
+            }
+            if (cached)
+            {
+                FirstVisibleIndex = 0;
+                if (AppliedFilter1Index == 0 && AppliedFilter2Index == 0)
+                {
+                    RestoreAppliedFilters();
+                    return;
+                }
+            }
+            Query = query;
+            SetFilters(0, 0);
+            await LoadCardsAsync();
+        }
+        else if (parameter is Card card)
+        {
+            RestoreAppliedFilters();
+            if (isNew)
+                await OpenProductAsync(card.ProductId, card.InstallerType);
+        }
+    }
+
     protected override Task<IReadOnlyList<Card>> QueryAsync(Market market, Lang language, int skip, CancellationToken ct) =>
-        _store.SearchAsync(Query, MediaTypes[Filter1Index], Prices[Filter2Index], market, language, skip, ct);
+        _store.SearchAsync(Query, MediaTypes[AppliedFilter1Index], Prices[AppliedFilter2Index], market, language, skip, ct);
 
     protected override void RefreshLocalizedFilters()
     {
         ItemSourceFilter1 =
         [
-            "Search_Filter_AllDepartments".GetLocalized(),
-            "Filter_Apps".GetLocalized(),
-            "Filter_Games".GetLocalized(),
-            "Search_Filter_Fonts".GetLocalized(),
-            "Search_Filter_Themes".GetLocalized(),
+            Localizer.Get("Search_Filter_AllDepartments"),
+            Localizer.Get("Filter_Apps"),
+            Localizer.Get("Filter_Games"),
+            Localizer.Get("Search_Filter_Fonts"),
+            Localizer.Get("Search_Filter_Themes"),
         ];
         ItemSourceFilter2 =
         [
-            "Search_Filter_AllTypes".GetLocalized(),
-            "Search_Filter_Free".GetLocalized(),
-            "Search_Filter_Paid".GetLocalized(),
+            Localizer.Get("Search_Filter_AllTypes"),
+            Localizer.Get("Search_Filter_Free"),
+            Localizer.Get("Search_Filter_Paid"),
         ];
     }
 

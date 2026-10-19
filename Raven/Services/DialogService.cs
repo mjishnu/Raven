@@ -4,20 +4,42 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Raven.Contracts.Services;
 using Raven.Helpers;
+using Raven.ViewModels;
+using Raven.Views.Dialogs;
 
 namespace Raven.Services;
 
-public sealed class DialogService(AppUpdatePromptService appUpdates, ShellLauncher shell) : IDialogService
+public sealed class DialogService(AppUpdateService appUpdates, UpdateDialogViewModel updateDialog, ShellLauncher shell, IWindowProvider window, DialogCoordinator dialogs, DownloadManagerService downloads, ILocalizer localizer) : IDialogService
 {
     private const int ERROR_PACKAGES_IN_USE = unchecked((int)0x80073D02);
 
-    public Task ShowAppUpdatesAsync() =>
-        appUpdates.ShowManualUpdateDialogAsync(((FrameworkElement)App.MainWindow.Content).XamlRoot);
+    public async Task CheckForAppUpdatesOnStartupAsync()
+    {
+        if (await appUpdates.GetStartupReleaseAsync() is { } release)
+            await ShowUpdateDialogAsync(release);
+    }
+
+    public Task ShowAppUpdatesAsync() => ShowUpdateDialogAsync(null);
+
+    private Task ShowUpdateDialogAsync(GitHubReleaseInfo? release) => dialogs.RunAsync(async () =>
+    {
+        var dialog = new UpdateDialogContent(updateDialog, release) { XamlRoot = window.Window.Content.XamlRoot };
+        try { await dialog.ShowAsync(); }
+        finally { await updateDialog.EndAsync(); }
+        return true;
+    });
+
+    private Task<ContentDialogResult> ShowAsync(ContentDialog dialog) =>
+        dialogs.RunAsync(async () => await dialog.ShowAsync());
+
+    public async Task ShowLicenseAsync() =>
+        await ShowAsync(CreateDialog("Settings_LicenseDialogTitle.Text".GetLocalized(),
+            new ScrollViewer { Content = Text(LicenseText.Apache), MaxHeight = 500 }, "Common_OK".GetLocalized()));
 
     private static string InstallTitle => "Install_Dialog_Title".GetLocalized();
 
     public async Task ShowMessageAsync(string title, string message) =>
-        await CreateDialog(title, Text(message), "Common_OK".GetLocalized()).ShowAsync();
+        await ShowAsync(CreateDialog(title, Text(message), "Common_OK".GetLocalized()));
 
     public async Task<bool> ConfirmAsync(
         string title,
@@ -30,7 +52,7 @@ public sealed class DialogService(AppUpdatePromptService appUpdates, ShellLaunch
         var dialog = CreateDialog(title, Text(message), closeButtonText);
         dialog.PrimaryButtonText = primaryButtonText;
         dialog.DefaultButton = isDestructive ? ContentDialogButton.Close : ContentDialogButton.Primary;
-        return await dialog.ShowAsync() == ContentDialogResult.Primary;
+        return await ShowAsync(dialog) == ContentDialogResult.Primary;
     }
 
     public async Task<PackageInstallOptions?> AskInstallRetryAsync(Exception error, PackageInstallOptions current)
@@ -42,7 +64,7 @@ public sealed class DialogService(AppUpdatePromptService appUpdates, ShellLaunch
         {
             var force = await ConfirmAsync(
                 InstallTitle,
-                InstallErrorMessages.GetFriendlyErrorMessage(error),
+                InstallErrorMessages.GetFriendlyErrorMessage(error, localizer),
                 "Install_Btn_ForceInstall".GetLocalized(),
                 "Common_OK".GetLocalized()
             );
@@ -55,7 +77,7 @@ public sealed class DialogService(AppUpdatePromptService appUpdates, ShellLaunch
     public async Task ShowInstallErrorAsync(Exception error)
     {
         if (!await TryOfferElevationAsync(error))
-            await ShowMessageAsync(InstallTitle, InstallErrorMessages.GetFriendlyErrorMessage(error));
+            await ShowMessageAsync(InstallTitle, InstallErrorMessages.GetFriendlyErrorMessage(error, localizer));
     }
 
     /// <summary>The retry dialog: deferred install when the app is in use, separate dependencies, or plain retry.</summary>
@@ -87,18 +109,18 @@ public sealed class DialogService(AppUpdatePromptService appUpdates, ShellLaunch
         else if (isDependencyConflict)
         {
             content.Children.Add(Text("Install_Error_DependencyProvidedButNotUsed".GetLocalized()));
-            content.Children.Add(Text(InstallErrorMessages.GetFriendlyErrorMessage(error), new Thickness(0, 8, 0, 0), isSecondary: true));
+            content.Children.Add(Text(InstallErrorMessages.GetFriendlyErrorMessage(error, localizer), new Thickness(0, 8, 0, 0), isSecondary: true));
             dialog.PrimaryButtonText = "Install_Btn_InstallDependenciesSeparately".GetLocalized();
             dialog.SecondaryButtonText = "Install_Btn_Retry".GetLocalized();
         }
         else
         {
-            content.Children.Add(Text(InstallErrorMessages.GetFriendlyErrorMessage(error)));
+            content.Children.Add(Text(InstallErrorMessages.GetFriendlyErrorMessage(error, localizer)));
             dialog.PrimaryButtonText = "Install_Btn_Retry".GetLocalized();
         }
 
         var retry = current with { Policy = InstallPolicy.ForceShutdown };
-        return await dialog.ShowAsync() switch
+        return await ShowAsync(dialog) switch
         {
             ContentDialogResult.Primary when isAppInUse => current with { Policy = InstallPolicy.DeferIfInUse },
             ContentDialogResult.Primary when isDependencyConflict => retry with { InstallDependenciesSeparately = true },
@@ -119,25 +141,29 @@ public sealed class DialogService(AppUpdatePromptService appUpdates, ShellLaunch
 
         var relaunch = await ConfirmAsync(
             InstallTitle,
-            InstallErrorMessages.GetFriendlyErrorMessage(error),
+            InstallErrorMessages.GetFriendlyErrorMessage(error, localizer),
             "Install_Btn_RunAsAdmin".GetLocalized(),
             "Common_OK".GetLocalized()
         );
 
         // The elevated instance takes over.
-        if (relaunch && shell.TryRelaunchAsAdministrator(Environment.GetCommandLineArgs().Skip(1).ToArray()))
-            Environment.Exit(0);
+        if (relaunch)
+        {
+            await downloads.FlushAsync();
+            if (shell.TryRelaunchAsAdministrator(Environment.GetCommandLineArgs().Skip(1).ToArray()))
+                Environment.Exit(0);
+        }
 
         return true;
     }
 
-    private static ContentDialog CreateDialog(string title, object content, string closeButtonText) =>
+    private ContentDialog CreateDialog(string title, object content, string closeButtonText) =>
         new()
         {
             Title = title,
             Content = content,
             CloseButtonText = closeButtonText,
-            XamlRoot = App.MainWindow.Content.XamlRoot,
+            XamlRoot = window.Window.Content.XamlRoot,
         };
 
     private static TextBlock Text(string text, Thickness? margin = null, bool isSecondary = false, bool isSemiBold = false)

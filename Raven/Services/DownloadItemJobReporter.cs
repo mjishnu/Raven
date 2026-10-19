@@ -1,30 +1,27 @@
-using Microsoft.UI.Dispatching;
+using Raven.Contracts.Services;
 using Raven.Core.Jobs;
-using Raven.Helpers;
 using Raven.Models;
 
 namespace Raven.Services;
 
 /// <summary>
 /// Turns <see cref="PackageJobRunner"/> events into <see cref="DownloadItem"/> state: status,
-/// progress, the animated status dots and localized text. One instance per job.
+/// progress and plain localized status text. One instance per job.
 /// </summary>
 public sealed class DownloadItemJobReporter : IPackageJobReporter
 {
     private readonly DownloadManagerService _downloads;
     private readonly DownloadItem _item;
-    private readonly DispatcherQueue _dispatcher;
-    private readonly DownloadItemStatusAnimator _animator;
+    private readonly IUiDispatcher _dispatcher;
 
     /// <param name="item">The job's item as returned by <see cref="DownloadManagerService.AddDownload"/>.
     /// Off the UI thread, AddDownload inserts the item into the list later, so it is passed in rather
     /// than looked up.</param>
-    public DownloadItemJobReporter(DownloadManagerService downloads, DownloadItem item, DispatcherQueue dispatcher)
+    public DownloadItemJobReporter(DownloadManagerService downloads, DownloadItem item, IUiDispatcher dispatcher)
     {
         _downloads = downloads;
         _item = item;
         _dispatcher = dispatcher;
-        _animator = new DownloadItemStatusAnimator(dispatcher);
     }
 
     public void ResolveStarted() => _dispatcher.RunOnUIThread(() =>
@@ -32,20 +29,24 @@ public sealed class DownloadItemJobReporter : IPackageJobReporter
         _downloads.SetStatus(_item, DownloadStatus.Pending);
         _item.Progress = 0;
         _item.DisplayDetailsText = string.Empty;
-        _animator.Start(_item, "Download_Status_Fetching".GetLocalized());
+        _item.IsResolving = true;
+        _item.FileCount = 0;
+        _item.FileIndex = 0;
     });
 
-    public void ResolveEnded() => _animator.Stop(_item);
+    public void ResolveEnded() => _dispatcher.RunOnUIThread(() => _item.IsResolving = false);
 
     public void DownloadStarted(int fileCount) => _dispatcher.RunOnUIThread(() =>
     {
         _item.DisplayDetailsText = string.Empty;
         _downloads.SetStatus(_item, DownloadStatus.Downloading);
-        _animator.Start(_item, DownloadingFilesText(1, fileCount));
+        _item.IsResolving = false;
+        _item.FileIndex = 1;
+        _item.FileCount = fileCount;
     });
 
     public void FileStarted(int fileIndex, int fileCount) =>
-        _animator.UpdateBase(_item, DownloadingFilesText(fileIndex, fileCount));
+        _dispatcher.RunOnUIThread(() => { _item.FileIndex = fileIndex; _item.FileCount = fileCount; });
 
     public void DownloadProgress(int percent, long receivedBytes, long totalBytes)
     {
@@ -59,18 +60,18 @@ public sealed class DownloadItemJobReporter : IPackageJobReporter
 
     public void RetryScheduled(int attempt, int maxAttempts)
     {
-        var text = "Download_Status_Retry".GetLocalizedFormat(attempt, maxAttempts);
+        var text = _item.Localizer.Format("Download_Status_Retry", attempt, maxAttempts);
         _dispatcher.RunOnUIThread(() => _item.DisplayDetailsText = text);
     }
 
     public void Stalled() =>
-        _dispatcher.RunOnUIThread(() => _item.DisplayDetailsText = "Download_Status_NoProgress".GetLocalized());
+        _dispatcher.RunOnUIThread(() => _item.DisplayDetailsText = _item.Localizer.Get("Download_Status_NoProgress"));
 
-    public void CancellationRequested() => _animator.UpdateBase(_item, "Status_Cancelling".GetLocalized());
+    public void CancellationRequested() => _downloads.SetStatus(_item, DownloadStatus.Cancelling);
 
     public void DownloadCompleted() => _dispatcher.RunOnUIThread(() =>
     {
-        _animator.Stop(_item);
+        _item.IsResolving = false;
         _item.DisplayDetailsText = string.Empty;
         _item.Progress = 100;
     });
@@ -79,7 +80,7 @@ public sealed class DownloadItemJobReporter : IPackageJobReporter
     {
         _downloads.SetStatus(_item, DownloadStatus.Installing);
         _item.Progress = 0;
-        _animator.Start(_item, "Status_Installing".GetLocalized());
+        _item.IsResolving = false;
     });
 
     public void InstallProgress(int percent) => _dispatcher.RunOnUIThread(() => _item.Progress = percent);
@@ -90,12 +91,13 @@ public sealed class DownloadItemJobReporter : IPackageJobReporter
         if (ErrorToStore(result) is { } error)
             _downloads.SetLastError(_item.ProductId, error);
 
-        _animator.Stop(_item);
+        _item.IsResolving = false;
         if (result.Stage == PackageJobStage.Download && result.Outcome != PackageJobOutcome.Completed)
             _item.DisplayDetailsText = string.Empty;
         _downloads.SetStatus(_item, result.Outcome switch
         {
-            PackageJobOutcome.Completed => DownloadStatus.Completed,
+            PackageJobOutcome.Completed when result.IsRegistrationDeferred => DownloadStatus.PendingRestart,
+                PackageJobOutcome.Completed => DownloadStatus.Completed,
             PackageJobOutcome.Cancelled => DownloadStatus.Cancelled,
             _ => DownloadStatus.Failed,
         });
@@ -114,13 +116,6 @@ public sealed class DownloadItemJobReporter : IPackageJobReporter
         { Stage: PackageJobStage.Install, Error: not PackageDownloadException { Failure: PackageDownloadFailure.MissingPackage } } => result.Error,
         _ => null,
     };
-
-    private static string DownloadingFilesText(int fileIndex, int fileCount) =>
-        "Download_Status_DownloadingFiles".GetLocalizedFormat(
-            fileIndex,
-            fileCount,
-            fileCount == 1 ? "Download_File".GetLocalized() : "Download_Files".GetLocalized()
-        );
 
     private static string FormatBytes(long bytes)
     {

@@ -7,6 +7,7 @@ namespace Raven.Core.Persistence;
 /// serialization is disabled once the app is trimmed/NativeAOT-compiled, so the type of every
 /// setting in <see cref="Settings.RavenSettings"/> must be registered here.
 /// </summary>
+[JsonSerializable(typeof(List<Raven.Core.Downloads.DownloadRecord>))]
 [JsonSerializable(typeof(Dictionary<string, string>))]
 // Setting values
 [JsonSerializable(typeof(string))]

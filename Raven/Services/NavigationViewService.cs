@@ -10,7 +10,6 @@ public class NavigationViewService : INavigationViewService
 {
     private readonly INavigationService _navigationService;
 
-    private readonly PageService _pageService;
 
     private readonly MainViewModel _home;
 
@@ -18,27 +17,31 @@ public class NavigationViewService : INavigationViewService
 
     public object? SettingsItem => _navigationView?.SettingsItem;
 
-    public NavigationViewService(INavigationService navigationService, PageService pageService, MainViewModel home)
+    public NavigationViewService(INavigationService navigationService, MainViewModel home)
     {
         _navigationService = navigationService;
-        _pageService = pageService;
         _home = home;
     }
 
     [MemberNotNull(nameof(_navigationView))]
     public void Initialize(NavigationView navigationView)
     {
+        if (_navigationView is not null)
+        {
+            _navigationView.BackRequested -= OnBackRequested;
+            _navigationView.ItemInvoked -= OnItemInvoked;
+        }
         _navigationView = navigationView;
         _navigationView.BackRequested += OnBackRequested;
         _navigationView.ItemInvoked += OnItemInvoked;
     }
 
-    public NavigationViewItem? GetSelectedItem(Type pageType)
+    public object? GetSelectedItem(string pageKey)
     {
         if (_navigationView != null)
         {
-            return GetSelectedItem(_navigationView.MenuItems, pageType)
-                ?? GetSelectedItem(_navigationView.FooterMenuItems, pageType);
+            return GetSelectedItem(_navigationView.MenuItems, pageKey)
+                ?? GetSelectedItem(_navigationView.FooterMenuItems, pageKey);
         }
 
         return null;
@@ -53,7 +56,7 @@ public class NavigationViewService : INavigationViewService
     {
         if (args.IsSettingsInvoked)
         {
-            _navigationService.NavigateTo(typeof(SettingsViewModel).FullName!);
+            _navigationService.NavigateTo(PageKeys.Settings);
         }
         else
         {
@@ -61,7 +64,7 @@ public class NavigationViewService : INavigationViewService
 
             if (selectedItem?.GetValue(NavigationHelper.NavigateToProperty) is string pageKey)
             {
-                if (pageKey == typeof(MainViewModel).FullName)
+                if (pageKey == PageKeys.Home)
                 {
                     // Choosing Home from the menu starts it over: default filters, fresh results.
                     _home.SetFilters(0, 0);
@@ -72,16 +75,16 @@ public class NavigationViewService : INavigationViewService
         }
     }
 
-    private NavigationViewItem? GetSelectedItem(IEnumerable<object> menuItems, Type pageType)
+    private static NavigationViewItem? GetSelectedItem(IEnumerable<object> menuItems, string pageKey)
     {
         foreach (var item in menuItems.OfType<NavigationViewItem>())
         {
-            if (IsMenuItemForPageType(item, pageType))
+            if (IsMenuItemForPageType(item, pageKey))
             {
                 return item;
             }
 
-            var selectedChild = GetSelectedItem(item.MenuItems, pageType);
+            var selectedChild = GetSelectedItem(item.MenuItems, pageKey);
             if (selectedChild != null)
             {
                 return selectedChild;
@@ -91,11 +94,11 @@ public class NavigationViewService : INavigationViewService
         return null;
     }
 
-    private bool IsMenuItemForPageType(NavigationViewItem menuItem, Type sourcePageType)
+    private static bool IsMenuItemForPageType(NavigationViewItem menuItem, string sourcePageKey)
     {
         if (menuItem.GetValue(NavigationHelper.NavigateToProperty) is string pageKey)
         {
-            return _pageService.GetPageType(pageKey) == sourcePageType;
+            return pageKey == sourcePageKey;
         }
 
         return false;

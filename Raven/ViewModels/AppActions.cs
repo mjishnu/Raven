@@ -1,4 +1,4 @@
-using Raven.Helpers;
+using Raven.Contracts.Services;
 
 namespace Raven.ViewModels;
 
@@ -10,31 +10,36 @@ public enum AppAction
     Open,
     Retry,
     Download,
+    PendingRestart,
 }
 
 /// <param name="LastAttemptFailed">The last install or download for the app failed or was cancelled.</param>
 /// <param name="WasDownloadOnly">That last attempt was a download without install.</param>
 /// <param name="HasUpdate">The app is installed and the Store has a newer version.</param>
-public readonly record struct AppActionState(bool LastAttemptFailed, bool WasDownloadOnly, bool IsInstalled, bool HasUpdate);
+public readonly record struct AppActionState(bool LastAttemptFailed, bool WasDownloadOnly, bool IsInstalled, bool HasUpdate, bool IsPendingRestart = false);
 
 /// <summary>The install button's rules: its natural action and the alternatives in its menu.</summary>
 public static class AppActions
 {
     public static AppAction Natural(AppActionState state) =>
-        state.LastAttemptFailed ? AppAction.Retry
+        state.IsPendingRestart ? AppAction.PendingRestart
+        : state.LastAttemptFailed ? AppAction.Retry
         : state.HasUpdate ? AppAction.Update
         : state.IsInstalled ? AppAction.Open
         : AppAction.Install;
 
     /// <param name="natural">The action <see cref="Natural"/> picked.</param>
     /// <param name="chosen">The alternative the user picked from the menu, if any.</param>
-    public static IReadOnlyList<AppAction> Menu(AppAction natural, AppAction? chosen, AppActionState state)
+    public static List<AppAction> Menu(AppAction natural, AppAction? chosen, AppActionState state)
     {
         // "Retry" is not a mode the user picks; in the menu it stands for what it would retry.
         var naturalMode = natural == AppAction.Retry ? RetryAs(state) : natural;
 
         switch (chosen ?? natural)
         {
+            case AppAction.PendingRestart:
+                return [AppAction.Open, AppAction.Download];
+
             case AppAction.Download:
                 var menu = Alternatives(naturalMode).Where(a => a != AppAction.Download).Prepend(naturalMode).ToList();
                 if (natural == AppAction.Retry && state.IsInstalled && !menu.Contains(AppAction.Open))
@@ -55,18 +60,19 @@ public static class AppActions
                 return [AppAction.Open, .. Alternatives(AppAction.Install)];
 
             case var current:
-                return Alternatives(current);
+                return [.. Alternatives(current)];
         }
     }
 
-    public static string ToDisplayText(this AppAction action) =>
+    public static string ToDisplayText(this AppAction action, ILocalizer localizer) =>
         action switch
         {
-            AppAction.Install => "AppPage_Btn_Install".GetLocalized(),
-            AppAction.Update => "AppPage_Btn_Update".GetLocalized(),
-            AppAction.Open => "AppPage_Btn_Open".GetLocalized(),
-            AppAction.Retry => "AppPage_Btn_Retry".GetLocalized(),
-            _ => "AppPage_Btn_Download".GetLocalized(),
+            AppAction.PendingRestart => localizer.Get("Status_PendingRestart"),
+            AppAction.Install => localizer.Get("AppPage_Btn_Install"),
+            AppAction.Update => localizer.Get("AppPage_Btn_Update"),
+            AppAction.Open => localizer.Get("AppPage_Btn_Open"),
+            AppAction.Retry => localizer.Get("AppPage_Btn_Retry"),
+            _ => localizer.Get("AppPage_Btn_Download"),
         };
 
     private static AppAction RetryAs(AppActionState state) => state.HasUpdate ? AppAction.Update : AppAction.Install;
@@ -74,6 +80,7 @@ public static class AppActions
     private static AppAction[] Alternatives(AppAction action) =>
         action switch
         {
+            AppAction.PendingRestart => [AppAction.Open, AppAction.Download],
             AppAction.Open => [AppAction.Install, AppAction.Download],
             AppAction.Update => [AppAction.Open, AppAction.Download],
             AppAction.Install or AppAction.Retry => [AppAction.Download],

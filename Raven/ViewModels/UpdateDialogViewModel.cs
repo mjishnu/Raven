@@ -1,0 +1,149 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.Logging;
+using Raven.Contracts.Services;
+using Raven.Services;
+
+namespace Raven.ViewModels;
+
+public enum UpdateDialogState { Checking, UpToDate, Available, Downloading, Error }
+
+public sealed partial class UpdateDialogViewModel(
+    IAppUpdater updater, IAppLifetime lifetime, ILocalizer localizer,
+    ILogger<UpdateDialogViewModel> logger) : ObservableObject, IDisposable
+{
+    private CancellationTokenSource? _operation;
+    private GitHubReleaseInfo? _release;
+    private string _error = string.Empty;
+    private bool _cancelled;
+    private bool _closed;
+    public Task Completion { get; private set; } = Task.CompletedTask;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Title), nameof(Message), nameof(PrimaryText), nameof(CloseText),
+        nameof(IsBusy), nameof(IsDownloading), nameof(IsIndeterminate), nameof(CanAct))]
+    [NotifyCanExecuteChangedFor(nameof(PrimaryActionCommand))]
+    public partial UpdateDialogState State { get; private set; } = UpdateDialogState.UpToDate;
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ProgressText))]
+    public partial int Progress { get; private set; }
+
+    public bool IsBusy => State is UpdateDialogState.Checking or UpdateDialogState.Downloading;
+    public bool IsDownloading => State == UpdateDialogState.Downloading;
+    public bool IsIndeterminate => State == UpdateDialogState.Checking;
+    public bool CanAct => !IsBusy;
+    public string ProgressText => localizer.Format("Settings_UpdaterProgressPercent", Progress);
+    public string PrimaryText => localizer.Get(State == UpdateDialogState.Available
+        ? "Settings_UpdaterConfirmPrimary" : "Settings_AppUpdatesButton/Content");
+    public string CloseText => localizer.Get(IsBusy ? "Settings_UpdaterDialogCancel" : "Settings_UpdaterDialogClose");
+    public string Title => localizer.Get(State switch
+    {
+        UpdateDialogState.Checking => "Settings_UpdaterCheckingTitle",
+        UpdateDialogState.Available => "Settings_UpdaterConfirmTitle",
+        UpdateDialogState.Downloading => "Settings_UpdaterInstallingTitle",
+        UpdateDialogState.Error => "Settings_UpdaterErrorTitle",
+        _ => "Settings_UpdaterAlreadyLatestTitle",
+    });
+    public string Message => State switch
+    {
+        UpdateDialogState.Checking => localizer.Get("Settings_UpdaterCheckingContent"),
+        UpdateDialogState.Available => localizer.Format("Settings_UpdaterConfirmContent", _release!.LatestVersion?.ToString() ?? _release.TagName),
+        UpdateDialogState.Downloading => localizer.Get("Status_Installing"),
+        UpdateDialogState.Error => localizer.Format("Settings_UpdaterErrorContent", _error),
+        _ => localizer.Get(_cancelled ? "Settings_UpdaterCheckCanceledContent" : "Settings_UpdaterAlreadyLatestContent"),
+    };
+
+    public Task PrepareAsync(GitHubReleaseInfo? release = null)
+    {
+        _closed = false;
+        _cancelled = false;
+        _release = release;
+        Progress = 0;
+        if (release is not null)
+        {
+            State = release.IsUpToDate ? UpdateDialogState.UpToDate : UpdateDialogState.Available;
+            OnPropertyChanged(nameof(Message));
+            return Completion = Task.CompletedTask;
+        }
+        return Completion = CheckAsync();
+    }
+
+    [RelayCommand(CanExecute = nameof(CanAct))]
+    private Task PrimaryActionAsync() => Completion = State == UpdateDialogState.Available ? DownloadAsync() : CheckAsync();
+
+    private CancellationTokenSource BeginOperation()
+    {
+        _operation?.Dispose();
+        _operation = new CancellationTokenSource();
+        return _operation;
+    }
+
+    private async Task CheckAsync()
+    {
+        var operation = BeginOperation();
+        _cancelled = false;
+        _release = null;
+        State = UpdateDialogState.Checking;
+        try
+        {
+            var release = await updater.GetLatestAsync(operation.Token);
+            if (_closed || operation.IsCancellationRequested) return;
+            _release = release;
+            State = release.IsUpToDate ? UpdateDialogState.UpToDate : UpdateDialogState.Available;
+        }
+        catch (OperationCanceledException) when (operation.IsCancellationRequested)
+        {
+            _cancelled = true;
+            State = UpdateDialogState.UpToDate;
+        }
+        catch (Exception error) { ShowError(error); }
+    }
+
+    private async Task DownloadAsync()
+    {
+        var operation = BeginOperation();
+        State = UpdateDialogState.Downloading;
+        Progress = 0;
+        var progress = new Progress<double>(value =>
+        {
+            if (!_closed && ReferenceEquals(_operation, operation) && State == UpdateDialogState.Downloading)
+                Progress = Math.Clamp((int)Math.Round(value * 100), 0, 100);
+        });
+        try
+        {
+            await updater.StartUpdateAsync(_release!, progress, operation.Token);
+            await lifetime.ExitAsync();
+        }
+        catch (OperationCanceledException) when (operation.IsCancellationRequested)
+        {
+            State = UpdateDialogState.Available;
+        }
+        catch (Exception error) { ShowError(error); }
+    }
+
+    private void ShowError(Exception error)
+    {
+        logger.LogError(error, "App update operation failed");
+        _error = error.Message;
+        _release = null;
+        State = UpdateDialogState.Error;
+        OnPropertyChanged(nameof(Message));
+    }
+
+    public void Cancel() => _operation?.Cancel();
+
+    public async Task EndAsync()
+    {
+        _closed = true;
+        Cancel();
+        await Completion;
+        _operation?.Dispose();
+        _operation = null;
+    }
+
+    public void Dispose()
+    {
+        Cancel();
+        _operation?.Dispose();
+    }
+}

@@ -123,7 +123,7 @@
   <data name="Shell_Main.Content" xml:space="preserve">
     <value>Home</value>
   </data>
-  <data name="Shell_Advanced_Search.Content" xml:space="preserve">
+  <data name="Shell_AdvancedSearch.Content" xml:space="preserve">
     <value>Advanced Search</value>
   </data>
   <data name="Shell_Install.Content" xml:space="preserve">
@@ -264,7 +264,7 @@
   <data name="Settings_UpdaterCheckCanceledContent" xml:space="preserve">
     <value>Check canceled. Try again anytime.</value>
   </data>
-  <data name="Settings_UpdaterStartupCheckbox.Content" xml:space="preserve">
+  <data name="Settings_CheckOnStartup.Content" xml:space="preserve">
     <value>Check for updates on startup</value>
   </data>
   <data name="Settings_UpdaterProgressPercent" xml:space="preserve">
@@ -926,5 +926,8 @@ You can enable it by turning on Developer Mode in Windows Settings.</value>
   </data>
   <data name="Network_Offline.Subtitle" xml:space="preserve">
     <value>Please check your network settings and try again.</value>
+  </data>
+  <data name="Status_PendingRestart" xml:space="preserve">
+    <value>Pending restart</value>
   </data>
 </root>

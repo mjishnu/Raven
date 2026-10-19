@@ -27,10 +27,9 @@ public sealed class InstalledPackages : IInstalledPackages
     public Task<InstalledPackage?> FindAsync(string? packageFamilyName, CancellationToken cancellationToken = default) =>
         string.IsNullOrWhiteSpace(packageFamilyName)
             ? Task.FromResult<InstalledPackage?>(null)
-            : Task.Run(() => Find(packageFamilyName), cancellationToken);
+            : Task.Run(() => QueryMainPackage(packageFamilyName), cancellationToken);
 
-    /// <summary>A blocking lookup, for the app's remaining synchronous callers (<see cref="PackagedAppDiscovery"/>).</summary>
-    internal static InstalledPackage? Find(string packageFamilyName)
+    private static InstalledPackage? QueryMainPackage(string packageFamilyName)
     {
         try
         {

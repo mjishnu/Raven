@@ -2,23 +2,30 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
 using Raven.Models;
+using Raven.Helpers;
+using System.ComponentModel;
 using Raven.ViewModels;
 
 namespace Raven.Views;
 
 public sealed partial class UpdatesPage : Page
 {
+    private readonly DotsAnimation _checkingDots = new();
     public UpdatesViewModel ViewModel { get; }
 
     public UpdatesPage()
     {
         ViewModel = App.GetService<UpdatesViewModel>();
         InitializeComponent();
+        ViewModel.PropertyChanged += OnModelChanged;
+        UpdateCheckingAnimation();
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
     {
         base.OnNavigatedFrom(e);
+        ViewModel.PropertyChanged -= OnModelChanged;
+        _checkingDots.Stop();
 
         // Sever this transient page's x:Bind subscriptions to the singleton ViewModel,
         // which would otherwise root the page forever. Matches the MainPage/SearchPage pattern.
@@ -32,6 +39,18 @@ public sealed partial class UpdatesPage : Page
         UpdatesList.ItemsSource = null;
         CompletedUpdatesList.ItemsSource = null;
         FailedUpdatesList.ItemsSource = null;
+    }
+
+    private void OnModelChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName == nameof(UpdatesViewModel.IsChecking)) UpdateCheckingAnimation();
+    }
+
+    private void UpdateCheckingAnimation()
+    {
+        _checkingDots.Stop();
+        CheckingDots.Text = string.Empty;
+        if (ViewModel.IsChecking) _checkingDots.Start(CheckingDots);
     }
 
     // The item templates bind one way, so these forward clicks to the view model.

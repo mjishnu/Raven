@@ -44,7 +44,7 @@ jobs:
         run: dotnet build Raven/Raven.csproj -c Debug -p:Platform=x64 -p:CI=true
 
       - name: Run Unit Tests
-        run: dotnet test --project Raven.Core.Tests/Raven.Core.Tests.csproj -p:CI=true
+        run: dotnet test --project Raven.Tests/Raven.Tests.csproj -p:CI=true
 
       - name: Publish NativeAOT App and Updater
         run: dotnet publish Raven/Raven.csproj -c Release -r win-x64 -p:CI=true -p:IlcUseEnvironmentalTools=true

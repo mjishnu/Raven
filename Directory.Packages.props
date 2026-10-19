@@ -3,7 +3,7 @@
   <PropertyGroup>
     <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
   </PropertyGroup>
-  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Raven' Or '$(MSBuildProjectName)' == 'Raven.Core' Or '$(MSBuildProjectName)' == 'Raven.Core.Tests' Or '$(MSBuildProjectName)' == 'Raven.Updater'">
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Raven' Or '$(MSBuildProjectName)' == 'Raven.Core' Or '$(MSBuildProjectName)' == 'Raven.Tests' Or '$(MSBuildProjectName)' == 'Raven.Updater'">
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
     <MicrosoftExtensionsVersion>10.0.12</MicrosoftExtensionsVersion>
   </PropertyGroup>

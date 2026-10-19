@@ -397,7 +397,7 @@
                         <FontIcon FontFamily="{StaticResource SymbolThemeFontFamily}" Glyph="" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
-                <NavigationViewItem x:Uid="Shell_Advanced_Search" helpers:NavigationHelper.NavigateTo="Raven.ViewModels.Advanced_SearchViewModel"
+                <NavigationViewItem x:Uid="Shell_AdvancedSearch" helpers:NavigationHelper.NavigateTo="Raven.ViewModels.AdvancedSearchViewModel"
                                     PointerEntered="NavItem_PointerEntered" PointerExited="NavItem_PointerExited">
                     <NavigationViewItem.Icon>
                         <FontIcon FontFamily="{StaticResource SymbolThemeFontFamily}" Glyph="" />

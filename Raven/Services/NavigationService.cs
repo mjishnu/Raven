@@ -20,26 +20,13 @@ public class NavigationService : INavigationService
     private object? _lastParameterUsed;
     private Frame? _frame;
 
-    public event NavigatedEventHandler? Navigated;
+    public event EventHandler<NavigationChangedEventArgs>? Navigated;
 
-    public Frame? Frame
+    public void Initialize(Frame frame)
     {
-        get
-        {
-            if (_frame == null)
-            {
-                _frame = App.MainWindow.Content as Frame;
-                RegisterFrameEvents();
-            }
-
-            return _frame;
-        }
-        set
-        {
-            UnregisterFrameEvents();
-            _frame = value;
-            RegisterFrameEvents();
-        }
+        UnregisterFrameEvents();
+        _frame = frame;
+        RegisterFrameEvents();
     }
 
     public async Task OpenProductAsync(string productId, InstallerType installerType, CancellationToken cancellationToken)
@@ -56,13 +43,13 @@ public class NavigationService : INavigationService
         cancellationToken.ThrowIfCancellationRequested();
 
         if (product.IsBundle)
-            Frame?.Navigate(typeof(BundlesPage), (product.ProductInfo, product.BundleInfo));
+            _frame?.Navigate(typeof(BundlesPage), (product.ProductInfo, product.BundleInfo));
         else
-            Frame?.Navigate(typeof(AppPage), product.ProductInfo);
+            _frame?.Navigate(typeof(AppPage), product.ProductInfo);
     }
 
-    [MemberNotNullWhen(true, nameof(Frame), nameof(_frame))]
-    public bool CanGoBack => Frame != null && Frame.CanGoBack;
+    [MemberNotNullWhen(true, nameof(_frame))]
+    public bool CanGoBack => _frame?.CanGoBack == true;
 
     public NavigationService(PageService pageService, StoreCatalogService catalog, ILocaleService locale)
     {
@@ -99,6 +86,13 @@ public class NavigationService : INavigationService
         return false;
     }
 
+    public bool GoForward()
+    {
+        if (_frame?.CanGoForward != true) return false;
+        _frame.GoForward();
+        return true;
+    }
+
     public bool NavigateTo(string pageKey, object? parameter = null)
     {
         var pageType = _pageService.GetPageType(pageKey);
@@ -108,6 +102,7 @@ public class NavigationService : INavigationService
             && (
                 _frame.Content?.GetType() != pageType
                 || pageType == typeof(MainPage)
+                || pageType == typeof(SearchPage)
                 || (parameter != null && !parameter.Equals(_lastParameterUsed))
             )
         )
@@ -130,7 +125,7 @@ public class NavigationService : INavigationService
             if (e.SourcePageType == typeof(MainPage))
                 frame.BackStack.Clear();
 
-            Navigated?.Invoke(sender, e);
+            Navigated?.Invoke(this, new NavigationChangedEventArgs(_pageService.GetPageKey(e.SourcePageType)));
         }
     }
 }

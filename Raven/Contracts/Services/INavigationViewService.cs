@@ -1,5 +1,4 @@
-﻿using Microsoft.UI.Xaml.Controls;
-
+﻿
 namespace Raven.Contracts.Services;
 
 public interface INavigationViewService
@@ -9,8 +8,7 @@ public interface INavigationViewService
         get;
     }
 
-    void Initialize(NavigationView navigationView);
 
 
-    NavigationViewItem? GetSelectedItem(Type pageType);
+    object? GetSelectedItem(string pageKey);
 }

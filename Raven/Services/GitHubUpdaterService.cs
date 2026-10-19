@@ -7,8 +7,10 @@ using System.Text.Json;
 
 namespace Raven.Services;
 
-public sealed class GitHubUpdaterService
+public sealed class GitHubUpdaterService : Raven.Contracts.Services.IAppUpdater
 {
+    public Task<GitHubReleaseInfo> GetLatestAsync(CancellationToken cancellationToken) => GetLatestReleaseAsync(cancellationToken);
+
     private static readonly HttpClient HttpClient = CreateHttpClient();
 
     public static async Task<GitHubReleaseInfo> GetLatestReleaseAsync(CancellationToken cancellationToken = default)
@@ -275,39 +277,5 @@ public sealed class GitHubUpdaterService
         client.DefaultRequestHeaders.UserAgent.ParseAdd("Raven-Updater");
         client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
         return client;
-    }
-}
-
-public sealed record GitHubReleaseInfo(
-    string TagName,
-    Version? LatestVersion,
-    Version? CurrentVersion,
-    string AssetName,
-    string DownloadUrl,
-    bool IsPreRelease = false,
-    bool IsCurrentPreRelease = false
-)
-{
-    /// <summary>
-    /// Whether the user is already on the latest stable version.
-    /// </summary>
-    public bool IsUpToDate
-    {
-        get
-        {
-            // Never offer a pre-release as an update to anyone.
-            if (IsPreRelease)
-                return true;
-
-            if (LatestVersion is null || CurrentVersion is null)
-                return false;
-
-            // Current build is a pre-release (e.g. 1.0.0.1-beta) with the same
-            // numeric version as the latest stable → should upgrade.
-            if (IsCurrentPreRelease && LatestVersion == CurrentVersion)
-                return false;
-
-            return LatestVersion <= CurrentVersion;
-        }
     }
 }

@@ -2,13 +2,13 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
-using Microsoft.UI.Dispatching;
 using Raven.Contracts.Services;
 using Raven.Core.Jobs;
 using Raven.Helpers;
 using Raven.Models;
 using Raven.Services;
 using StoreListings.Library;
+using Windows.ApplicationModel.DataTransfer;
 
 namespace Raven.ViewModels;
 
@@ -22,6 +22,8 @@ public sealed partial class AppViewModel : ObservableObject
     private readonly StoreCatalogService _catalog;
     private readonly Fe3CatalogClient _fe3;
     private readonly IInstalledPackages _installed;
+    private readonly IPackageRegistrationState _registration;
+    private int _actionRefresh;
     private readonly Win32AppDiscovery _win32;
     private readonly PackagedAppLauncher _launcher;
     private readonly ShellLauncher _shell;
@@ -30,7 +32,8 @@ public sealed partial class AppViewModel : ObservableObject
     private readonly ILocaleService _locale;
     private readonly IDialogService _dialogs;
     private readonly ILogger<AppViewModel> _logger;
-    private readonly DispatcherQueue _dispatcher = DispatcherQueue.GetForCurrentThread();
+    private readonly IUiDispatcher _dispatcher;
+    private readonly ILocalizer _localizer;
 
     // Cancels product loads and update checks when the page goes away.
     private readonly CancellationTokenSource _pageCts = new();
@@ -47,6 +50,7 @@ public sealed partial class AppViewModel : ObservableObject
         StoreCatalogService catalog,
         Fe3CatalogClient fe3,
         IInstalledPackages installed,
+        IPackageRegistrationState registration,
         Win32AppDiscovery win32,
         PackagedAppLauncher launcher,
         ShellLauncher shell,
@@ -54,12 +58,14 @@ public sealed partial class AppViewModel : ObservableObject
         DownloadManagerService downloads,
         ILocaleService locale,
         IDialogService dialogs,
-        ILogger<AppViewModel> logger
+        ILogger<AppViewModel> logger,
+        IUiDispatcher dispatcher, ILocalizer localizer
     )
     {
         _catalog = catalog;
         _fe3 = fe3;
         _installed = installed;
+        _registration = registration;
         _win32 = win32;
         _launcher = launcher;
         _shell = shell;
@@ -68,6 +74,8 @@ public sealed partial class AppViewModel : ObservableObject
         _locale = locale;
         _dialogs = dialogs;
         _logger = logger;
+        _dispatcher = dispatcher;
+        _localizer = localizer;
     }
 
     public AppInfo AppData { get; } = new();
@@ -86,11 +94,13 @@ public sealed partial class AppViewModel : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(PrimaryActionText))]
     public partial AppAction PrimaryAction { get; private set; }
 
-    public string PrimaryActionText => PrimaryAction.ToDisplayText();
+    public string PrimaryActionText => GetActionText(PrimaryAction);
+
+    public string GetActionText(AppAction action) => action.ToDisplayText(_localizer);
 
     /// <summary>The alternatives in the install button's menu.</summary>
     [ObservableProperty]
-    public partial IReadOnlyList<AppAction> MenuActions { get; private set; } = [];
+    public partial List<AppAction> MenuActions { get; private set; } = [];
 
     /// <summary>The running job's item; while set, the progress line replaces the install button.</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsBusy), nameof(IsIdle))]
@@ -138,7 +148,7 @@ public sealed partial class AppViewModel : ObservableObject
         };
 
         if (product is not null)
-            ShowProduct(product);
+            await ShowProductAsync(product);
         else if (productId is not null)
             await FetchProductAsync(productId, installerType);
     }
@@ -170,7 +180,7 @@ public sealed partial class AppViewModel : ObservableObject
 
             // The token only guards the network calls, so the page may already be gone.
             if (!_unloaded)
-                ShowProduct(product.ProductInfo);
+                await ShowProductAsync(product.ProductInfo);
         }
         catch (OperationCanceledException) { }
         catch (Exception ex) when (NetworkErrors.IsNetworkError(ex))
@@ -190,7 +200,7 @@ public sealed partial class AppViewModel : ObservableObject
         }
     }
 
-    private void ShowProduct(ProductData product)
+    private async Task ShowProductAsync(ProductData product)
     {
         Product = product;
         AppData.SetValues(
@@ -221,10 +231,10 @@ public sealed partial class AppViewModel : ObservableObject
                 _downloads.SetStoreVersion(item, product.Version);
         }
 
-        RefreshActions();
+        await RefreshActionsAsync();
 
         if (item?.LastInstallError is not null)
-            _ = OfferInstallRetryAsync(item);
+            _ = OfferInstallRetryAsync(item).RunAndLog(_logger, "Install retry prompt");
     }
 
     // The toggles are the source of truth; mirror each change onto the app's download so a later
@@ -244,9 +254,9 @@ public sealed partial class AppViewModel : ObservableObject
     // ── Install button ───────────────────────────────────────────
 
     /// <summary>Re-reads what the button should offer: installed, updatable, last attempt failed.</summary>
-    private void RefreshActions()
+    private async Task RefreshActionsAsync()
     {
-        if (Product is not { } product)
+        if (_unloaded || Product is not { } product)
             return;
 
         var item = _downloads.GetDownload(product.ProductId);
@@ -257,13 +267,48 @@ public sealed partial class AppViewModel : ObservableObject
             return;
         }
 
+        int refresh = ++_actionRefresh;
+        bool installed;
+        string? installedVersion;
+        bool pending = false;
+        try
+        {
+            if (product.InstallerType == InstallerType.Unpackaged)
+            {
+                var info = await Task.Run(() => _win32.GetInstalledInfo(product.Title), _pageCts.Token);
+                installed = info.IsInstalled;
+                installedVersion = info.InstalledVersion;
+            }
+            else
+            {
+                var package = await _installed.FindAsync(product.PackageFamilyName, _pageCts.Token);
+                installed = package is not null;
+                installedVersion = package?.Version.ToString();
+                pending = installed && await Task.Run(() => _registration.IsRegistrationPending(package!.PackageFamilyName), _pageCts.Token);
+            }
+        }
+        catch (OperationCanceledException) when (_pageCts.IsCancellationRequested)
+        {
+            return;
+        }
+        if (_unloaded || refresh != _actionRefresh || !ReferenceEquals(Product, product))
+            return;
+        item = _downloads.GetDownload(product.ProductId);
+        if (item?.IsActive == true)
+        {
+            Follow(item);
+            return;
+        }
         _actionState = new AppActionState(
             LastAttemptFailed: item?.Status is DownloadStatus.Cancelled or DownloadStatus.Failed,
             WasDownloadOnly: item?.WasDownloadOnly == true,
-            IsInstalled: IsInstalled(product),
-            HasUpdate: HasUpdate(product, item)
+            IsInstalled: installed,
+            HasUpdate: HasUpdate(product, item, installedVersion),
+            IsPendingRestart: pending
         );
         _naturalAction = AppActions.Natural(_actionState);
+        if (pending && _chosenAction is not (AppAction.Open or AppAction.Download))
+            _chosenAction = null;
         ShowActions();
     }
 
@@ -289,8 +334,8 @@ public sealed partial class AppViewModel : ObservableObject
         // The app may have been installed or removed, or a download finished, while the page was
         // open. If that changed the action, the click only refreshes the button.
         var clicked = PrimaryAction;
-        RefreshActions();
-        if (PrimaryAction != clicked || IsBusy)
+        await RefreshActionsAsync();
+        if (_unloaded || PrimaryAction != clicked || IsBusy || clicked == AppAction.PendingRestart)
             return;
 
         if (clicked == AppAction.Open)
@@ -311,7 +356,7 @@ public sealed partial class AppViewModel : ObservableObject
         finally
         {
             _chosenAction = null;
-            RefreshActions();
+            await RefreshActionsAsync();
         }
     }
 
@@ -351,7 +396,7 @@ public sealed partial class AppViewModel : ObservableObject
             product.Version = latestVersion;
             if (_downloads.GetDownload(product.ProductId) is { } item)
                 _downloads.SetStoreVersion(item, latestVersion);
-            RefreshActions();
+            await RefreshActionsAsync();
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
@@ -426,19 +471,12 @@ public sealed partial class AppViewModel : ObservableObject
     /// </summary>
     private async Task OfferInstallRetryAsync(DownloadItem item)
     {
-        if (item.LastInstallError is not { } error || item.ProductId != Product?.ProductId)
+        if (_unloaded || item.LastInstallError is not { } error || item.ProductId != Product?.ProductId)
             return;
 
-        PackageInstallOptions? retry;
-        try
-        {
-            retry = await _dialogs.AskInstallRetryAsync(error, _installOptions);
-        }
-        finally
-        {
-            // Don't ask again for the same failure on the next status change or visit.
-            _downloads.SetLastError(item.ProductId, null);
-        }
+        var retry = await _dialogs.AskInstallRetryAsync(error, _installOptions);
+        // A failed dialog retains the error, so the next visit can offer the retry again.
+        _downloads.SetLastError(item.ProductId, null);
 
         if (retry is not { } options || _unloaded)
             return;
@@ -523,7 +561,7 @@ public sealed partial class AppViewModel : ObservableObject
         ShowProgress(item);
 
         if (propertyName == nameof(DownloadItem.Status)
-            && item.Status is DownloadStatus.Completed or DownloadStatus.Cancelled or DownloadStatus.Failed)
+            && item.Status is DownloadStatus.Completed or DownloadStatus.PendingRestart or DownloadStatus.Cancelled or DownloadStatus.Failed)
         {
             OnJobEnded(item);
         }
@@ -533,10 +571,10 @@ public sealed partial class AppViewModel : ObservableObject
     {
         ActiveDownload = null;
         _chosenAction = null;
-        RefreshActions();
+        _ = RefreshActionsAsync().RunAndLog(_logger, "Refresh app actions");
 
         if (item.Status == DownloadStatus.Failed)
-            _ = OfferInstallRetryAsync(item);
+            _ = OfferInstallRetryAsync(item).RunAndLog(_logger, "Install retry prompt");
     }
 
     private void ShowProgress(DownloadItem item)
@@ -628,31 +666,38 @@ public sealed partial class AppViewModel : ObservableObject
 
     // ── Installed state ──────────────────────────────────────────
 
-    private bool IsInstalled(ProductData product) =>
-        product.InstallerType == InstallerType.Unpackaged
-            ? _win32.GetInstalledInfo(product.Title).IsInstalled
-            : PackagedAppDiscovery.IsInstalled(product.PackageFamilyName);
-
-    /// <summary>The installed version is older than the Store's (the download's, else the page's).</summary>
-    private bool HasUpdate(ProductData product, DownloadItem? item)
+    /// <summary>Compares the verified Store version against one installed-state snapshot.</summary>
+    private bool HasUpdate(ProductData product, DownloadItem? item, string? installedVersion)
     {
         var storeVersion = item?.StoreVersion ?? AppData.Version;
-        if (string.IsNullOrWhiteSpace(storeVersion)
+        if (string.IsNullOrWhiteSpace(storeVersion) || string.IsNullOrWhiteSpace(installedVersion)
             || string.Equals(storeVersion, AppInfo.VersionUnavailable, StringComparison.OrdinalIgnoreCase))
-        {
             return false;
-        }
-
         if (product.InstallerType != InstallerType.Unpackaged)
-            return VersionComparison.IsStoreNewer(storeVersion, PackagedAppDiscovery.GetInstalledVersion(product.PackageFamilyName));
-
-        var installedVersion = _win32.GetInstalledInfo(product.Title).InstalledVersion;
-        if (string.IsNullOrWhiteSpace(installedVersion))
-            return false;
-
+            return VersionComparison.IsStoreNewer(storeVersion, installedVersion);
         return System.Version.TryParse(storeVersion, out var store) && System.Version.TryParse(installedVersion, out var installed)
             ? store > installed
             : !string.Equals(storeVersion, installedVersion, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [RelayCommand]
+    private void CopyShare(string kind)
+    {
+        if (Product is not { } product)
+            return;
+        var value = kind switch
+        {
+            "StoreLink" => $"https://apps.microsoft.com/detail/{product.ProductId}",
+            "ProductId" => product.ProductId,
+            "PackageFamilyName" => product.PackageFamilyName,
+            _ => null,
+        };
+        if (string.IsNullOrWhiteSpace(value))
+            return;
+        var package = new DataPackage();
+        package.SetText(value);
+        Clipboard.SetContent(package);
+        Clipboard.Flush();
     }
 
     /// <summary>A specific, actionable title and message for why the download URLs couldn't be found.</summary>

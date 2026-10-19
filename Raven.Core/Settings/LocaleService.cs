@@ -14,6 +14,9 @@ public sealed class LocaleService(ISettingsStore settings, ILanguageOverride lan
 
     public Lang Language { get; private set; } = Lang.en;
 
+    private Lang? _startupLanguage;
+    public Lang StartupLanguage => _startupLanguage ?? Language;
+
     public event EventHandler? LocaleChanged;
 
     public async Task InitializeAsync()
@@ -33,6 +36,7 @@ public sealed class LocaleService(ISettingsStore settings, ILanguageOverride lan
         else if (!hasExistingSettings)
             Language = DetectLanguageFromSystem();
 
+        _startupLanguage ??= Language;
         languageOverride.Apply(Language, Market);
     }
 

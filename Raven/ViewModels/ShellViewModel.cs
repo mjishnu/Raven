@@ -1,15 +1,12 @@
 ﻿using CommunityToolkit.Mvvm.ComponentModel;
 using Microsoft.Extensions.Logging;
-using Microsoft.UI.Xaml.Navigation;
 using Raven.Contracts.Services;
 using Raven.Helpers;
-using Raven.Views;
 using StoreListings.Library;
-using Windows.System;
 
 namespace Raven.ViewModels;
 
-public partial class ShellViewModel : ObservableRecipient
+public partial class ShellViewModel : ObservableObject
 {
     [ObservableProperty]
     public partial bool IsBackEnabled { get; set; }
@@ -27,34 +24,25 @@ public partial class ShellViewModel : ObservableRecipient
         get;
     }
 
-    private readonly IDialogService _dialogs;
     private readonly ILogger<ShellViewModel> _logger;
     private readonly ILocaleService _locale;
     private readonly StoreSearchService _store;
-    private readonly SideloadingCheckService _sideloading;
-    private readonly ShellLauncher _shell;
     private CancellationTokenSource? _suggestionCts;
 
     public ShellViewModel(
         INavigationService navigationService,
         INavigationViewService navigationViewService,
-        IDialogService dialogs,
         ILogger<ShellViewModel> logger,
         ILocaleService locale,
-        StoreSearchService store,
-        SideloadingCheckService sideloading,
-        ShellLauncher shell
+        StoreSearchService store
     )
     {
         NavigationService = navigationService;
         NavigationService.Navigated += OnNavigated;
         NavigationViewService = navigationViewService;
-        _dialogs = dialogs;
         _logger = logger;
         _locale = locale;
         _store = store;
-        _sideloading = sideloading;
-        _shell = shell;
     }
 
     // Bound to AutoSuggestBox.ItemsSource. Keep the type concrete: CsWinRT only generates AOT
@@ -100,35 +88,17 @@ public partial class ShellViewModel : ObservableRecipient
         }
     }
 
-    /// <summary>Raven installs packages, which needs sideloading; offers to open the setting if it's off.</summary>
-    public async Task CheckSideloadingAsync()
-    {
-        if (_sideloading.IsSideloadingEnabled())
-            return;
-
-        _logger.LogWarning("Sideloading is disabled on this device");
-
-        if (await _dialogs.ConfirmAsync(
-                "Sideloading_DisabledTitle".GetLocalized(),
-                "Sideloading_DisabledMessage".GetLocalized(),
-                "Sideloading_EnableButton".GetLocalized(),
-                "Sideloading_CancelButton".GetLocalized()))
-        {
-            await _shell.OpenDeveloperSettingsAsync();
-        }
-    }
-
-    private void OnNavigated(object sender, NavigationEventArgs e)
+    private void OnNavigated(object? sender, NavigationChangedEventArgs e)
     {
         IsBackEnabled = NavigationService.CanGoBack;
 
-        if (e.SourcePageType == typeof(SettingsPage))
+        if (e.PageKey == PageKeys.Settings)
         {
             Selected = NavigationViewService.SettingsItem;
             return;
         }
 
-        var selectedItem = NavigationViewService.GetSelectedItem(e.SourcePageType);
+        var selectedItem = NavigationViewService.GetSelectedItem(e.PageKey);
         if (selectedItem != null)
         {
             Selected = selectedItem;

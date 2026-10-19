@@ -1,0 +1,54 @@
+using System.Collections.Concurrent;
+
+// Only the UI/persistence boundary is substituted. The adapters and observable models
+// are linked from Raven, so these tests execute the production ordering and subscriptions.
+namespace Raven.Tests.AppAdapters
+{
+    public sealed class TestUiDispatcher : Raven.Contracts.Services.IUiDispatcher
+    {
+        private readonly ConcurrentQueue<Action> _pending = new();
+        private int _uiThreadId;
+        public bool HasThreadAccess => Environment.CurrentManagedThreadId == _uiThreadId;
+
+        public void RunOnUIThread(Action action)
+        {
+            if (HasThreadAccess) action();
+            else _pending.Enqueue(action);
+        }
+
+        public void Execute(Action action)
+        {
+            var previous = _uiThreadId;
+            _uiThreadId = Environment.CurrentManagedThreadId;
+            try
+            {
+                action();
+            }
+            finally
+            {
+                _uiThreadId = previous;
+            }
+        }
+        public void Drain() => Execute(() =>
+        {
+            while (_pending.TryDequeue(out var action))
+                action();
+        });
+    }
+}
+
+namespace Raven.Tests.AppAdapters
+{
+    internal sealed class TestLocale : ILocaleService
+    {
+        public StoreListings.Library.Market Market => StoreListings.Library.Market.US;
+        public StoreListings.Library.Lang Language => StoreListings.Library.Lang.en;
+        public StoreListings.Library.Lang StartupLanguage => StoreListings.Library.Lang.en;
+        public event EventHandler? LocaleChanged;
+        public void ChangeLocale() => LocaleChanged?.Invoke(this, EventArgs.Empty);
+        public Task InitializeAsync() => Task.CompletedTask;
+        public Task SetMarketAsync(StoreListings.Library.Market market) => Task.CompletedTask;
+        public Task SetLanguageAsync(StoreListings.Library.Lang language) => Task.CompletedTask;
+        public Task ResetToDefaultAsync() => Task.CompletedTask;
+    }
+}

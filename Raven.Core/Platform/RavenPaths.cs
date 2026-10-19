@@ -32,6 +32,8 @@ public sealed class RavenPaths
 
     public string DownloadsFile { get; }
 
+    public string UpdateSessionLockFile => Path.Combine(ApplicationDataDirectory, "update-session.lock");
+
     /// <summary>The default root for downloaded packages (one folder per app).</summary>
     public string DownloadsDirectory { get; }
 

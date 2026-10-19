@@ -11,6 +11,6 @@
 		<ProjectReference Include="..\StoreListings\StoreListings.Library\StoreListings.Library.csproj" />
 	</ItemGroup>
 	<ItemGroup>
-		<InternalsVisibleTo Include="Raven.Core.Tests" />
+		<InternalsVisibleTo Include="Raven.Tests" />
 	</ItemGroup>
 </Project>

@@ -1,7 +1,6 @@
 ﻿using CommunityToolkit.Mvvm.ComponentModel;
 using Microsoft.Extensions.Logging;
 using Raven.Contracts.Services;
-using Raven.Helpers;
 using StoreListings.Library;
 
 namespace Raven.ViewModels;
@@ -21,8 +20,8 @@ public sealed partial class MainViewModel : CardListViewModel
         ILocaleService localeService,
         INavigationService navigationService,
         StoreSearchService store,
-        ILogger<MainViewModel> logger)
-        : base(localeService, navigationService, logger)
+        ILogger<MainViewModel> logger, ILocalizer localizer)
+        : base(localeService, navigationService, logger, localizer)
     {
         _store = store;
         RefreshLocalizedFilters();
@@ -33,27 +32,27 @@ public sealed partial class MainViewModel : CardListViewModel
     public partial string HeaderText { get; private set; } = string.Empty;
 
     protected override Task<IReadOnlyList<Card>> QueryAsync(Market market, Lang language, int skip, CancellationToken ct) =>
-        _store.GetRecommendationsAsync(Categories[Filter2Index], MediaTypes[Filter1Index], market, language, skip, ct);
+        _store.GetRecommendationsAsync(Categories[AppliedFilter2Index], MediaTypes[AppliedFilter1Index], market, language, skip, ct);
 
     protected override void OnFiltersChanged() => UpdateHeader();
 
     protected override void RefreshLocalizedFilters()
     {
-        ItemSourceFilter1 = ["Filter_Apps".GetLocalized(), "Filter_Games".GetLocalized()];
+        ItemSourceFilter1 = [Localizer.Get("Filter_Apps"), Localizer.Get("Filter_Games")];
         ItemSourceFilter2 =
         [
-            "Filter_TopFree".GetLocalized(),
-            "Filter_TopPaid".GetLocalized(),
-            "Filter_TopTrending".GetLocalized(),
-            "Filter_Specials".GetLocalized(),
-            "Filter_BestSelling".GetLocalized(),
+            Localizer.Get("Filter_TopFree"),
+            Localizer.Get("Filter_TopPaid"),
+            Localizer.Get("Filter_TopTrending"),
+            Localizer.Get("Filter_Specials"),
+            Localizer.Get("Filter_BestSelling"),
         ];
         UpdateHeader();
     }
 
     private void UpdateHeader()
     {
-        if (Filter2Index < ItemSourceFilter2.Count)
-            HeaderText = ItemSourceFilter2[Filter2Index];
+        if (AppliedFilter2Index < ItemSourceFilter2.Count)
+            HeaderText = ItemSourceFilter2[AppliedFilter2Index];
     }
 }

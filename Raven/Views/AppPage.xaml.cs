@@ -6,7 +6,6 @@ using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Navigation;
 using Raven.Helpers;
 using Raven.ViewModels;
-using Windows.ApplicationModel.DataTransfer;
 
 namespace Raven.Views;
 
@@ -72,7 +71,7 @@ public sealed partial class AppPage : Page
 
             InstallButtonFlyout.Items.Add(new MenuFlyoutItem
             {
-                Text = action.ToDisplayText(),
+                Text = ViewModel.GetActionText(action),
                 Command = ViewModel.SelectActionCommand,
                 CommandParameter = action,
                 MinHeight = 44,
@@ -114,30 +113,24 @@ public sealed partial class AppPage : Page
 
     private async void CopyStoreLinkMenuItem_Click(object sender, RoutedEventArgs e)
     {
-        if (ViewModel.Product is { } product)
-            await CopyToClipboardAsync($"https://apps.microsoft.com/detail/{product.ProductId}");
+        ViewModel.CopyShareCommand.Execute("StoreLink");
+        await ShowCopiedAsync();
     }
 
     private async void CopyProductIdMenuItem_Click(object sender, RoutedEventArgs e)
     {
-        if (ViewModel.Product is { } product)
-            await CopyToClipboardAsync(product.ProductId);
+        ViewModel.CopyShareCommand.Execute("ProductId");
+        await ShowCopiedAsync();
     }
 
     private async void CopyPackageFamilyNameMenuItem_Click(object sender, RoutedEventArgs e)
     {
-        if (ViewModel.Product?.PackageFamilyName is { Length: > 0 } packageFamilyName)
-            await CopyToClipboardAsync(packageFamilyName);
+        ViewModel.CopyShareCommand.Execute("PackageFamilyName");
+        await ShowCopiedAsync();
     }
 
-    /// <summary>Copies the text and briefly shows a check mark on the share button.</summary>
-    private async Task CopyToClipboardAsync(string value)
+    private async Task ShowCopiedAsync()
     {
-        var package = new DataPackage();
-        package.SetText(value);
-        Clipboard.SetContent(package);
-        Clipboard.Flush();
-
         ResetShareGlyph();
         _shareIconResetCts = new CancellationTokenSource();
         ShareButtonIcon.Glyph = ShareSuccessGlyph;

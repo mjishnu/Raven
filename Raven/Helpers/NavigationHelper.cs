@@ -1,4 +1,5 @@
-﻿using Microsoft.UI.Xaml;
+﻿using Raven.Contracts.Services;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
 namespace Raven.Helpers;
@@ -9,7 +10,7 @@ namespace Raven.Helpers;
 // <NavigationViewItem x:Uid="Shell_Main" Icon="Document" helpers:NavigationHelper.NavigateTo="AppName.ViewModels.MainViewModel" />
 //
 // Usage in code:
-// NavigationHelper.SetNavigateTo(navigationViewItem, typeof(MainViewModel).FullName);
+// NavigationHelper.SetNavigateTo(navigationViewItem, PageKeys.Home);
 public class NavigationHelper
 {
     public static string GetNavigateTo(NavigationViewItem item) =>

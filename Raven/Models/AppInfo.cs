@@ -1,26 +1,11 @@
-using System.ComponentModel;
+using CommunityToolkit.Mvvm.ComponentModel;
 using System.Globalization;
-using System.Runtime.CompilerServices;
 using StoreListings.Library;
 
 namespace Raven.Models;
 
-public partial class AppInfo : INotifyPropertyChanged
+public partial class AppInfo : ObservableObject
 {
-    public AppInfo()
-    {
-        _logo = null;
-        _screenshots = [];
-        _lastUpdated = null;
-        _version = null;
-        _title = string.Empty;
-        _publisherName = string.Empty;
-        _description = string.Empty;
-        _rating = null;
-        _ratingCount = null;
-        _size = string.Empty;
-    }
-
     public void SetValues(
         Image logo,
         List<Image> screenshots,
@@ -48,171 +33,59 @@ public partial class AppInfo : INotifyPropertyChanged
 
     public const string VersionUnavailable = "N/A";
 
-    private string? _version;
     public string? Version
     {
-        get => string.IsNullOrWhiteSpace(_version) ? VersionUnavailable : _version;
-        set
-        {
-            if (_version != value)
-            {
-                _version = value;
-                OnPropertyChanged();
-            }
-        }
+        get => string.IsNullOrWhiteSpace(field) ? VersionUnavailable : field;
+        set => SetProperty(ref field, value);
     }
 
-    private Image? _logo;
-    public Image? Logo
-    {
-        get => _logo;
-        set
-        {
-            if (_logo != value)
-            {
-                _logo = value;
-                OnPropertyChanged();
-                OnPropertyChanged(nameof(LogoUrl));
-            }
-        }
-    }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(LogoUrl))]
+    public partial Image? Logo { get; set; }
+
+    [ObservableProperty]
+    public partial List<Image> Screenshots { get; set; } = [];
+
+    [ObservableProperty]
+    public partial string Title { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string PublisherName { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial double? Rating { get; set; }
+
+    [ObservableProperty]
+    public partial string? RatingCount { get; set; }
 
     private string? _quickLogoUrl;
-
-    /// <summary>Returns the logo URL from the loaded product, falling back to a pre-fill URL set during navigation.</summary>
-    public string? LogoUrl => !string.IsNullOrWhiteSpace(_logo?.Url) ? _logo.Url : _quickLogoUrl;
-
+    public string? LogoUrl => !string.IsNullOrWhiteSpace(Logo?.Url) ? Logo.Url : _quickLogoUrl;
     public void SetQuickLogo(string? url)
     {
-        _quickLogoUrl = url;
-        if (_logo == null)
-            OnPropertyChanged(nameof(LogoUrl));
-    }
-
-    private List<Image> _screenshots;
-    public List<Image> Screenshots
-    {
-        get => _screenshots;
-        set
+        if (_quickLogoUrl != url)
         {
-            if (_screenshots != value)
-            {
-                _screenshots = value;
-                OnPropertyChanged();
-            }
+            _quickLogoUrl = url;
+            OnPropertyChanged(nameof(LogoUrl));
         }
     }
 
-    private string? _lastUpdated;
     public string? LastUpdated
     {
-        get
-        {
-            if (!string.IsNullOrWhiteSpace(_lastUpdated) && DateTime.TryParse(_lastUpdated, out var parsed))
-            {
-                return parsed.ToString("MMMM dd, yyyy", CultureInfo.CurrentCulture);
-            }
-
-            return "N/A";
-        }
-        set
-        {
-            if (_lastUpdated != value)
-            {
-                _lastUpdated = value;
-                OnPropertyChanged();
-            }
-        }
+        get => !string.IsNullOrWhiteSpace(field) && DateTime.TryParse(field, out var parsed)
+            ? parsed.ToString("MMMM dd, yyyy", CultureInfo.CurrentCulture) : "N/A";
+        set => SetProperty(ref field, value);
     }
 
-    private string _title;
-    public string Title
-    {
-        get => _title;
-        set
-        {
-            if (_title != value)
-            {
-                _title = value;
-                OnPropertyChanged();
-            }
-        }
-    }
-
-    private string _publisherName;
-    public string PublisherName
-    {
-        get => _publisherName;
-        set
-        {
-            if (_publisherName != value)
-            {
-                _publisherName = value;
-                OnPropertyChanged();
-            }
-        }
-    }
-
-    private string? _description;
     public string? Description
     {
-        get => _description ?? "N/A";
-        set
-        {
-            if (_description != value)
-            {
-                _description = value;
-                OnPropertyChanged();
-            }
-        }
-    }
+        get => field ?? "N/A";
+        set => SetProperty(ref field, value);
+    } = string.Empty;
 
-    private double? _rating;
-    public double? Rating
-    {
-        get => _rating;
-        set
-        {
-            if (_rating != value)
-            {
-                _rating = value;
-                OnPropertyChanged();
-            }
-        }
-    }
-
-    private string? _ratingCount;
-    public string? RatingCount
-    {
-        get => _ratingCount;
-        set
-        {
-            if (_ratingCount != value)
-            {
-                _ratingCount = value;
-                OnPropertyChanged();
-            }
-        }
-    }
-
-    private string? _size;
     public string? Size
     {
-        get => _size ?? "N/A";
-        set
-        {
-            if (_size != value)
-            {
-                _size = value;
-                OnPropertyChanged();
-            }
-        }
-    }
-
-    public event PropertyChangedEventHandler? PropertyChanged;
-
-    protected void OnPropertyChanged([CallerMemberName] string? propertyName = null) =>
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+        get => field ?? "N/A";
+        set => SetProperty(ref field, value);
+    } = string.Empty;
 
     private static string? FormatRatingCount(long? val)
     {

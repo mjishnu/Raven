@@ -1,217 +1,103 @@
-using System.ComponentModel;
-using System.Runtime.CompilerServices;
-using Raven.Helpers;
+using CommunityToolkit.Mvvm.ComponentModel;
+using Raven.Core.Downloads;
+using Raven.Contracts.Services;
 
 namespace Raven.Models;
 
-// Bound with {Binding} in the Updates item templates; this generates the property
-// accessors that reflection used to provide (unavailable when trimmed/NativeAOT).
 [WinRT.GeneratedBindableCustomProperty]
-public partial class UpdateItem : INotifyPropertyChanged
+public partial class UpdateItem(ILocalizer localizer) : ObservableObject
 {
-    private string _packageFamilyName = string.Empty;
-    public string PackageFamilyName
-    {
-        get => _packageFamilyName;
-        set
-        {
-            if (_packageFamilyName != value) { _packageFamilyName = value; OnPropertyChanged(); }
-        }
-    }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsQueued), nameof(IsJobProgressVisible))]
+    public partial DownloadItem? Job { get; set; }
 
-    private string _productId = string.Empty;
-    public string ProductId
-    {
-        get => _productId;
-        set
-        {
-            if (_productId != value) { _productId = value; OnPropertyChanged(); }
-        }
-    }
+    [ObservableProperty]
+    public partial string PackageFamilyName { get; set; } = string.Empty;
 
-    private string _title = string.Empty;
-    public string Title
-    {
-        get => _title;
-        set
-        {
-            if (_title != value) { _title = value; OnPropertyChanged(); }
-        }
-    }
+    [ObservableProperty]
+    public partial string ProductId { get; set; } = string.Empty;
 
-    private string? _logoUrl;
-    public string? LogoUrl
-    {
-        get => _logoUrl;
-        set
-        {
-            var normalized = string.IsNullOrEmpty(value) ? null : value;
-            if (_logoUrl != normalized) { _logoUrl = normalized; OnPropertyChanged(); }
-        }
-    }
+    [ObservableProperty]
+    public partial string Title { get; set; } = string.Empty;
 
-    private string _publisherName = string.Empty;
-    public string PublisherName
-    {
-        get => _publisherName;
-        set
-        {
-            if (_publisherName != value) { _publisherName = value; OnPropertyChanged(); }
-        }
-    }
+    [ObservableProperty]
+    public partial string PublisherName { get; set; } = string.Empty;
 
-    private string _installedVersion = string.Empty;
-    public string InstalledVersion
-    {
-        get => _installedVersion;
-        set
-        {
-            if (_installedVersion != value) { _installedVersion = value; OnPropertyChanged(); }
-        }
-    }
+    [ObservableProperty]
+    public partial string InstalledVersion { get; set; } = string.Empty;
 
-    private string _storeVersion = string.Empty;
-    public string StoreVersion
-    {
-        get => _storeVersion;
-        set
-        {
-            if (_storeVersion != value) { _storeVersion = value; OnPropertyChanged(); }
-        }
-    }
+    [ObservableProperty]
+    public partial string StoreVersion { get; set; } = string.Empty;
 
-    /// <summary>The installed package's architecture (null when neutral); the update downloads it.</summary>
+    [ObservableProperty]
+    public partial string? RevisionId { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsBundle { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsSelected { get; set; }
+
     public string? InstalledArchRid { get; init; }
 
-    private string? _revisionId;
-    public string? RevisionId
+    public string? LogoUrl
     {
-        get => _revisionId;
-        set
-        {
-            if (_revisionId != value) { _revisionId = value; OnPropertyChanged(); }
-        }
+        get;
+        set => SetProperty(ref field, string.IsNullOrEmpty(value) ? null : value);
     }
 
-    private bool _isBundle;
-    public bool IsBundle
-    {
-        get => _isBundle;
-        set
-        {
-            if (_isBundle != value) { _isBundle = value; OnPropertyChanged(); }
-        }
-    }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StatusText), nameof(IsVersionVisible), nameof(IsProgressVisible), nameof(IsCheckboxEnabled), nameof(IsCancelButtonVisible), nameof(IsQueued), nameof(IsJobProgressVisible))]
+    public partial DownloadStatus? Status { get; set; }
 
-    private bool _isSelected;
-    public bool IsSelected
-    {
-        get => _isSelected;
-        set
-        {
-            if (_isSelected != value) { _isSelected = value; OnPropertyChanged(); }
-        }
-    }
-
-    private DownloadStatus? _status;
-    public DownloadStatus? Status
-    {
-        get => _status;
-        set
-        {
-            if (_status != value)
-            {
-                _status = value;
-                OnPropertyChanged();
-                OnPropertyChanged(nameof(StatusText));
-                OnPropertyChanged(nameof(IsVersionVisible));
-                OnPropertyChanged(nameof(IsProgressVisible));
-                OnPropertyChanged(nameof(IsCheckboxEnabled));
-                OnPropertyChanged(nameof(IsCancelButtonVisible));
-            }
-        }
-    }
-
-    private double _progress;
     public double Progress
     {
-        get => _progress;
+        get;
         set
         {
-            int oldPercent = (int)_progress;
-            int newPercent = (int)value;
-            _progress = value;
-            if (oldPercent != newPercent)
-                OnPropertyChanged();
+            var previous = (int)field;
+            field = value;
+            if (previous != (int)value) OnPropertyChanged();
         }
     }
 
-    private string? _statusTextOverride;
-    public string? StatusTextOverride
-    {
-        get => _statusTextOverride;
-        set
-        {
-            if (_statusTextOverride != value)
-            {
-                _statusTextOverride = value;
-                OnPropertyChanged();
-                OnPropertyChanged(nameof(StatusText));
-            }
-        }
-    }
-
-    private string _displayDetailsText = string.Empty;
-    public string DisplayDetailsText
-    {
-        get => _displayDetailsText;
-        set
-        {
-            if (_displayDetailsText != value) { _displayDetailsText = value; OnPropertyChanged(); }
-        }
-    }
-
-    public string StatusText => _status switch
+    public string StatusText => Status switch
     {
         null => string.Empty,
-        DownloadStatus.Pending => !string.IsNullOrWhiteSpace(StatusTextOverride)
-            ? StatusTextOverride : "Status_Pending".GetLocalized(),
-        DownloadStatus.Downloading => !string.IsNullOrWhiteSpace(StatusTextOverride)
-            ? StatusTextOverride : "Status_Downloading".GetLocalized(),
-        DownloadStatus.Installing => !string.IsNullOrWhiteSpace(StatusTextOverride)
-            ? StatusTextOverride : "Status_Installing".GetLocalized(),
-        DownloadStatus.Completed => "Status_Updated".GetLocalized(),
-        DownloadStatus.Cancelling => !string.IsNullOrWhiteSpace(StatusTextOverride)
-            ? StatusTextOverride : "Status_Cancelling".GetLocalized(),
-        DownloadStatus.Failed => "Status_Failed".GetLocalized(),
-        DownloadStatus.Cancelled => "Status_Cancelled".GetLocalized(),
+        DownloadStatus.Pending => localizer.Get("Status_Pending"),
+        DownloadStatus.Downloading => localizer.Get("Status_Downloading"),
+        DownloadStatus.Installing => localizer.Get("Status_Installing"),
+        DownloadStatus.PendingRestart => localizer.Get("Status_PendingRestart"),
+        DownloadStatus.Completed => localizer.Get("Status_Updated"),
+        DownloadStatus.Cancelling => localizer.Get("Status_Cancelling"),
+        DownloadStatus.Failed => localizer.Get("Status_Failed"),
+        DownloadStatus.Cancelled => localizer.Get("Status_Cancelled"),
         _ => string.Empty,
     };
 
     /// <summary>True when the version text row should be visible (no active download).</summary>
-    public bool IsVersionVisible => _status is null
+    public bool IsVersionVisible => Status is null
+        or DownloadStatus.PendingRestart
         or DownloadStatus.Completed
         or DownloadStatus.Failed
         or DownloadStatus.Cancelled;
 
     /// <summary>True when the progress row should be visible (active download).</summary>
-    public bool IsProgressVisible => _status is
+    public bool IsProgressVisible => Status is
         DownloadStatus.Pending
         or DownloadStatus.Downloading
         or DownloadStatus.Installing
         or DownloadStatus.Cancelling;
 
+    public bool IsQueued => IsProgressVisible && Job is null;
+    public bool IsJobProgressVisible => IsProgressVisible && Job is not null;
+
     /// <summary>True when the checkbox can be interacted with (item is not currently being updated).</summary>
-    public bool IsCheckboxEnabled => !IsProgressVisible;
+    public bool IsCheckboxEnabled => !IsProgressVisible && Status != DownloadStatus.PendingRestart;
 
     /// <summary>True when the cancel button should be shown (active but not yet cancelling).</summary>
-    public bool IsCancelButtonVisible => _status is
+    public bool IsCancelButtonVisible => Status is
         DownloadStatus.Pending
         or DownloadStatus.Downloading
         or DownloadStatus.Installing;
 
-    public event PropertyChangedEventHandler? PropertyChanged;
-
-    protected void OnPropertyChanged([CallerMemberName] string propertyName = "") =>
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
 }

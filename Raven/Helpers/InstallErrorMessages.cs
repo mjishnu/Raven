@@ -1,21 +1,22 @@
 using System.Runtime.InteropServices;
+using Raven.Contracts.Services;
 
 namespace Raven.Helpers;
 
 /// <summary>Localized, user-facing text for install failures.</summary>
 public static class InstallErrorMessages
 {
-    public static string GetFriendlyErrorMessage(Exception exception) =>
+    public static string GetFriendlyErrorMessage(Exception exception, ILocalizer localizer) =>
         exception switch
         {
-            PackageDeploymentException pde => GetFriendlyMsixError(pde.OuterHResult, pde.Message, pde.ExtendedHResult),
-            UnauthorizedAccessException ua => "Install_Error_AccessDenied".GetLocalizedFormat(ua.Message),
+            PackageDeploymentException pde => GetFriendlyMsixError(pde.OuterHResult, pde.Message, localizer, pde.ExtendedHResult),
+            UnauthorizedAccessException ua => localizer.Format("Install_Error_AccessDenied", ua.Message),
             _ when DeploymentErrors.TryGetDeploymentCOMException(exception) is COMException com =>
-                GetFriendlyMsixError(com.HResult, exception.Message),
+                GetFriendlyMsixError(com.HResult, exception.Message, localizer),
             _ => exception.Message,
         };
 
-    private static string GetFriendlyMsixError(int hresult, string message, int? extendedHresult = null)
+    private static string GetFriendlyMsixError(int hresult, string message, ILocalizer localizer, int? extendedHresult = null)
     {
         const int ERROR_DEPLOYMENT_IN_PROGRESS = unchecked((int)0x80073D01);
         const int ERROR_INVALID_PACKAGE = unchecked((int)0x80073CF3);
@@ -25,20 +26,20 @@ public static class InstallErrorMessages
 
         return hresult switch
         {
-            DeploymentErrors.ErrorInstallConflictingPackage => "Install_Error_ConflictingVersion".GetLocalized(),
-            ERROR_DEPLOYMENT_IN_PROGRESS => "Install_Error_DeploymentInProgress".GetLocalized(),
-            ERROR_INVALID_PACKAGE => "Install_Error_InvalidPackage".GetLocalized(),
-            ERROR_PACKAGE_NOT_FOUND => "Install_Error_PackageNotFound".GetLocalized(),
-            ERROR_PACKAGE_RESTRICTED => "Install_Error_SignatureVerificationHint".GetLocalized(),
-            ERROR_DEPLOYMENT_FAILURE => "Install_Error_DeploymentFailure".GetLocalizedFormat(
-                extendedHresult is { } extended ? GetFriendlyExtendedError(extended) ?? "" : ""
+            DeploymentErrors.ErrorInstallConflictingPackage => localizer.Get("Install_Error_ConflictingVersion"),
+            ERROR_DEPLOYMENT_IN_PROGRESS => localizer.Get("Install_Error_DeploymentInProgress"),
+            ERROR_INVALID_PACKAGE => localizer.Get("Install_Error_InvalidPackage"),
+            ERROR_PACKAGE_NOT_FOUND => localizer.Get("Install_Error_PackageNotFound"),
+            ERROR_PACKAGE_RESTRICTED => localizer.Get("Install_Error_SignatureVerificationHint"),
+            ERROR_DEPLOYMENT_FAILURE => localizer.Format("Install_Error_DeploymentFailure",
+                extendedHresult is { } extended ? GetFriendlyExtendedError(extended, localizer) ?? "" : ""
             ).Trim(),
-            DeploymentErrors.ErrorPackagedServiceRequiresAdmin => "Install_Error_AdminRequired".GetLocalized(),
-            _ => "Install_Error_GenericDeployment".GetLocalizedFormat(hresult, message),
+            DeploymentErrors.ErrorPackagedServiceRequiresAdmin => localizer.Get("Install_Error_AdminRequired"),
+            _ => localizer.Format("Install_Error_GenericDeployment", hresult, message),
         };
     }
 
-    private static string? GetFriendlyExtendedError(int extendedHresult)
+    private static string? GetFriendlyExtendedError(int extendedHresult, ILocalizer localizer)
     {
         const int ERROR_FILE_CORRUPT = unchecked((int)0x80070570);
         const int ERROR_NOT_FOUND = unchecked((int)0x80070490);
@@ -53,15 +54,15 @@ public static class InstallErrorMessages
 
         return extendedHresult switch
         {
-            ERROR_FILE_CORRUPT or ERROR_CORRUPT_CONTENT => "Install_Error_PackageCorrupt".GetLocalized(),
-            ERROR_NOT_FOUND => "Install_Error_MissingDependency".GetLocalized(),
-            ERROR_INVALID_MANIFEST => "Install_Error_InvalidManifest".GetLocalized(),
-            ERROR_NOT_SIGNED => "Install_Error_NotSigned".GetLocalized(),
-            ERROR_UNTRUSTED_ROOT => "Install_Error_UntrustedRoot".GetLocalized(),
-            ERROR_SIGNATURE_INVALID => "Install_Error_SignatureInvalid".GetLocalized(),
-            ERROR_ACCESS_DENIED => "Install_Error_AccessDenied".GetLocalizedFormat(""),
-            ERROR_NOT_SUPPORTED => "Install_Error_NotSupported".GetLocalized(),
-            ERROR_PACKAGE_RESTRICTED => "Install_Error_SignatureVerificationHint".GetLocalized(),
+            ERROR_FILE_CORRUPT or ERROR_CORRUPT_CONTENT => localizer.Get("Install_Error_PackageCorrupt"),
+            ERROR_NOT_FOUND => localizer.Get("Install_Error_MissingDependency"),
+            ERROR_INVALID_MANIFEST => localizer.Get("Install_Error_InvalidManifest"),
+            ERROR_NOT_SIGNED => localizer.Get("Install_Error_NotSigned"),
+            ERROR_UNTRUSTED_ROOT => localizer.Get("Install_Error_UntrustedRoot"),
+            ERROR_SIGNATURE_INVALID => localizer.Get("Install_Error_SignatureInvalid"),
+            ERROR_ACCESS_DENIED => localizer.Format("Install_Error_AccessDenied", ""),
+            ERROR_NOT_SUPPORTED => localizer.Get("Install_Error_NotSupported"),
+            ERROR_PACKAGE_RESTRICTED => localizer.Get("Install_Error_SignatureVerificationHint"),
             _ => null,
         };
     }

@@ -1,4 +1,3 @@
-using System.Collections;
 using System.ComponentModel;
 using System.Diagnostics;
 using Microsoft.UI;
@@ -60,43 +59,6 @@ public sealed partial class CardViewControl : UserControl
             ((CardViewControl)owner).OnViewModelChanged(args.OldValue as CardListViewModel, args.NewValue as CardListViewModel))
     );
 
-    public static readonly DependencyProperty ItemsSourceProperty = DependencyProperty.Register(
-        nameof(ItemsSource),
-        typeof(IEnumerable),
-        typeof(CardViewControl),
-        new PropertyMetadata(null)
-    );
-
-    public static readonly DependencyProperty ItemSourceFilter1Property =
-        DependencyProperty.Register(
-            nameof(ItemSourceFilter1),
-            typeof(List<string>),
-            typeof(CardViewControl),
-            new PropertyMetadata(null)
-        );
-
-    public static readonly DependencyProperty ItemSourceFilter2Property =
-        DependencyProperty.Register(
-            nameof(ItemSourceFilter2),
-            typeof(List<string>),
-            typeof(CardViewControl),
-            new PropertyMetadata(null)
-        );
-
-    public static readonly DependencyProperty SelectedFilter1Property = DependencyProperty.Register(
-        nameof(SelectedFilterIndex1),
-        typeof(int),
-        typeof(CardViewControl),
-        new PropertyMetadata(0)
-    );
-
-    public static readonly DependencyProperty SelectedFilter2Property = DependencyProperty.Register(
-        nameof(SelectedFilterIndex2),
-        typeof(int),
-        typeof(CardViewControl),
-        new PropertyMetadata(0)
-    );
-
     public static readonly DependencyProperty HeaderTextProperty = DependencyProperty.Register(
         nameof(HeaderText),
         typeof(string),
@@ -110,36 +72,6 @@ public sealed partial class CardViewControl : UserControl
     {
         get => (CardListViewModel)GetValue(ViewModelProperty);
         set => SetValue(ViewModelProperty, value);
-    }
-
-    public IEnumerable ItemsSource
-    {
-        get => (IEnumerable)GetValue(ItemsSourceProperty);
-        set => SetValue(ItemsSourceProperty, value);
-    }
-
-    public List<string> ItemSourceFilter1
-    {
-        get => (List<string>)GetValue(ItemSourceFilter1Property);
-        set => SetValue(ItemSourceFilter1Property, value);
-    }
-
-    public List<string> ItemSourceFilter2
-    {
-        get => (List<string>)GetValue(ItemSourceFilter2Property);
-        set => SetValue(ItemSourceFilter2Property, value);
-    }
-
-    public int SelectedFilterIndex1
-    {
-        get => (int)GetValue(SelectedFilter1Property);
-        set => SetValue(SelectedFilter1Property, value);
-    }
-
-    public int SelectedFilterIndex2
-    {
-        get => (int)GetValue(SelectedFilter2Property);
-        set => SetValue(SelectedFilter2Property, value);
     }
 
     public string HeaderText
@@ -211,12 +143,12 @@ public sealed partial class CardViewControl : UserControl
             oldValue.PropertyChanged -= OnViewModelPropertyChanged;
         if (newValue is not null)
             newValue.PropertyChanged += OnViewModelPropertyChanged;
-        RenderState();
+        UpdateLoadingAnimation();
     }
 
-    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs args) => RenderState();
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs args) => UpdateLoadingAnimation();
 
-    private void RenderState()
+    private void UpdateLoadingAnimation()
     {
         if (ViewModel is not { } model)
             return;
@@ -228,18 +160,9 @@ public sealed partial class CardViewControl : UserControl
             else
                 _loadingDots.Stop();
         }
-        LoadingOverlay.Visibility = model.IsLoading ? Visibility.Visible : Visibility.Collapsed;
-        Scroller.Visibility = !model.IsLoading && !model.HasError ? Visibility.Visible : Visibility.Collapsed;
-        NoResultsPanel.Visibility = !model.IsBusy && !model.HasError && model.Cards.Count == 0
-            ? Visibility.Visible : Visibility.Collapsed;
-        LoadMoreIndicator.Visibility = model.IsLoadingMore ? Visibility.Visible : Visibility.Collapsed;
-        ErrorPanel.Visibility = model.HasError ? Visibility.Visible : Visibility.Collapsed;
-        ErrorPanel.Title = model.ErrorTitle;
-        ErrorPanel.Subtitle = model.ErrorSubtitle;
-        ErrorPanel.Glyph = model.IsOffline ? "\uF384" : "\uEBA0";
     }
 
-    public async Task InitialLoadCards()
+    private async Task ReloadAsync()
     {
         _atEnd = false;
         ScrollToOffset(0);
@@ -462,32 +385,18 @@ public sealed partial class CardViewControl : UserControl
         // restore a stale pre-gesture position. Snapshot the live offset here, while the
         // geometry is still intact. offset>0 guard: a spurious Unloaded could read 0 and
         // erase a legitimate saved index.
-        if (!_restorePending && !ViewModel.IsBusy && Scroller.VerticalOffset > 0)
+        if (!_restorePending && ViewModel is { IsBusy: false } && Scroller.VerticalOffset > 0)
             SaveScrollPosition();
 
         _loadingDots.Stop();
         ViewModel?.CancelPendingWork();
 
-        // Detach the repeater from the (singleton-owned) collection immediately.
-        // The repeater binds ItemsSource OneTime, so nulling the ItemsSource dependency
-        // property below does NOT propagate to it. Without this explicit detach, the
-        // torn-down repeater stays subscribed to the shared ObservableCollection's
-        // CollectionChanged event; a later mutation on a fresh page then delivers the
-        // event to this disconnected native peer and throws COMException 0x80004005.
+        Bindings.StopTracking();
         CardRepeater.ItemsSource = null;
-
+        FilterBox1.ItemsSource = null;
+        FilterBox2.ItemsSource = null;
         ClearValue(ViewModelProperty);
-        ClearValue(ItemsSourceProperty);
     }
 
-    private void ApplyBtn_Click(object sender, RoutedEventArgs e)
-    {
-        _ = ApplyFilters();
-    }
-
-    public async Task ApplyFilters()
-    {
-        ViewModel.SetFilters(SelectedFilterIndex1, SelectedFilterIndex2);
-        await InitialLoadCards();
-    }
+    private async void ApplyBtn_Click(object sender, RoutedEventArgs e) => await ReloadAsync();
 }

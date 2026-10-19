@@ -1,0 +1,82 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.UI.Dispatching;
+using Raven.Contracts.Services;
+using Raven.Core.Persistence;
+using Raven.Helpers;
+using Raven.Models;
+using Raven.Services;
+using Raven.ViewModels;
+using Raven.Views;
+using Serilog;
+
+namespace Raven.Hosting;
+
+public static partial class RavenHost
+{
+    // Called from App's constructor on the UI thread. Never build this host on Task.Run.
+    public static IHost BuildUi(DispatcherQueue dispatcher)
+    {
+        var paths = new RavenPaths();
+        var builder = CreateBuilder(paths);
+        builder.Services.AddSerilog((_, configuration) => RavenLogging.Configure(configuration, paths, "UI"));
+        builder.Services.AddRavenUi(dispatcher, paths);
+        return builder.Build();
+    }
+
+    private static IServiceCollection AddRavenUi(this IServiceCollection services, DispatcherQueue dispatcher, RavenPaths paths)
+    {
+        services.AddSingleton<IUiDispatcher>(new UiDispatcher(dispatcher));
+        services.AddSingleton<IPersistentListStore<DownloadRecord>>(_ =>
+            new PersistentListStore<DownloadRecord>(paths.DownloadsFile, DownloadRecord.JsonTypeInfo));
+        services.AddSingleton<DownloadManagerService>();
+        services.AddSingleton<IDownloadRecordStore>(sp => sp.GetRequiredService<DownloadManagerService>());
+        services.AddSingleton<BatchUpdateService>();
+
+        // Services
+        services.AddSingleton<IThemeSelectorService, ThemeSelectorService>();
+        services.AddSingleton<StartupTasks>();
+        services.AddSingleton<DialogCoordinator>();
+        services.AddSingleton<IWindowProvider>(new WindowProvider(() => App.MainWindow));
+        services.AddSingleton<IDialogService, DialogService>();
+        services.AddSingleton<ILanguageOverride, LanguageOverride>();
+        services.AddSingleton<IPackageRegistrationState, PackageRegistrationState>();
+        services.AddSingleton<NavigationViewService>();
+        services.AddSingleton<INavigationViewService>(sp => sp.GetRequiredService<NavigationViewService>());
+
+        services.AddSingleton<PageService>();
+        services.AddSingleton<NavigationService>();
+        services.AddSingleton<INavigationService>(sp => sp.GetRequiredService<NavigationService>());
+
+        // The shell is resolved from DI; other pages are created by Frame.Navigate
+        // and get their view model from App.GetService.
+        services.AddTransient<ShellPage>();
+        services.AddTransient<ShellViewModel>();
+
+        // Per page instance: state that belongs to one visit.
+        services.AddTransient<AppViewModel>();
+        services.AddTransient<BundlesViewModel>();
+        services.AddTransient<SettingsViewModel>();
+        services.AddTransient<AppearanceSettingsViewModel>();
+        services.AddTransient<StoreSettingsViewModel>();
+        services.AddTransient<ArchitectureSettingsViewModel>();
+        services.AddTransient<AppUpdateSettingsViewModel>();
+        services.AddTransient<StorageSettingsViewModel>();
+
+        // Singletons: state (and running work) that survives navigating away.
+        services.AddSingleton<MainViewModel>();
+        services.AddSingleton<SearchViewModel>();
+        services.AddSingleton<AdvancedSearchViewModel>();
+        services.AddSingleton<DownloadsViewModel>();
+        services.AddSingleton<InstallationsViewModel>();
+        services.AddSingleton<UpdatesViewModel>();
+
+        services.AddSingleton<ILocalizer, ResourceLocalizer>();
+        services.AddSingleton<IAppLifetime, AppLifetime>();
+        services.AddSingleton<IAppUpdater, GitHubUpdaterService>();
+        services.AddSingleton<AppUpdateService>();
+        services.AddSingleton<UpdateDialogViewModel>();
+        return services;
+    }
+
+}

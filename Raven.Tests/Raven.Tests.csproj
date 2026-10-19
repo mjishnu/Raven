@@ -1,0 +1,62 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<PropertyGroup>
+		<TargetFramework>$(RavenWindowsTfm)</TargetFramework>
+		<OutputType>Exe</OutputType>
+		<IsPackable>false</IsPackable>
+		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+	</PropertyGroup>
+	<ItemGroup>
+		<PackageReference Include="CommunityToolkit.Mvvm" />
+		<PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+		<PackageReference Include="Microsoft.Extensions.Logging" />
+		<PackageReference Include="Microsoft.Extensions.Hosting" />
+		<PackageReference Include="Serilog" />
+		<PackageReference Include="Serilog.Sinks.File" />
+		<PackageReference Include="xunit.v3" />
+	</ItemGroup>
+	<ItemGroup>
+		<ProjectReference Include="..\Raven.Core\Raven.Core.csproj" />
+	</ItemGroup>
+	<ItemGroup>
+		<Using Include="Xunit" />
+		<Using Include="Raven.Core.Settings" />
+		<Using Include="Raven.Core.Updates" />
+		<Using Include="Raven.Core.Catalog" />
+		<Using Include="Raven.Core.Downloads" />
+		<Using Include="Raven.Core.Installation" />
+	</ItemGroup>
+	<!-- Exercise the UI adapters without loading WinUI or the Raven application. -->
+	<ItemGroup>
+		<Compile Include="..\Raven\Contracts\Services\IDialogService.cs" Link="AppAdapters\IDialogService.cs" />
+		<Compile Include="..\Raven\Services\StartupTasks.cs" Link="AppAdapters\StartupTasks.cs" />
+		<Compile Include="..\Raven\Services\DialogCoordinator.cs" Link="AppAdapters\DialogCoordinator.cs" />
+		<Compile Include="..\Raven\Helpers\TaskExtensions.cs" Link="AppAdapters\TaskExtensions.cs" />
+		<Compile Include="..\Raven\Hosting\RavenHost.cs" Link="AppAdapters\RavenHost.cs" />
+		<Compile Include="..\Raven\Hosting\RavenLogging.cs" Link="AppAdapters\RavenLogging.cs" />
+		<Compile Include="..\Raven\Hosting\LaunchArgs.cs" Link="AppAdapters\LaunchArgs.cs" />
+		<Compile Include="..\Raven\Hosting\ActivationRedirector.cs" Link="AppAdapters\ActivationRedirector.cs" />
+		<Compile Include="..\Raven\Models\DownloadItem.cs" Link="AppAdapters\DownloadItem.cs" />
+		<Compile Include="..\Raven\Models\AppInfo.cs" Link="AppAdapters\AppInfo.cs" />
+		<Compile Include="..\Raven\Models\UpdateItem.cs" Link="AppAdapters\UpdateItem.cs" />
+		<Compile Include="..\Raven\Services\BatchUpdateService.cs" Link="AppAdapters\BatchUpdateService.cs" />
+		<Compile Include="..\Raven\Services\DownloadItemJobReporter.cs" Link="AppAdapters\DownloadItemJobReporter.cs" />
+		<Compile Include="..\Raven\Services\DownloadManagerService.cs" Link="AppAdapters\DownloadManagerService.cs" />
+		<Compile Include="..\Raven\ViewModels\AppActions.cs" Link="AppAdapters\AppActions.cs" />
+		<Compile Include="..\Raven\ViewModels\CardListViewModel.cs" Link="AppAdapters\CardListViewModel.cs" />
+		<Compile Include="..\Raven\Contracts\Services\PageKeys.cs" Link="AppAdapters\PageKeys.cs" />
+		<Compile Include="..\Raven\Contracts\Services\IUiDispatcher.cs" Link="AppAdapters\IUiDispatcher.cs" />
+		<Compile Include="..\Raven\ViewModels\UpdatesViewModel.cs" Link="AppAdapters\UpdatesViewModel.cs" />
+		<Compile Include="..\Raven\Contracts\Services\ILocalizer.cs" Link="AppAdapters\ILocalizer.cs" />
+		<Compile Include="..\Raven\Contracts\Services\IAppUpdater.cs" Link="AppAdapters\IAppUpdater.cs" />
+		<Compile Include="..\Raven\Contracts\Services\IAppLifetime.cs" Link="AppAdapters\IAppLifetime.cs" />
+		<Compile Include="..\Raven\Services\GitHubReleaseInfo.cs" Link="AppAdapters\GitHubReleaseInfo.cs" />
+		<Compile Include="..\Raven\ViewModels\UpdateDialogViewModel.cs" Link="AppAdapters\UpdateDialogViewModel.cs" />
+		<Compile Include="..\Raven\Services\AppUpdateService.cs" Link="AppAdapters\AppUpdateService.cs" />
+		<Compile Include="..\Raven\Helpers\InstallErrorMessages.cs" Link="AppAdapters\InstallErrorMessages.cs" />
+		<Compile Include="..\Raven\Contracts\Services\INavigationService.cs" Link="AppAdapters\INavigationService.cs" />
+		<Compile Include="..\Raven\Contracts\Services\NavigationChangedEventArgs.cs" Link="AppAdapters\NavigationChangedEventArgs.cs" />
+		<Compile Include="..\Raven\Contracts\Services\IThemeSelectorService.cs" Link="AppAdapters\IThemeSelectorService.cs" />
+		<Compile Include="..\Raven\Contracts\Services\AppTheme.cs" Link="AppAdapters\AppTheme.cs" />
+		<Compile Include="..\Raven\ViewModels\AppearanceSettingsViewModel.cs" Link="AppAdapters\AppearanceSettingsViewModel.cs" />
+	</ItemGroup>
+</Project>
