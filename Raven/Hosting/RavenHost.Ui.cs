@@ -1,3 +1,4 @@
+using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.UI.Dispatching;
@@ -72,7 +73,16 @@ public static partial class RavenHost
 
         services.AddSingleton<ILocalizer, ResourceLocalizer>();
         services.AddSingleton<IAppLifetime, AppLifetime>();
-        services.AddSingleton<IAppUpdater, GitHubUpdaterService>();
+        services.AddSingleton(new SelfUpdateOptions
+        {
+            CurrentVersion = typeof(App).Assembly.GetName().Version,
+            InformationalVersion = typeof(App).Assembly.GetCustomAttributes<System.Reflection.AssemblyInformationalVersionAttribute>()
+                .FirstOrDefault()?.InformationalVersion ?? string.Empty,
+        });
+        services.AddSingleton(_ => new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) }));
+        services.AddSingleton<Raven.Core.Updates.GitHubUpdaterService>();
+        services.AddSingleton<SelfUpdateMaintenance>();
+        services.AddSingleton<IAppUpdater, AppUpdater>();
         services.AddSingleton<AppUpdateService>();
         services.AddSingleton<UpdateDialogViewModel>();
         return services;

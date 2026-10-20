@@ -35,13 +35,7 @@ public sealed class ShellLauncher(ILogger<ShellLauncher> logger)
             if (string.IsNullOrWhiteSpace(exePath))
                 return false;
 
-            Process.Start(new ProcessStartInfo
-            {
-                FileName = exePath,
-                UseShellExecute = true,
-                Verb = "runas",
-                Arguments = ElevatedRelaunchArguments(args, Environment.ProcessId),
-            });
+            using var process = Process.Start(CreateElevatedStartInfo(exePath, args, Environment.ProcessId));
             return true;
         }
         catch (Exception ex)
@@ -51,17 +45,12 @@ public sealed class ShellLauncher(ILogger<ShellLauncher> logger)
         }
     }
 
-    internal static string ElevatedRelaunchArguments(IReadOnlyList<string> args, int processId) =>
-        string.Join(' ', args.Concat(["--wait-for-pid", processId.ToString(CultureInfo.InvariantCulture)]).Select(QuoteArg));
-
-    internal static string QuoteArg(string arg)
+    internal static ProcessStartInfo CreateElevatedStartInfo(string executable, IReadOnlyList<string> args, int processId)
     {
-        if (string.IsNullOrEmpty(arg))
-            return "\"\"";
-
-        if (arg.Contains(' ') || arg.Contains('"'))
-            return "\"" + arg.Replace("\"", "\\\"") + "\"";
-
-        return arg;
+        var start = new ProcessStartInfo(executable) { UseShellExecute = true, Verb = "runas" };
+        foreach (var arg in args) start.ArgumentList.Add(arg);
+        start.ArgumentList.Add("--wait-for-pid");
+        start.ArgumentList.Add(processId.ToString(CultureInfo.InvariantCulture));
+        return start;
     }
 }

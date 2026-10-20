@@ -3,11 +3,10 @@ using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
 using Raven.Contracts.Services;
 using Raven.Helpers;
-using Raven.Services;
 
 namespace Raven.ViewModels;
 
-public enum UpdateDialogState { Checking, UpToDate, Available, Downloading, Error }
+public enum UpdateDialogState { Checking, UpToDate, Available, Downloading, Error, Managed }
 
 public sealed partial class UpdateDialogViewModel(
     IAppUpdater updater, IAppLifetime lifetime, ILocalizer localizer, ISettingsStore settings,
@@ -48,6 +47,7 @@ public sealed partial class UpdateDialogViewModel(
         UpdateDialogState.Available => "Settings_UpdaterConfirmTitle",
         UpdateDialogState.Downloading => "Settings_UpdaterInstallingTitle",
         UpdateDialogState.Error => "Settings_UpdaterErrorTitle",
+        UpdateDialogState.Managed => "Settings_UpdaterConfirmTitle",
         _ => "Settings_UpdaterAlreadyLatestTitle",
     });
     public string Message => State switch
@@ -56,6 +56,7 @@ public sealed partial class UpdateDialogViewModel(
         UpdateDialogState.Available => localizer.Format("Settings_UpdaterConfirmContent", _release!.LatestVersion?.ToString() ?? _release.TagName),
         UpdateDialogState.Downloading => localizer.Get("Status_Installing"),
         UpdateDialogState.Error => localizer.Format("Settings_UpdaterErrorContent", _error),
+        UpdateDialogState.Managed => localizer.Get("Settings_UpdaterWinGetContent"),
         _ => localizer.Get(_cancelled ? "Settings_UpdaterCheckCanceledContent" : "Settings_UpdaterAlreadyLatestContent"),
     };
 
@@ -69,7 +70,7 @@ public sealed partial class UpdateDialogViewModel(
             Completion = CheckAsync();
         else
         {
-            State = release.IsUpToDate ? UpdateDialogState.UpToDate : UpdateDialogState.Available;
+            State = ReleaseState(release);
             OnPropertyChanged(nameof(Message));
             Completion = Task.CompletedTask;
         }
@@ -113,7 +114,7 @@ public sealed partial class UpdateDialogViewModel(
             var release = await updater.GetLatestAsync(operation.Token);
             if (_closed || operation.IsCancellationRequested) return;
             _release = release;
-            State = release.IsUpToDate ? UpdateDialogState.UpToDate : UpdateDialogState.Available;
+            State = ReleaseState(release);
         }
         catch (OperationCanceledException) when (operation.IsCancellationRequested)
         {
@@ -144,6 +145,9 @@ public sealed partial class UpdateDialogViewModel(
         }
         catch (Exception error) { ShowError(error); }
     }
+
+    private UpdateDialogState ReleaseState(GitHubReleaseInfo release) => release.IsUpToDate
+        ? UpdateDialogState.UpToDate : updater.IsWinGetManaged ? UpdateDialogState.Managed : UpdateDialogState.Available;
 
     private void ShowError(Exception error)
     {

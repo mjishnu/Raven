@@ -109,12 +109,16 @@ dotnet_diagnostic.CA5350.severity = none
 # Rehydrate persisted deployment failures with their original HRESULT and exception classification.
 dotnet_diagnostic.CA2201.severity = none
 
-[Raven/Services/{DialogService,GitHubUpdaterService}.cs]
+[Raven/Services/DialogService.cs]
 # DI-owned I/O services stay instance-based even when their current method needs no fields.
 dotnet_diagnostic.CA1822.severity = none
 
 [Raven.Core/{Catalog/StoreSearchService,Platform/ShellLauncher}.cs]
 # These are injected instance seams (C8, C9) that the view models call, although a call needs no fields yet.
+dotnet_diagnostic.CA1822.severity = none
+
+[Raven.Core/Updates/SelfUpdateFiles.cs]
+# Filesystem operations remain an instance boundary; Core reserves static methods for pure helpers.
 dotnet_diagnostic.CA1822.severity = none
 
 [Raven/ViewModels/DownloadsViewModel.cs]

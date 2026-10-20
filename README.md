@@ -36,7 +36,7 @@ Built with **WinUI 3** and **.NET 10**, Raven delivers a clean, fluent UI that f
 - **Download Store Apps** — download any app package directly from Microsoft's CDN for offline installation or archival.
 - **Delta Downloads** — save bandwidth with intelligent block-level delta downloads. Only changed blocks are fetched using BlockMap diffing, drastically reducing download sizes for updates.
 - **Export Packages** — download `.appx`, `.msix`, `.appxbundle`, and `.msixbundle` files for external use, backup, or redistribution to other machines.
-- **Download Manager** — a full download queue with progress tracking, pause/resume, and status animations.
+- **Download Manager** — a full download queue with progress tracking, cancellation/retry, and status animations.
 
 ### 📦 Install & Sideload
 - **Install Store Apps** — install downloaded packages directly, just like the Microsoft Store.
@@ -88,39 +88,36 @@ Raven follows the **MVVM pattern** and uses dependency injection via `Microsoft.
 
 ```
 Raven.slnx
-├── Raven/                    # WinUI 3 Application (UI layer)
-│   ├── Views/                # XAML pages: Shell, Search, App Details,
-│   │                         #   Downloads, Installations, Updates, Settings
-│   ├── ViewModels/           # MVVM view models (CommunityToolkit.Mvvm)
-│   ├── Services/             # App-level services: navigation, downloads,
-│   │                         #   package installation, update checking
-│   ├── Helpers/              # Utilities: delta downloads, BlockMap parsing,
-│   │                         #   download URL resolution, version comparison
-│   ├── Models/               # Data models: AppInfo, DownloadItem, UpdateItem
-│   ├── Contracts/            # Service interfaces
-│   ├── Layouts/              # Custom WinUI layouts (VirtualGridLayout)
-│   ├── Styles/               # XAML resource dictionaries
-│   └── Strings/              # Localized string resources (en-us)
-│
-├── Raven.Updater/            # Self-update helper executable
-│   └── Program.cs            # Copies update payload and relaunches Raven
-│
-└── StoreListings/            # Git submodule — Microsoft Store API wrapper
-    └── StoreListings.Library/
-        ├── StoreEdgeFDProduct.cs   # Store product queries
-        ├── DCATPackage.cs          # Dependency catalog lookups
-        └── FE3Handler.cs           # Package download link resolution
+├── Raven/                    # WinUI app: views, view models and UI adapters
+│   ├── Hosting/              # RavenHost, logging and crash handling
+│   ├── Contracts/Services/   # Dialog, dispatcher, navigation, updater contracts
+│   ├── Services/             # UI state, dialogs, navigation and process launch
+│   ├── Helpers/              # Pickers, resource lookup and visual helpers
+│   ├── Models/               # AppInfo, DownloadItem, UpdateItem, UpdateSection
+│   ├── Views/                # Pages, shared controls and dialogs
+│   ├── ViewModels/           # Page state and commands
+│   └── Strings/              # English, Hungarian and Korean resources
+├── Raven.Core/               # Catalog, downloads, deployment, jobs, persistence,
+│                             # platform, typed settings and update discovery
+├── Raven.Tests/              # Core tests and explicitly linked UI-free adapters
+├── Raven.Updater/            # NativeAOT WinExe; asInvoker, copy-only elevation
+└── StoreListings/            # Store API client submodule; referenced by Core
 ```
 
 ### Key Dependencies
 
 | Package | Purpose |
 |---|---|
-| [Microsoft.WindowsAppSDK](https://github.com/microsoft/WindowsAppSDK) | WinUI 3 framework |
+| Windows App SDK component packages | WinUI 2.3.9, Foundation 2.3.12, InteractiveExperiences 2.1.9; Runtime 2.5.1 in framework mode |
 | [CommunityToolkit.Mvvm](https://github.com/CommunityToolkit/dotnet) | MVVM source generators & helpers |
 | [WinUIEx](https://github.com/dotMorten/WinUIEx) | Window management extensions |
-| [Serilog](https://serilog.net/) | Structured logging |
+| Microsoft.Extensions.Hosting | Validated DI composition in RavenHost |
+| [Serilog](https://serilog.net/) | Structured logging; direct reference retains the trimming switch |
 | [StoreListings](https://github.com/mjishnu/StoreListings) | Microsoft Store API wrapper (submodule) |
+
+Core owns the former download, block-map, version and installation helpers. One `PackageJobRunner` serves product and batch jobs; the app supplies UI/platform adapters. `Downloader` and XAML Behaviors were removed. Settings currently uses stock controls; there is no SettingsControls dependency. Package versions are centralized in [Directory.Packages.props](Directory.Packages.props).
+
+See the [codebase guide](docs/LEARN_THE_CODEBASE.md), [architecture](docs/architecture/ARCHITECTURE.md) and [developer status](docs/README.md). Phase 3.5 implementation gates M0–M6 passed within their authorized limits; M7 prepares documentation and release material. Owner integration checks and publication remain outstanding in the [release checklist](docs/releases/phase-3.5-checklist.md). Background auto-update is proposed Phase 4 work.
 
 ## 📋 Build Prerequisites
 

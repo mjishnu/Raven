@@ -1014,4 +1014,10 @@ You can enable it by turning on Developer Mode in Windows Settings.</value>
   <data name="AppPage_ScreenshotThumbnail.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Open screenshot</value>
   </data>
+  <data name="Settings_UpdaterWinGetContent" xml:space="preserve">
+    <value>This installation is managed by WinGet. Use winget upgrade to update Raven, so WinGet keeps its recorded version in sync.</value>
+  </data>
+  <data name="Settings_UpdaterPreviousFailure" xml:space="preserve">
+    <value>The previous Raven update failed. Raven attempted to restore the previous version. See the updater log for details; recovery copies are retained if restoration was incomplete.</value>
+  </data>
 </root>

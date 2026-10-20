@@ -5,13 +5,23 @@ using Raven.Core.Platform;
 namespace Raven.Services;
 
 public sealed class StartupTasks(IDialogService dialogs, SideloadingCheckService sideloading,
-    ShellLauncher shell, ILogger<StartupTasks> logger, ILocalizer localizer)
+    ShellLauncher shell, ILogger<StartupTasks> logger, ILocalizer localizer, SelfUpdateMaintenance updateMaintenance)
 {
     private Task? _initialization;
     public Task InitializeAsync() => _initialization ??= RunAsync();
 
     private async Task RunAsync()
     {
+        try
+        {
+            await updateMaintenance.CleanupAsync();
+            if (updateMaintenance.HasFailure)
+            {
+                await dialogs.ShowMessageAsync(localizer.Get("Settings_UpdaterErrorTitle"), localizer.Get("Settings_UpdaterPreviousFailure"));
+                updateMaintenance.AcknowledgeFailure();
+            }
+        }
+        catch (Exception error) { logger.LogWarning(error, "Self-update startup maintenance failed"); }
         await CheckSideloadingAsync();
         await dialogs.CheckForAppUpdatesOnStartupAsync();
     }

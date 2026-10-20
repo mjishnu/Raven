@@ -8,12 +8,32 @@ namespace Raven.Tests.AppAdapters;
 public class StartupTasksTests
 {
     [Fact]
-    public async Task RepeatedInitialization_SharesOneOrderedStartupSequence()
+    public async Task PreviousFailure_IsReportedAndAcknowledgedBeforeNormalStartupChecks()
     {
+        using var fixture = new Raven.Tests.Updates.SelfUpdateFixture();
+        var options = new SelfUpdateOptions { WorkspaceRoot = fixture.Root };
+        File.WriteAllText(options.FailureMarkerPath, "copy failed");
         var dialogs = new StartupDialogs();
         var service = new StartupTasks(dialogs,
             new SideloadingCheckService(NullLogger<SideloadingCheckService>.Instance, (_, _) => 0, 26200),
-            new ShellLauncher(NullLogger<ShellLauncher>.Instance), NullLogger<StartupTasks>.Instance, TestLocalizer.Instance);
+            new ShellLauncher(NullLogger<ShellLauncher>.Instance), NullLogger<StartupTasks>.Instance, TestLocalizer.Instance,
+            new SelfUpdateMaintenance(options, new SelfUpdateFiles()));
+        dialogs.Confirm.SetResult(false);
+        await service.InitializeAsync();
+        Assert.Equal(1, dialogs.Messages);
+        Assert.False(File.Exists(options.FailureMarkerPath));
+        Assert.Equal(1, dialogs.UpdateChecks);
+    }
+
+    [Fact]
+    public async Task RepeatedInitialization_SharesOneOrderedStartupSequence()
+    {
+        using var fixture = new Raven.Tests.Updates.SelfUpdateFixture();
+        var dialogs = new StartupDialogs();
+        var service = new StartupTasks(dialogs,
+            new SideloadingCheckService(NullLogger<SideloadingCheckService>.Instance, (_, _) => 0, 26200),
+            new ShellLauncher(NullLogger<ShellLauncher>.Instance), NullLogger<StartupTasks>.Instance, TestLocalizer.Instance,
+            new SelfUpdateMaintenance(new SelfUpdateOptions { WorkspaceRoot = fixture.Root }, new SelfUpdateFiles()));
         var first = service.InitializeAsync();
         var second = service.InitializeAsync();
         Assert.Same(first, second);
@@ -29,12 +49,13 @@ public class StartupTasksTests
         public TaskCompletionSource<bool> Confirm { get; } = new();
         public int ConfirmCalls { get; private set; }
         public int UpdateChecks { get; private set; }
+        public int Messages { get; private set; }
         public Task<bool> ConfirmAsync(string title, string message, string primaryButtonText, string closeButtonText, bool isDestructive = false)
         { ConfirmCalls++; return Confirm.Task; }
         public Task CheckForAppUpdatesOnStartupAsync() { UpdateChecks++; return Task.CompletedTask; }
         public Task ShowAppUpdatesAsync() => Task.CompletedTask;
         public Task ShowLicenseAsync() => Task.CompletedTask;
-        public Task ShowMessageAsync(string title, string message) => Task.CompletedTask;
+        public Task ShowMessageAsync(string title, string message) { Messages++; return Task.CompletedTask; }
         public Task ShowInstallErrorAsync(Exception error) => Task.CompletedTask;
         public Task<PackageInstallOptions?> AskInstallRetryAsync(Exception error, PackageInstallOptions current) => Task.FromResult<PackageInstallOptions?>(null);
     }

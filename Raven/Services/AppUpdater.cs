@@ -1,0 +1,28 @@
+using System.Diagnostics;
+using System.Globalization;
+using Raven.Contracts.Services;
+
+namespace Raven.Services;
+
+/// <summary>The app owns launch and exit; Core owns release discovery and verified staging.</summary>
+public sealed class AppUpdater(Raven.Core.Updates.GitHubUpdaterService updates, SelfUpdateOptions options) : IAppUpdater
+{
+    public bool IsWinGetManaged => Raven.Core.Updates.GitHubUpdaterService.IsWinGetManaged(options.ApplicationDirectory);
+    public Task<GitHubReleaseInfo> GetLatestAsync(CancellationToken cancellationToken) => updates.GetLatestReleaseAsync(cancellationToken);
+
+    public async Task StartUpdateAsync(GitHubReleaseInfo release, IProgress<double>? progress, CancellationToken cancellationToken)
+    {
+        if (IsWinGetManaged) throw new InvalidOperationException("Use winget upgrade to update this installation.");
+        if (release.IsUpToDate) throw new InvalidOperationException("No verified newer release is available.");
+        var executable = Environment.ProcessPath ?? throw new InvalidOperationException("Cannot locate Raven's executable.");
+        using var prepared = await updates.PrepareUpdateAsync(release, progress, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        var start = new ProcessStartInfo(prepared.UpdaterPath) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(prepared.UpdaterPath) };
+        foreach (var argument in new[] { "--pid", Environment.ProcessId.ToString(CultureInfo.InvariantCulture),
+            "--source", prepared.SourceDirectory, "--target", options.ApplicationDirectory, "--exe", executable,
+            "--workspace", prepared.WorkspaceDirectory, "--failure-marker", options.FailureMarkerPath })
+            start.ArgumentList.Add(argument);
+        using var process = Process.Start(start) ?? throw new InvalidOperationException("The updater did not start.");
+        prepared.HandOff();
+    }
+}

@@ -1,5 +1,4 @@
 using Raven.Contracts.Services;
-using Raven.Services;
 using Raven.Tests.Settings;
 using Raven.ViewModels;
 
@@ -14,6 +13,7 @@ public sealed class UpdateDialogViewModelTests
     {
         public Exception? Failure { get; init; }
         public int Checks { get; private set; }
+        public bool IsWinGetManaged { get; init; }
         public GitHubReleaseInfo Result { get; init; } = Release();
         public Task<GitHubReleaseInfo> GetLatestAsync(CancellationToken cancellationToken)
         {
@@ -28,6 +28,17 @@ public sealed class UpdateDialogViewModelTests
     {
         public Task ExitAsync() => Task.CompletedTask;
         public Task RestartAsync() => Task.CompletedTask;
+    }
+
+    [Fact]
+    public async Task WinGetManagedUpdate_ShowsInstructions_AndNeverOffersTheSelfUpdateAction()
+    {
+        using var model = new UpdateDialogViewModel(new Updater { IsWinGetManaged = true }, new Lifetime(), TestLocalizer.Instance, new MemorySettingsStore(),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<UpdateDialogViewModel>.Instance);
+        await model.PrepareAsync(Release());
+        Assert.Equal(UpdateDialogState.Managed, model.State);
+        Assert.Equal("Settings_UpdaterWinGetContent", model.Message);
+        Assert.Equal("Settings_AppUpdatesButton/Content", model.PrimaryText);
     }
 
     [Fact]

@@ -9,4 +9,8 @@
     <PublishAot>true</PublishAot>
     <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- Keep filesystem safety/ownership rules identical without pulling Core's Windows dependencies into this executable. -->
+    <Compile Include="..\Raven.Core\Updates\SelfUpdateFiles.cs" Link="SelfUpdateFiles.cs" />
+  </ItemGroup>
 </Project>

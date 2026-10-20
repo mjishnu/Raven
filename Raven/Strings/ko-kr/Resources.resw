@@ -1014,4 +1014,10 @@ Windows 설정에서 개발자 모드를 켜서 활성화할 수 있습니다.</
   <data name="AppPage_ScreenshotThumbnail.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>스크린샷 열기</value>
   </data>
+  <data name="Settings_UpdaterWinGetContent" xml:space="preserve">
+    <value>이 설치는 WinGet에서 관리합니다. WinGet의 버전 기록을 유지하려면 winget upgrade 명령으로 Raven을 업데이트하세요.</value>
+  </data>
+  <data name="Settings_UpdaterPreviousFailure" xml:space="preserve">
+    <value>이전 Raven 업데이트에 실패했습니다. 이전 버전 복원을 시도했습니다. 자세한 내용은 업데이트 로그를 확인하세요. 복원이 완료되지 않은 경우 복구용 사본이 보관됩니다.</value>
+  </data>
 </root>

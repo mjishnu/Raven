@@ -4,19 +4,14 @@ namespace Raven.Tests.Platform;
 
 public class ShellLauncherTests
 {
-    [Theory]
-    [InlineData("plain", "plain")]
-    [InlineData("two words", "\"two words\"")]
-    [InlineData("say \"hi\"", "\"say \\\"hi\\\"\"")]
-    [InlineData("", "\"\"")]
-    public void ArgumentsAreQuotedForTheCommandLine(string arg, string expected) =>
-        Assert.Equal(expected, ShellLauncher.QuoteArg(arg));
-
     [Fact]
-    public void TheElevatedRelaunch_WaitsForThisProcess()
+    public void ElevatedRelaunch_PreservesArgumentsWithoutManualQuoting_AndWaitsForParent()
     {
-        var args = ShellLauncher.ElevatedRelaunchArguments(["--flag", "a b"], processId: 42);
-
-        Assert.Equal("--flag \"a b\" --wait-for-pid 42", args);
+        var args = new[] { "plain", "two words", "say \"hi\"", "", @"C:\trailing slash\" };
+        var start = ShellLauncher.CreateElevatedStartInfo(@"C:\app\Raven.exe", args, processId: 42);
+        Assert.Equal("runas", start.Verb);
+        Assert.True(start.UseShellExecute);
+        Assert.Empty(start.Arguments);
+        Assert.Equal(args.Concat(["--wait-for-pid", "42"]), start.ArgumentList);
     }
 }

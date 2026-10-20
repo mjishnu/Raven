@@ -1012,4 +1012,10 @@ A Windows beállításokban a Fejlesztői mód bekapcsolásával engedélyezheti
   <data name="AppPage_ScreenshotThumbnail.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Képernyőkép megnyitása</value>
   </data>
+  <data name="Settings_UpdaterWinGetContent" xml:space="preserve">
+    <value>Ezt a telepítést a WinGet kezeli. A Raven frissítéséhez használja a winget upgrade parancsot, hogy a WinGet nyilvántartott verziója naprakész maradjon.</value>
+  </data>
+  <data name="Settings_UpdaterPreviousFailure" xml:space="preserve">
+    <value>A Raven előző frissítése sikertelen volt. A Raven megpróbálta visszaállítani az előző verziót. A részleteket a frissítő naplója tartalmazza; hiányos visszaállítás esetén a biztonsági másolatok megmaradnak.</value>
+  </data>
 </root>

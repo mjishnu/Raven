@@ -27,6 +27,10 @@
 	</ItemGroup>
 	<!-- Exercise the UI adapters without loading WinUI or the Raven application. -->
 	<ItemGroup>
+		<Compile Include="..\Raven.Updater\Updater.cs" Link="Updater\Updater.cs" />
+		<Compile Include="..\Raven.Updater\UpdateOptions.cs" Link="Updater\UpdateOptions.cs" />
+		<Compile Include="..\Raven.Updater\IUpdaterRuntime.cs" Link="Updater\IUpdaterRuntime.cs" />
+		<Compile Include="..\Raven.Updater\UpdaterRuntime.cs" Link="Updater\UpdaterRuntime.cs" />
 		<Compile Include="..\Raven\Contracts\Services\IDialogService.cs" Link="AppAdapters\IDialogService.cs" />
 		<Compile Include="..\Raven\Services\StartupTasks.cs" Link="AppAdapters\StartupTasks.cs" />
 		<Compile Include="..\Raven\Services\DialogCoordinator.cs" Link="AppAdapters\DialogCoordinator.cs" />
@@ -50,7 +54,6 @@
 		<Compile Include="..\Raven\Contracts\Services\ILocalizer.cs" Link="AppAdapters\ILocalizer.cs" />
 		<Compile Include="..\Raven\Contracts\Services\IAppUpdater.cs" Link="AppAdapters\IAppUpdater.cs" />
 		<Compile Include="..\Raven\Contracts\Services\IAppLifetime.cs" Link="AppAdapters\IAppLifetime.cs" />
-		<Compile Include="..\Raven\Services\GitHubReleaseInfo.cs" Link="AppAdapters\GitHubReleaseInfo.cs" />
 		<Compile Include="..\Raven\ViewModels\UpdateDialogViewModel.cs" Link="AppAdapters\UpdateDialogViewModel.cs" />
 		<Compile Include="..\Raven\Services\AppUpdateService.cs" Link="AppAdapters\AppUpdateService.cs" />
 		<Compile Include="..\Raven\Helpers\InstallErrorMessages.cs" Link="AppAdapters\InstallErrorMessages.cs" />

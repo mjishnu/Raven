@@ -62,4 +62,10 @@
 		<Delete Files="@(_FrameworkDependentUpdaterFiles)" />
 		<Copy SourceFiles="$(_UpdaterAotPublishDir)Raven.Updater.exe" DestinationFolder="$(PublishDir)" />
 	</Target>
+  <Target Name="WriteSelfUpdateFileManifest" AfterTargets="PublishNativeAotUpdater" Condition="'$(PublishAot)' == 'true' and '$(RuntimeIdentifier)' != ''">
+    <ItemGroup>
+      <_SelfUpdateFiles Include="$(PublishDir)**/*" Exclude="$(PublishDir)raven-release-files.txt;$(PublishDir)**/*.pdb;$(PublishDir)**/*.pfx;$(PublishDir)**/*.cer" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(PublishDir)raven-release-files.txt" Lines="@(_SelfUpdateFiles->'%(RecursiveDir)%(Filename)%(Extension)')" Overwrite="true" Encoding="UTF-8" />
+  </Target>
 </Project>

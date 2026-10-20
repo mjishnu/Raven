@@ -60,6 +60,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<StoreSearchService>();
         services.AddSingleton<UpdateChecker>();
         services.AddSingleton<UpdateSessionLock>();
+        services.AddSingleton<SelfUpdateFiles>();
 
         // Download / install pipeline (the host registers IDownloadRecordStore)
         services.AddSingleton<DownloadPlanner>();

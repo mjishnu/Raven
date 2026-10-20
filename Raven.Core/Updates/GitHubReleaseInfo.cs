@@ -1,4 +1,4 @@
-namespace Raven.Services;
+namespace Raven.Core.Updates;
 
 public sealed record GitHubReleaseInfo(
     string TagName,
@@ -7,7 +7,8 @@ public sealed record GitHubReleaseInfo(
     string AssetName,
     string DownloadUrl,
     bool IsPreRelease = false,
-    bool IsCurrentPreRelease = false
+    bool IsCurrentPreRelease = false,
+    string? Digest = null
 )
 {
     /// <summary>
@@ -22,7 +23,7 @@ public sealed record GitHubReleaseInfo(
                 return true;
 
             if (LatestVersion is null || CurrentVersion is null)
-                return false;
+                return true;
 
             // Current build is a pre-release (e.g. 1.0.0.1-beta) with the same
             // numeric version as the latest stable → should upgrade.
