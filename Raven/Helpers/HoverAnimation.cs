@@ -1,6 +1,7 @@
 using System.Numerics;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Hosting;
 
 namespace Raven.Helpers;
 
@@ -26,8 +27,9 @@ internal static class HoverAnimation
 
         if (sender is FrameworkElement element)
         {
-            element.CenterPoint = new Vector3((float)(element.ActualWidth / 2.0), (float)(element.ActualHeight / 2.0), 1f);
-            element.StartAnimation(animation);
+            var visual = ElementCompositionPreview.GetElementVisual(element);
+            visual.CenterPoint = new Vector3((float)(element.ActualWidth / 2.0), (float)(element.ActualHeight / 2.0), 1f);
+            visual.StartAnimation("Scale", animation);
         }
     }
 }

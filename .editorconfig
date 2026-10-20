@@ -129,7 +129,7 @@ dotnet_diagnostic.CA1707.severity = none
 # Process-owned async semaphore never allocates AvailableWaitHandle; concurrent store users share its lifetime.
 dotnet_diagnostic.CA1001.severity = none
 
-[Raven/{ViewModels/AppViewModel,ViewModels/AdvancedSearchViewModel,ViewModels/BundlesViewModel,ViewModels/UpdatesViewModel,Views/AppPage.xaml,Helpers/DotsAnimation}.cs]
+[Raven/{ViewModels/AppViewModel,ViewModels/AdvancedSearchViewModel,ViewModels/BundlesViewModel,ViewModels/UpdatesViewModel,Views/AppPage.xaml}.cs]
 # Cancellation sources follow navigation, Stop/Cleanup or singleton job lifetime, rather than IDisposable activation.
 dotnet_diagnostic.CA1001.severity = none
 

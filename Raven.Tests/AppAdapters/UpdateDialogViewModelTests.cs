@@ -1,5 +1,6 @@
 using Raven.Contracts.Services;
 using Raven.Services;
+using Raven.Tests.Settings;
 using Raven.ViewModels;
 
 namespace Raven.Tests.AppAdapters;
@@ -33,7 +34,7 @@ public sealed class UpdateDialogViewModelTests
     public async Task ManualCheck_EndsInUpToDate()
     {
         var updater = new Updater { Result = Release(current: true) };
-        using var model = new UpdateDialogViewModel(updater, new Lifetime(), TestLocalizer.Instance, Microsoft.Extensions.Logging.Abstractions.NullLogger<UpdateDialogViewModel>.Instance);
+        using var model = new UpdateDialogViewModel(updater, new Lifetime(), TestLocalizer.Instance, new MemorySettingsStore(), Microsoft.Extensions.Logging.Abstractions.NullLogger<UpdateDialogViewModel>.Instance);
         await model.PrepareAsync();
         Assert.Equal(UpdateDialogState.UpToDate, model.State);
         Assert.Equal(1, updater.Checks);
@@ -43,7 +44,7 @@ public sealed class UpdateDialogViewModelTests
     public async Task PrefetchedRelease_UsesTheSameFlowWithoutAnotherCheck()
     {
         var updater = new Updater();
-        using var model = new UpdateDialogViewModel(updater, new Lifetime(), TestLocalizer.Instance, Microsoft.Extensions.Logging.Abstractions.NullLogger<UpdateDialogViewModel>.Instance);
+        using var model = new UpdateDialogViewModel(updater, new Lifetime(), TestLocalizer.Instance, new MemorySettingsStore(), Microsoft.Extensions.Logging.Abstractions.NullLogger<UpdateDialogViewModel>.Instance);
         await model.PrepareAsync(Release());
         Assert.Equal(UpdateDialogState.Available, model.State);
         Assert.Equal(0, updater.Checks);
@@ -51,7 +52,7 @@ public sealed class UpdateDialogViewModelTests
     [Fact]
     public async Task CancelDownload_ReturnsToAvailable_WithoutExiting()
     {
-        using var model = new UpdateDialogViewModel(new Updater(), new Lifetime(), TestLocalizer.Instance,
+        using var model = new UpdateDialogViewModel(new Updater(), new Lifetime(), TestLocalizer.Instance, new MemorySettingsStore(),
             Microsoft.Extensions.Logging.Abstractions.NullLogger<UpdateDialogViewModel>.Instance);
         await model.PrepareAsync(Release());
         var downloading = model.PrimaryActionCommand.ExecuteAsync(null);
@@ -65,9 +66,22 @@ public sealed class UpdateDialogViewModelTests
     public async Task FailedCheck_ShowsErrorAndAllowsRetry()
     {
         using var model = new UpdateDialogViewModel(new Updater { Failure = new IOException("offline") },
-            new Lifetime(), TestLocalizer.Instance, Microsoft.Extensions.Logging.Abstractions.NullLogger<UpdateDialogViewModel>.Instance);
+            new Lifetime(), TestLocalizer.Instance, new MemorySettingsStore(), Microsoft.Extensions.Logging.Abstractions.NullLogger<UpdateDialogViewModel>.Instance);
         await model.PrepareAsync();
         Assert.Equal(UpdateDialogState.Error, model.State);
         Assert.True(model.PrimaryActionCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task StartupPreference_LoadsWithTheDialogAndSavesWhenChanged()
+    {
+        var settings = new MemorySettingsStore();
+        settings.Values[RavenSettings.CheckForAppUpdatesOnStartup.Key] = false;
+        using var model = new UpdateDialogViewModel(new Updater(), new Lifetime(), TestLocalizer.Instance, settings,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<UpdateDialogViewModel>.Instance);
+        await model.PrepareAsync(Release());
+        Assert.False(model.CheckOnStartup);
+        model.CheckOnStartup = true;
+        Assert.Equal(true, settings.Values[RavenSettings.CheckForAppUpdatesOnStartup.Key]);
     }
 }

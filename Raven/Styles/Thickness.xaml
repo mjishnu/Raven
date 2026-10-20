@@ -8,5 +8,8 @@
     <Thickness x:Key="NavigationViewHeaderMargin">56,34,0,0</Thickness>
     <Thickness x:Key="NavigationViewPageContentMargin">56,0,56,0</Thickness>
 
-    
+    <CornerRadius x:Key="CardImageCornerRadius">8,8,0,0</CornerRadius>
+    <x:Double x:Key="PageSectionSpacing">16</x:Double>
+    <x:Double x:Key="ControlContentSpacing">8</x:Double>
+    <Thickness x:Key="CardContentPadding">16</Thickness>
 </ResourceDictionary>

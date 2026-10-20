@@ -3,194 +3,111 @@
   x:Class="Raven.Views.Shared.CardViewControl"
   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-  xmlns:layout="using:Raven.layouts"
-  xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
   xmlns:model="using:StoreListings.Library"
   xmlns:shared="using:Raven.Views.Shared"
 >
   <UserControl.Resources>
     <ResourceDictionary>
       <!--  Layout definition for ItemsRepeater  -->
-      <layout:VirtualGridLayout
-        x:Key="VirtualGridLayout"
+      <UniformGridLayout
+        x:Key="CardGridLayout"
         ItemsJustification="SpaceEvenly"
         ItemsStretch="Fill"
-        MinColumnSpacing="17"
+        MinColumnSpacing="{StaticResource PageSectionSpacing}"
         MinItemHeight="224"
         MinItemWidth="191"
         MinRowSpacing="32"
       />
-      <SolidColorBrush
-        x:Key="SimpleCardBackgroundBrush"
-        Color="{ThemeResource CardBackgroundFillColorDefault}"
-      />
       <!--  DataTemplate section  (x:bind card itself via tag)  -->
       <DataTemplate x:Key="NormalItemTemplate" x:DataType="model:Card">
-        <ItemContainer
-          PointerEntered="Element_PointerEntered"
-          PointerExited="Element_PointerExited"
-          Tag="{x:Bind}"
-          Tapped="Card_Tapped"
-        >
-          <Grid
-            HorizontalAlignment="Stretch"
-            VerticalAlignment="Stretch"
-            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-            BorderThickness="1"
-            CornerRadius="8"
-          >
-            <Grid.RowDefinitions>
-              <RowDefinition Height="4*" />
-              <RowDefinition Height="3*" />
-            </Grid.RowDefinitions>
-            <!--  Top section with image and background  -->
-            <Border Background="{x:Bind Image.BackgroundColor}" CornerRadius="8,8,0,0">
-              <Grid>
-                <Image Stretch="Fill">
-                  <Image.Source>
-                    <BitmapImage
-                      DecodePixelWidth="191"
-                      UriSource="{x:Bind Image.Url, Converter={StaticResource StringToUriConverter}}"
-                    />
-                  </Image.Source>
-                </Image>
-                <Rectangle Fill="{ThemeResource AcrylicBackgroundFillColorDefaultBrush}" />
-                <Border
-                  Width="80"
-                  Height="80"
-                  HorizontalAlignment="Center"
-                  VerticalAlignment="Center"
-                  Background="{x:Bind Image.BackgroundColor}"
-                  CornerRadius="10"
-                >
-                  <Image Stretch="Fill">
-                    <Image.Source>
-                      <!--  Must match the background's DecodePixelWidth (191) exactly so XAML's
-                            decoded-image cache shares one decode per URI instead of decoding the
-                            same image twice per card; the compositor downscales to the 80px box.  -->
-                      <BitmapImage
-                        DecodePixelWidth="191"
-                        UriSource="{x:Bind Image.Url, Converter={StaticResource StringToUriConverter}}"
-                      />
-                    </Image.Source>
-                  </Image>
-                </Border>
-              </Grid>
-            </Border>
-            <!--  Bottom section with text and rating  -->
-            <StackPanel Grid.Row="1" Padding="10">
-              <TextBlock
-                Height="50"
-                MaxLines="2"
-                Style="{StaticResource BodyStrongTextBlockStyle}"
-                Text="{x:Bind Title}"
-                TextTrimming="CharacterEllipsis"
-                TextWrapping="Wrap"
-              />
-              <Grid Height="50">
-                <!--  Rating section  -->
-                <StackPanel
-                  HorizontalAlignment="Left"
-                  VerticalAlignment="Top"
-                  Orientation="Horizontal"
-                  Visibility="{x:Bind AverageRating, Converter={StaticResource HideElementConverter}}"
-                >
-                  <TextBlock
-                    FontSize="13"
-                    Style="{StaticResource CaptionTextBlockStyle}"
-                    Text="{x:Bind AverageRating, Converter={StaticResource OneDecimalPlaceConverter}}"
-                  />
-                  <TextBlock Margin="4,0,0,0" FontSize="13" Foreground="#FFB900" Text="★" />
-                </StackPanel>
-                <!--  Price section  -->
-                <Border
-                  Padding="6,4"
-                  HorizontalAlignment="Right"
-                  VerticalAlignment="Top"
-                  Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
-                  CornerRadius="5"
-                  Visibility="{x:Bind DisplayPrice, Converter={StaticResource HideElementConverter}}"
-                >
-                  <TextBlock
-                    FontSize="13"
-                    Style="{StaticResource CaptionTextBlockStyle}"
-                    Text="{x:Bind DisplayPrice}"
-                  />
-                </Border>
-              </Grid>
-            </StackPanel>
-          </Grid>
-        </ItemContainer>
+        <shared:CardTile Card="{x:Bind}" Invoked="Card_Invoked" />
       </DataTemplate>
     </ResourceDictionary>
   </UserControl.Resources>
   <!--  Root is a plain overlay Grid: content + centered loading/error overlays.  -->
   <Grid>
       <!--  Loading State  -->
-      <StackPanel
-        x:Name="LoadingOverlay"
-        HorizontalAlignment="Center"
-        VerticalAlignment="Center"
-        Opacity="0.9"
-        Visibility="{x:Bind ViewModel.IsLoading, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}"
-      >
-        <ProgressRing Width="50" Height="50" Background="LightGray" IsActive="True" />
-        <StackPanel
-          Margin="23,12,0,0"
-          HorizontalAlignment="Center"
-          Orientation="Horizontal"
-          Spacing="0"
-        >
-          <TextBlock x:Uid="CardView_Loading" />
-          <TextBlock x:Name="LoadingDotsText" Width="24" HorizontalTextAlignment="Left" Text="." />
-        </StackPanel>
-      </StackPanel>
+      <shared:LoadingIndicator x:Name="LoadingOverlay" x:Uid="CardView_Loading"
+          HorizontalAlignment="Center" VerticalAlignment="Center"
+          IsActive="{x:Bind ViewModel.IsLoading, Mode=OneWay}"
+          Visibility="{x:Bind ViewModel.IsLoading, Mode=OneWay}" />
       <!--  Error State  -->
       <shared:ErrorPanelControl
         x:Name="ErrorPanel"
         Title="{x:Bind ViewModel.ErrorTitle, Mode=OneWay}"
         Subtitle="{x:Bind ViewModel.ErrorSubtitle, Mode=OneWay}"
         Glyph="{x:Bind ViewModel.ErrorGlyph, Mode=OneWay}"
-        Visibility="{x:Bind ViewModel.HasError, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+        Visibility="{x:Bind ViewModel.HasError, Mode=OneWay}" />
       <!--  Content State: one ScrollViewer hosts header + virtualized ItemsRepeater + inline loader.
             ItemsRepeater virtualizes off this ScrollViewer's effective viewport, so the header is
             scroll content (scrolls away) and the loader sits inline below the cards.  -->
       <ScrollViewer
         x:Name="Scroller"
-        Visibility="{x:Bind ViewModel.IsContentVisible, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}"
+        Visibility="{x:Bind ViewModel.IsContentVisible, Mode=OneWay}"
         HorizontalScrollBarVisibility="Disabled"
         HorizontalScrollMode="Disabled"
+        VerticalAnchorRatio="0"
         VerticalScrollBarVisibility="Auto"
       >
         <StackPanel x:Name="ScrollContent">
         <!--  Header Section (scrolls away)  -->
         <StackPanel x:Name="HeaderPanel" Margin="56,24,56,24">
-          <Grid Margin="0,0,0,27" HorizontalAlignment="Stretch">
+          <Grid Margin="0,0,0,28" HorizontalAlignment="Stretch">
             <TextBlock
               x:Name="HeaderTitle"
               HorizontalAlignment="Left"
-              FontSize="24"
-              Style="{ThemeResource SubtitleTextBlockStyle}"
+              Style="{StaticResource TitleTextBlockStyle}"
               Text="{x:Bind HeaderText, Mode=OneWay}"
             />
-            <Button
+            <ToggleButton
               x:Name="FilterBtn"
+              x:Uid="CardView_FilterToggle"
               HorizontalAlignment="Right"
-              Background="Transparent"
-              BorderThickness="0"
-              Click="FilterBtn_Click"
-              PointerEntered="FilterButton_PointerEntered"
-              PointerExited="FilterButton_PointerExited"
+              IsChecked="False"
             >
+              <!--  A plain transparent button that shows a border on hover and a card fill while
+                    the filter panel is open; never the accent fill of a checked ToggleButton.  -->
+              <ToggleButton.Resources>
+                <ResourceDictionary>
+                  <ResourceDictionary.ThemeDictionaries>
+                    <ResourceDictionary x:Key="Light">
+                      <StaticResource x:Key="ToggleButtonBackground" ResourceKey="SubtleFillColorTransparentBrush" />
+                      <StaticResource x:Key="ToggleButtonBorderBrush" ResourceKey="SubtleFillColorTransparentBrush" />
+                      <StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="CardBackgroundFillColorDefaultBrush" />
+                      <StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver" ResourceKey="ControlFillColorSecondaryBrush" />
+                      <StaticResource x:Key="ToggleButtonBackgroundCheckedPressed" ResourceKey="ControlFillColorTertiaryBrush" />
+                      <StaticResource x:Key="ToggleButtonBorderBrushChecked" ResourceKey="ControlElevationBorderBrush" />
+                      <StaticResource x:Key="ToggleButtonBorderBrushCheckedPointerOver" ResourceKey="ControlElevationBorderBrush" />
+                      <StaticResource x:Key="ToggleButtonBorderBrushCheckedPressed" ResourceKey="ControlStrokeColorDefaultBrush" />
+                      <StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="TextFillColorPrimaryBrush" />
+                      <StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver" ResourceKey="TextFillColorPrimaryBrush" />
+                      <StaticResource x:Key="ToggleButtonForegroundCheckedPressed" ResourceKey="TextFillColorSecondaryBrush" />
+                    </ResourceDictionary>
+                    <ResourceDictionary x:Key="Dark">
+                      <StaticResource x:Key="ToggleButtonBackground" ResourceKey="SubtleFillColorTransparentBrush" />
+                      <StaticResource x:Key="ToggleButtonBorderBrush" ResourceKey="SubtleFillColorTransparentBrush" />
+                      <StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="CardBackgroundFillColorDefaultBrush" />
+                      <StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver" ResourceKey="ControlFillColorSecondaryBrush" />
+                      <StaticResource x:Key="ToggleButtonBackgroundCheckedPressed" ResourceKey="ControlFillColorTertiaryBrush" />
+                      <StaticResource x:Key="ToggleButtonBorderBrushChecked" ResourceKey="ControlElevationBorderBrush" />
+                      <StaticResource x:Key="ToggleButtonBorderBrushCheckedPointerOver" ResourceKey="ControlElevationBorderBrush" />
+                      <StaticResource x:Key="ToggleButtonBorderBrushCheckedPressed" ResourceKey="ControlStrokeColorDefaultBrush" />
+                      <StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="TextFillColorPrimaryBrush" />
+                      <StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver" ResourceKey="TextFillColorPrimaryBrush" />
+                      <StaticResource x:Key="ToggleButtonForegroundCheckedPressed" ResourceKey="TextFillColorSecondaryBrush" />
+                    </ResourceDictionary>
+                    <ResourceDictionary x:Key="HighContrast" />
+                  </ResourceDictionary.ThemeDictionaries>
+                </ResourceDictionary>
+              </ToggleButton.Resources>
               <Grid>
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="Auto" />
                   <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <StackPanel Grid.Column="0" VerticalAlignment="Center" Orientation="Horizontal">
-                  <FontIcon FontSize="14" Glyph="" />
-                  <TextBlock x:Uid="CardView_Filters" Margin="7,0,0,0" FontSize="14" />
+                  <FontIcon FontSize="14" Glyph="&#xE71C;" />
+                  <TextBlock x:Uid="CardView_Filters" Margin="8,0,0,0" />
                 </StackPanel>
                 <FontIcon
                   x:Name="FilterBtnArrow"
@@ -198,10 +115,10 @@
                   Margin="20,0,0,0"
                   HorizontalAlignment="Right"
                   FontSize="14"
-                  Glyph=""
+                  Glyph="&#xE972;"
                 />
               </Grid>
-            </Button>
+            </ToggleButton>
           </Grid>
           <!--  Filter Panel  -->
           <StackPanel
@@ -209,8 +126,8 @@
             Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
             BorderBrush="{ThemeResource ControlElevationBorderBrush}"
             BorderThickness="0.7"
-            CornerRadius="8"
-            Visibility="Collapsed"
+            CornerRadius="{ThemeResource OverlayCornerRadius}"
+            Visibility="{x:Bind FilterBtn.IsChecked.Value, Mode=OneWay}"
           >
             <Grid>
               <Grid.ColumnDefinitions>
@@ -219,22 +136,24 @@
               </Grid.ColumnDefinitions>
               <ComboBox
                 x:Name="FilterBox1"
+                x:Uid="CardView_FilterCategory"
                 Grid.Column="0"
-                Margin="39,27,13,0"
+                Margin="40,28,12,0"
                 HorizontalAlignment="Stretch"
                 ItemsSource="{x:Bind ViewModel.ItemSourceFilter1, Mode=OneWay}"
                 SelectedIndex="{x:Bind ViewModel.Filter1Index, Mode=TwoWay}"
               />
               <ComboBox
                 x:Name="FilterBox2"
+                x:Uid="CardView_FilterSort"
                 Grid.Column="1"
-                Margin="0,27,39,0"
+                Margin="0,28,40,0"
                 HorizontalAlignment="Stretch"
                 ItemsSource="{x:Bind ViewModel.ItemSourceFilter2, Mode=OneWay}"
                 SelectedIndex="{x:Bind ViewModel.Filter2Index, Mode=TwoWay}"
               />
             </Grid>
-            <Grid Margin="39,25,39,25">
+            <Grid Margin="40,24,40,24">
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="*" />
@@ -254,7 +173,7 @@
           Margin="56,0,56,0"
           ItemTemplate="{StaticResource NormalItemTemplate}"
           ItemsSource="{x:Bind ViewModel.Cards, Mode=OneWay}"
-          Layout="{StaticResource VirtualGridLayout}"
+          Layout="{StaticResource CardGridLayout}"
         />
         <!--  Inline Load-More Indicator (in-flow, directly below the cards)  -->
         <ProgressRing
@@ -263,9 +182,9 @@
           Height="30"
           Margin="0,12"
           HorizontalAlignment="Center"
-          Background="LightGray"
+          Background="{ThemeResource ControlStrongStrokeColorDefaultBrush}"
           IsActive="True"
-          Visibility="{x:Bind ViewModel.IsLoadingMore, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}"
+          Visibility="{x:Bind ViewModel.IsLoadingMore, Mode=OneWay}"
         />
         </StackPanel>
       </ScrollViewer>
@@ -274,22 +193,20 @@
         x:Name="NoResultsPanel"
         HorizontalAlignment="Center"
         VerticalAlignment="Center"
-        Visibility="{x:Bind ViewModel.IsEmptyVisible, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}"
+        Visibility="{x:Bind ViewModel.IsEmptyVisible, Mode=OneWay}"
       >
-        <FontIcon FontSize="42" Glyph="" />
+        <FontIcon FontSize="42" Glyph="&#xE72C;" />
         <TextBlock
           x:Uid="CardView_NoResults_Title"
           Margin="0,8,0,8"
           HorizontalAlignment="Center"
           VerticalAlignment="Center"
-          FontSize="24"
           Style="{StaticResource TitleTextBlockStyle}"
         />
         <TextBlock
           x:Uid="CardView_NoResults_Subtitle"
           HorizontalAlignment="Center"
           VerticalAlignment="Center"
-          FontSize="16"
         />
       </StackPanel>
     </Grid>

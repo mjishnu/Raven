@@ -26,6 +26,46 @@ public sealed class UpdatesViewModelTests : IDisposable
         _model = CreateModel(_downloads);
     }
 
+    [Fact]
+    public void GroupedRows_FollowAddsMovesRemovalsAndReset_WithoutCopyingJobs()
+    {
+        var first = new UpdateItem(TestLocalizer.Instance) { ProductId = "first" };
+        var second = new UpdateItem(TestLocalizer.Instance) { ProductId = "second" };
+        _model.AvailableUpdates.Add(first);
+        _model.AvailableUpdates.Add(second);
+        _model.AvailableUpdates.Move(1, 0);
+        Assert.Equal([second, first], _model.Sections.SelectMany(x => x)
+            .Where(x => x.IsSelectable).Select(x => x.Item));
+        _model.AvailableUpdates.Remove(first);
+        Assert.Same(second, Assert.Single(_model.Sections.SelectMany(x => x)).Item);
+
+        _model.AvailableUpdates.Clear();
+        var completed = new UpdateItem(TestLocalizer.Instance) { Status = DownloadStatus.Completed };
+        _model.CompletedUpdates.Add(completed);
+        var failed = _downloads.GetDownload("a")!;
+        _model.FailedUpdates.Add(failed);
+        var rows = _model.Sections.SelectMany(x => x).ToArray();
+        Assert.Same(completed, Assert.Single(rows, x => x.Item is not null).Item);
+        Assert.Same(failed, Assert.Single(rows, x => x.Failure is not null).Failure);
+        Assert.All(rows, row => Assert.False(row.IsSelectable));
+        _model.CompletedUpdates.Clear();
+        _model.FailedUpdates.Clear();
+        Assert.Empty(_model.Sections.SelectMany(x => x));
+    }
+
+    [Fact]
+    public void GroupedRows_CheckingHidesRows_ThenRestoresTheirLiveModels()
+    {
+        var item = new UpdateItem(TestLocalizer.Instance) { ProductId = "original" };
+        _model.AvailableUpdates.Add(item);
+        Assert.Same(item, Assert.Single(_model.Sections.SelectMany(x => x)).Item);
+        _model.IsChecking = true;
+        Assert.Empty(_model.Sections.SelectMany(x => x));
+        Assert.Same(item, Assert.Single(_model.AvailableUpdates));
+        _model.IsChecking = false;
+        Assert.Same(item, Assert.Single(_model.Sections.SelectMany(x => x)).Item);
+    }
+
     // Without a batch service only the download subscriptions and cancel logic are exercised.
     private UpdatesViewModel CreateModel(DownloadManagerService downloads, BatchUpdateService? batch = null) =>
         new(null!, new TestLocale(), null!, batch!, downloads, _dispatcher, NullLogger<UpdatesViewModel>.Instance, TestLocalizer.Instance);

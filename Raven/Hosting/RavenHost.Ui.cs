@@ -60,7 +60,6 @@ public static partial class RavenHost
         services.AddTransient<AppearanceSettingsViewModel>();
         services.AddTransient<StoreSettingsViewModel>();
         services.AddTransient<ArchitectureSettingsViewModel>();
-        services.AddTransient<AppUpdateSettingsViewModel>();
         services.AddTransient<StorageSettingsViewModel>();
 
         // Singletons: state (and running work) that survives navigating away.

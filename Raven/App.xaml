@@ -9,19 +9,14 @@
       <ResourceDictionary.MergedDictionaries>
         <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
         <ResourceDictionary Source="/Styles/Thickness.xaml" />
+        <ResourceDictionary Source="/Styles/Controls.xaml" />
         <ResourceDictionary Source="/Styles/MenuFlyoutItemStyles.xaml" />
       </ResourceDictionary.MergedDictionaries>
-      <converters:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter" />
       <converters:InverseBoolToVisibilityConverter x:Key="InverseBoolToVisibilityConverter" />
       <converters:HideElementConverter x:Key="HideElementConverter" />
       <converters:OneDecimalPlaceConverter x:Key="OneDecimalPlaceConverter" />
       <converters:ProgressToPercentTextConverter x:Key="ProgressToPercentTextConverter" />
       <converters:StringToUriConverter x:Key="StringToUriConverter" />
-      <converters:DownloadStatusToVisibilityConverter x:Key="DownloadStatusToVisibilityConverter" />
-      <converters:DownloadDetailsStatusToVisibilityConverter x:Key="DownloadDetailsStatusToVisibilityConverter" />
-      <converters:NotDownloadingStatusToVisibilityConverter x:Key="NotDownloadingStatusToVisibilityConverter" />
-      <converters:InstallingStatusToVisibilityConverter x:Key="InstallingStatusToVisibilityConverter" />
-      <converters:DownloadStatusToIndeterminateConverter x:Key="DownloadStatusToIndeterminateConverter" />
     </ResourceDictionary>
   </Application.Resources>
 </Application>

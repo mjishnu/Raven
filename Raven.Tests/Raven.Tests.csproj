@@ -38,6 +38,7 @@
 		<Compile Include="..\Raven\Models\DownloadItem.cs" Link="AppAdapters\DownloadItem.cs" />
 		<Compile Include="..\Raven\Models\AppInfo.cs" Link="AppAdapters\AppInfo.cs" />
 		<Compile Include="..\Raven\Models\UpdateItem.cs" Link="AppAdapters\UpdateItem.cs" />
+		<Compile Include="..\Raven\Models\UpdateSection.cs" Link="AppAdapters\UpdateSection.cs" />
 		<Compile Include="..\Raven\Services\BatchUpdateService.cs" Link="AppAdapters\BatchUpdateService.cs" />
 		<Compile Include="..\Raven\Services\DownloadItemJobReporter.cs" Link="AppAdapters\DownloadItemJobReporter.cs" />
 		<Compile Include="..\Raven\Services\DownloadManagerService.cs" Link="AppAdapters\DownloadManagerService.cs" />

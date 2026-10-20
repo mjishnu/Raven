@@ -2,13 +2,31 @@
     x:Class="Raven.Views.InstallationsPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Raven.Views"
+    xmlns:shared="using:Raven.Views.Shared"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
-    <ScrollViewer
+    <ScrollViewer x:Name="InstallationsScroller"
         VerticalScrollBarVisibility="Auto"
         VerticalScrollMode="Auto">
-        <Grid Margin="{StaticResource NavigationViewPageContentMargin}" RowSpacing="16">
+        <Grid Margin="{StaticResource NavigationViewPageContentMargin}" RowSpacing="{StaticResource PageSectionSpacing}">
+            <VisualStateManager.VisualStateGroups>
+                <VisualStateGroup>
+                    <VisualState x:Name="Compact">
+                        <VisualState.StateTriggers><AdaptiveTrigger MinWindowWidth="0" /></VisualState.StateTriggers>
+                        <VisualState.Setters><Setter Target="DropZoneIcon.FontSize" Value="28" /><Setter Target="DropZoneText.FontSize" Value="16" /></VisualState.Setters>
+                    </VisualState>
+                    <VisualState x:Name="Medium">
+                        <VisualState.StateTriggers><AdaptiveTrigger MinWindowWidth="500" /></VisualState.StateTriggers>
+                        <VisualState.Setters><Setter Target="DropZoneIcon.FontSize" Value="36" /><Setter Target="DropZoneText.FontSize" Value="18" /></VisualState.Setters>
+                    </VisualState>
+                    <VisualState x:Name="Wide">
+                        <VisualState.StateTriggers><AdaptiveTrigger MinWindowWidth="900" /></VisualState.StateTriggers>
+                        <VisualState.Setters><Setter Target="DropZoneIcon.FontSize" Value="44" /><Setter Target="DropZoneText.FontSize" Value="20" /></VisualState.Setters>
+                    </VisualState>
+                </VisualStateGroup>
+            </VisualStateManager.VisualStateGroups>
             <!--  Rows: 0=title, 1=drop zone (fills), 2=progress, 3=file window + Install, 4=advanced + dependencies  -->
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
@@ -26,7 +44,7 @@
                 <TextBlock
                     x:Uid="InstallationsPage_Header"
                     Grid.Column="0"
-                    Style="{ThemeResource TitleTextBlockStyle}" />
+                    Style="{StaticResource TitleTextBlockStyle}" />
                 <Button
                     x:Name="MoreOptionsButton"
                     x:Uid="InstallationsPage_MoreOptionsBtn"
@@ -51,7 +69,7 @@
                                     <Setter Property="Background" Value="{ThemeResource AcrylicBackgroundFillColorDefaultBrush}" />
                                 </Style>
                             </MenuFlyout.MenuFlyoutPresenterStyle>
-                            <ToggleMenuFlyoutItem
+                            <ToggleMenuFlyoutItem x:Name="AdvancedInstall"
                                 x:Uid="InstallationsPage_AdvancedInstall"
                                 IsChecked="{x:Bind ViewModel.AdvancedInstallEnabled, Mode=TwoWay}"
                                 IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}"
@@ -62,7 +80,7 @@
             </Grid>
             <!--  Drag-and-drop button (fills the focal area); also opens the file picker on click  -->
             <Button
-                x:Name="DropZoneButton"
+                x:Name="DropZoneButton" x:Uid="InstallationsPage_DropZoneButton"
                 Grid.Row="1"
                 MinHeight="200"
                 Padding="24"
@@ -73,7 +91,7 @@
                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                 BorderThickness="1"
                 Click="DropZoneButton_Click"
-                CornerRadius="8"
+                CornerRadius="{ThemeResource OverlayCornerRadius}"
                 DragOver="DropZone_DragOver"
                 Drop="DropZone_Drop"
                 IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}">
@@ -85,23 +103,23 @@
                         x:Name="DropZoneIcon"
                         FontFamily="{StaticResource SymbolThemeFontFamily}"
                         FontSize="36"
-                        Glyph="" />
+                        Glyph="&#xE710;" />
                     <TextBlock
                         x:Name="DropZoneText"
                         x:Uid="InstallationsPage_DropZone"
                         HorizontalAlignment="Center"
                         TextAlignment="Center"
-                        TextWrapping="Wrap"
-                        FontSize="18" />
+                        TextWrapping="Wrap" />
                 </StackPanel>
             </Button>
             <!--  Progress: below the drop zone, just above the Install row; shown only while installing.  -->
             <StackPanel
                 Grid.Row="2"
-                Spacing="6"
+                Spacing="{StaticResource ControlContentSpacing}"
                 Visibility="{x:Bind ViewModel.IsInstalling, Mode=OneWay}">
-                <TextBlock
+                <shared:AnimatedEllipsis
                     x:Name="ProgressStatusText"
+                    IsActive="{x:Bind ViewModel.IsInstalling, Mode=OneWay}"
                     x:Uid="InstallationsPage_Installing"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 <Grid>
@@ -118,18 +136,18 @@
                         Margin="12,0,0,0"
                         VerticalAlignment="Center"
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                        Style="{ThemeResource CaptionTextBlockStyle}"
+                        Style="{StaticResource CaptionTextBlockStyle}"
                         Text="{x:Bind ViewModel.ProgressPercent, Mode=OneWay, Converter={StaticResource ProgressToPercentTextConverter}}" />
                 </Grid>
             </StackPanel>
             <!--  Path row: TextBox (read-only) with inline Clear (X), and Install (disabled if no path)  -->
-            <Grid Grid.Row="3" ColumnSpacing="8">
+            <Grid Grid.Row="3" ColumnSpacing="{StaticResource ControlContentSpacing}">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <!--  TextBox with refined right padding to avoid overlap with ClearButton  -->
-                <TextBox
+                <TextBox x:Name="FileText"
                     x:Uid="InstallationsPage_FileText"
                     Grid.Column="0"
                     MinHeight="40"
@@ -140,7 +158,7 @@
                     IsReadOnly="True"
                     Text="{x:Bind ViewModel.SelectedPackagePath, Mode=OneWay, TargetNullValue=''}" />
                 <!--  Clear button overlaid inside TextBox area  -->
-                <Button
+                <Button x:Name="ClearBtn"
                     x:Uid="InstallationsPage_ClearBtn"
                     Grid.Column="0"
                     Width="40"
@@ -168,21 +186,27 @@
                     Height="40"
                     MinWidth="100"
                     Command="{x:Bind ViewModel.InstallCommand}"
-                    Style="{ThemeResource AccentButtonStyle}" />
+                    Style="{ThemeResource AccentButtonStyle}">
+                    <Grid>
+                        <TextBlock x:Uid="InstallationsPage_InstallLabel" x:Load="{x:Bind local:InstallationsPage.IsIdle(ViewModel.InstallResult), Mode=OneWay}" x:Name="InstallLabel" />
+                        <FontIcon Glyph="&#xE8FB;" x:Load="{x:Bind local:InstallationsPage.IsSuccess(ViewModel.InstallResult), Mode=OneWay}" x:Name="InstallSuccessIcon" />
+                        <FontIcon Glyph="&#xE711;" x:Load="{x:Bind local:InstallationsPage.IsFailure(ViewModel.InstallResult), Mode=OneWay}" x:Name="InstallFailureIcon" />
+                    </Grid>
+                </Button>
             </Grid>
             <!--  Install options (Row 4): advanced options + dependencies  -->
             <StackPanel
                 Grid.Row="4"
                 Margin="0,0,0,24"
-                Spacing="8">
+                Spacing="{StaticResource ControlContentSpacing}">
                 <!--  Advanced/unpackaged: custom install folder + loose-package options  -->
-                <StackPanel Spacing="8" Visibility="{x:Bind ViewModel.AdvancedInstallEnabled, Mode=OneWay}">
-                    <Grid ColumnSpacing="8">
+                <StackPanel Spacing="{StaticResource ControlContentSpacing}" Visibility="{x:Bind ViewModel.AdvancedInstallEnabled, Mode=OneWay}">
+                    <Grid ColumnSpacing="{StaticResource ControlContentSpacing}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <TextBox
+                        <TextBox x:Name="CustomFolder"
                             x:Uid="InstallationsPage_CustomFolder"
                             Grid.Column="0"
                             MinHeight="40"
@@ -193,7 +217,7 @@
                             IsReadOnly="True"
                             Text="{x:Bind ViewModel.CustomInstallFolder, Mode=OneWay, TargetNullValue=''}" />
                         <!--  Clear (X) overlaid inside the folder TextBox, mirroring the app-file Clear button  -->
-                        <Button
+                        <Button x:Name="ClearFolderBtn"
                             x:Uid="InstallationsPage_ClearFolderBtn"
                             Grid.Column="0"
                             Width="40"
@@ -213,7 +237,7 @@
                                 FontSize="14"
                                 Glyph="&#xE711;" />
                         </Button>
-                        <Button
+                        <Button x:Name="BrowseFolderBtn"
                             x:Uid="InstallationsPage_BrowseFolderBtn"
                             Grid.Column="1"
                             Height="40"
@@ -222,38 +246,38 @@
                             IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}" />
                     </Grid>
                     <!--  Removing the signature and skipping registration exclude each other.  -->
-                    <CheckBox
+                    <CheckBox x:Name="RemoveSignature"
                         x:Uid="InstallationsPage_RemoveSignature"
                         IsChecked="{x:Bind ViewModel.RemoveSignature, Mode=TwoWay}"
                         IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}"
                         Visibility="{x:Bind ViewModel.SkipRegistration, Mode=OneWay, Converter={StaticResource InverseBoolToVisibilityConverter}}" />
-                    <CheckBox
+                    <CheckBox x:Name="BypassRegistration"
                         x:Uid="InstallationsPage_BypassRegistration"
                         IsChecked="{x:Bind ViewModel.SkipRegistration, Mode=TwoWay}"
                         IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}"
                         Visibility="{x:Bind ViewModel.RemoveSignature, Mode=OneWay, Converter={StaticResource InverseBoolToVisibilityConverter}}" />
                     <StackPanel
                         Margin="24,0,0,0"
-                        Spacing="8"
+                        Spacing="{StaticResource ControlContentSpacing}"
                         Visibility="{x:Bind ViewModel.SkipRegistration, Mode=OneWay}">
-                        <CheckBox
+                        <CheckBox x:Name="CreateStartMenuShortcut"
                             x:Uid="InstallationsPage_CreateStartMenuShortcut"
                             IsChecked="{x:Bind ViewModel.CreateStartMenuShortcut, Mode=TwoWay}"
                             IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}" />
-                        <CheckBox
+                        <CheckBox x:Name="CreateDesktopShortcut"
                             x:Uid="InstallationsPage_CreateDesktopShortcut"
                             IsChecked="{x:Bind ViewModel.CreateDesktopShortcut, Mode=TwoWay}"
                             IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}" />
                     </StackPanel>
                 </StackPanel>
                 <!--  Dependencies: available in both normal and advanced install modes  -->
-                <CheckBox
+                <CheckBox x:Name="InstallDependenciesSeparately"
                     x:Uid="InstallationsPage_InstallDependenciesSeparately"
                     IsChecked="{x:Bind ViewModel.InstallDependenciesSeparately, Mode=TwoWay}"
                     IsEnabled="{x:Bind ViewModel.CanChooseDependencyMode, Mode=OneWay}"
                     Visibility="{x:Bind ViewModel.HasDependencies, Mode=OneWay}" />
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                    <Button
+                <StackPanel Orientation="Horizontal" Spacing="{StaticResource ControlContentSpacing}">
+                    <Button x:Name="SelectDependenciesBtn"
                         x:Uid="InstallationsPage_SelectDependenciesBtn"
                         Click="SelectDependenciesButton_Click"
                         IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}" />
@@ -263,7 +287,7 @@
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                         Text="{x:Bind ViewModel.DependenciesText, Mode=OneWay}" />
                     <!--  Clear all selected dependencies  -->
-                    <Button
+                    <Button x:Name="ClearDepsBtn"
                         x:Uid="InstallationsPage_ClearDepsBtn"
                         Width="32"
                         Height="32"

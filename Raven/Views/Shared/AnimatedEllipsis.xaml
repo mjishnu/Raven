@@ -1,0 +1,8 @@
+<UserControl x:Class="Raven.Views.Shared.AnimatedEllipsis"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!--  One wrapping text with the dots trailing its last word. The name stays the plain status
+        so Narrator doesn't re-read every dot.  -->
+  <TextBlock Style="{x:Bind TextStyle, Mode=OneWay}" TextWrapping="Wrap"
+      AutomationProperties.Name="{x:Bind Text, Mode=OneWay}"><Run Text="{x:Bind Text, Mode=OneWay}" /><Run x:Name="Dots" /></TextBlock>
+</UserControl>

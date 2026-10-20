@@ -5,45 +5,8 @@ namespace Raven.Converters;
 
 public partial class HideElementConverter : IValueConverter
 {
-    public object Convert(object value, Type targetType, object parameter, string language)
-    {
-        if (IsEmptyOrZero(value) || value is null)
-        {
-            return Visibility.Collapsed;
-        }
-
-        // If a parameter is provided, collapse when `value` matches the parameter.
-        // This keeps the original semantics (Visible when non-null) when parameter is not used.
-        if (parameter != null)
-        {
-            var paramText = parameter.ToString();
-            if (!string.IsNullOrWhiteSpace(paramText))
-            {
-                // Handle enum values (e.g. DownloadStatus.Pending) and raw strings.
-                if (value.GetType().IsEnum)
-                {
-                    if (
-                        string.Equals(
-                            value.ToString(),
-                            paramText,
-                            StringComparison.OrdinalIgnoreCase
-                        )
-                    )
-                    {
-                        return Visibility.Collapsed;
-                    }
-                }
-                else if (
-                    string.Equals(value.ToString(), paramText, StringComparison.OrdinalIgnoreCase)
-                )
-                {
-                    return Visibility.Collapsed;
-                }
-            }
-        }
-
-        return Visibility.Visible;
-    }
+    public object Convert(object value, Type targetType, object parameter, string language) =>
+        IsEmptyOrZero(value) ? Visibility.Collapsed : Visibility.Visible;
 
     private static bool IsEmptyOrZero(object value)
     {

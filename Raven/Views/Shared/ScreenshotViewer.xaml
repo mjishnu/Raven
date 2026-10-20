@@ -1,0 +1,56 @@
+<UserControl x:Class="Raven.Views.Shared.ScreenshotViewer"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Loaded="Viewer_Loaded" Unloaded="Viewer_Unloaded" PreviewKeyDown="Viewer_PreviewKeyDown">
+  <UserControl.Resources>
+    <!--  The transparent ring keeps a click on a disabled arrow from reaching the backdrop and closing the viewer.  -->
+    <Style x:Key="ArrowRingStyle" TargetType="Border">
+      <Setter Property="Width" Value="48" />
+      <Setter Property="Height" Value="48" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="CornerRadius" Value="24" />
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style x:Key="ArrowButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+      <Setter Property="Width" Value="48" />
+      <Setter Property="Height" Value="48" />
+      <Setter Property="CornerRadius" Value="24" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
+      <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+    </Style>
+  </UserControl.Resources>
+  <UserControl.KeyboardAccelerators>
+    <KeyboardAccelerator Key="Escape" Invoked="Close_Invoked" />
+    <KeyboardAccelerator Key="Left" Invoked="Previous_Invoked" />
+    <KeyboardAccelerator Key="Right" Invoked="Next_Invoked" />
+  </UserControl.KeyboardAccelerators>
+  <!--  A dark lightbox in either theme, so the close glyph and counter stay white.  -->
+  <Grid x:Name="BackdropSurface" Tapped="Backdrop_Tapped">
+    <Grid.Background>
+      <AcrylicBrush FallbackColor="#CC000000" TintColor="#000000" TintLuminosityOpacity="0.0" TintOpacity="0.7" />
+    </Grid.Background>
+    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+    <Button x:Name="CloseScreenshotButton" x:Uid="AppPage_LightboxClose" Margin="16"
+        HorizontalAlignment="Right" Click="Close_Click" Style="{StaticResource TransparentButtonStyle}">
+      <FontIcon FontSize="16" Foreground="White" Glyph="&#xE711;" />
+    </Button>
+    <Grid Grid.Row="1" Margin="16,0" ColumnSpacing="16">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+      <Border Style="{StaticResource ArrowRingStyle}">
+        <Button x:Name="PreviousScreenshotButton" x:Uid="AppPage_LightboxPrev" Click="Previous_Click" Style="{StaticResource ArrowButtonStyle}">
+          <FontIcon FontSize="16" Glyph="&#xE76B;" />
+        </Button>
+      </Border>
+      <Border Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center" CornerRadius="{ThemeResource OverlayCornerRadius}">
+        <Image x:Name="ScreenshotImage" MaxWidth="1100" MaxHeight="620" Stretch="Uniform" />
+      </Border>
+      <Border Grid.Column="2" Style="{StaticResource ArrowRingStyle}">
+        <Button x:Name="NextScreenshotButton" x:Uid="AppPage_LightboxNext" Click="Next_Click" Style="{StaticResource ArrowButtonStyle}">
+          <FontIcon FontSize="16" Glyph="&#xE76C;" />
+        </Button>
+      </Border>
+    </Grid>
+    <TextBlock x:Name="ScreenshotCounter" Grid.Row="2" Margin="16" HorizontalAlignment="Center" FontSize="14" Foreground="White" />
+  </Grid>
+</UserControl>

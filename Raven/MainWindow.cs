@@ -1,3 +1,4 @@
+using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml.Media;
 using Raven.Helpers;
 
@@ -9,6 +10,10 @@ public sealed partial class MainWindow : WindowEx
 {
     public MainWindow()
     {
+        ExtendsContentIntoTitleBar = true;
+        AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
+        // Device-independent pixels, so the limit follows display scaling (unlike the presenter's
+        // PreferredMinimum*, which are raw pixels).
         MinWidth = 500;
         MinHeight = 500;
         PersistenceId = "MainWindow";

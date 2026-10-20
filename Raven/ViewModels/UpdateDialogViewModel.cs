@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
 using Raven.Contracts.Services;
+using Raven.Helpers;
 using Raven.Services;
 
 namespace Raven.ViewModels;
@@ -9,7 +10,7 @@ namespace Raven.ViewModels;
 public enum UpdateDialogState { Checking, UpToDate, Available, Downloading, Error }
 
 public sealed partial class UpdateDialogViewModel(
-    IAppUpdater updater, IAppLifetime lifetime, ILocalizer localizer,
+    IAppUpdater updater, IAppLifetime lifetime, ILocalizer localizer, ISettingsStore settings,
     ILogger<UpdateDialogViewModel> logger) : ObservableObject, IDisposable
 {
     private CancellationTokenSource? _operation;
@@ -17,6 +18,7 @@ public sealed partial class UpdateDialogViewModel(
     private string _error = string.Empty;
     private bool _cancelled;
     private bool _closed;
+    private bool _preferenceLoaded;
     public Task Completion { get; private set; } = Task.CompletedTask;
 
     [ObservableProperty]
@@ -24,6 +26,10 @@ public sealed partial class UpdateDialogViewModel(
         nameof(IsBusy), nameof(IsDownloading), nameof(IsIndeterminate), nameof(CanAct))]
     [NotifyCanExecuteChangedFor(nameof(PrimaryActionCommand))]
     public partial UpdateDialogState State { get; private set; } = UpdateDialogState.UpToDate;
+
+    /// <summary>The "check for updates on startup" choice, shown in the dialog while it is idle.</summary>
+    [ObservableProperty]
+    public partial bool CheckOnStartup { get; set; } = true;
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ProgressText))]
     public partial int Progress { get; private set; }
@@ -53,19 +59,37 @@ public sealed partial class UpdateDialogViewModel(
         _ => localizer.Get(_cancelled ? "Settings_UpdaterCheckCanceledContent" : "Settings_UpdaterAlreadyLatestContent"),
     };
 
-    public Task PrepareAsync(GitHubReleaseInfo? release = null)
+    public async Task PrepareAsync(GitHubReleaseInfo? release = null)
     {
         _closed = false;
         _cancelled = false;
         _release = release;
         Progress = 0;
-        if (release is not null)
+        if (release is null)
+            Completion = CheckAsync();
+        else
         {
             State = release.IsUpToDate ? UpdateDialogState.UpToDate : UpdateDialogState.Available;
             OnPropertyChanged(nameof(Message));
-            return Completion = Task.CompletedTask;
+            Completion = Task.CompletedTask;
         }
-        return Completion = CheckAsync();
+        // Loaded alongside the check, so the dialog opens straight into "Checking".
+        await LoadStartupPreferenceAsync();
+        await Completion;
+    }
+
+    private async Task LoadStartupPreferenceAsync()
+    {
+        _preferenceLoaded = false;
+        try { CheckOnStartup = await settings.GetAsync(RavenSettings.CheckForAppUpdatesOnStartup); }
+        catch (Exception error) { logger.LogError(error, "Failed to read startup update preference"); }
+        _preferenceLoaded = true;
+    }
+
+    partial void OnCheckOnStartupChanged(bool value)
+    {
+        if (_preferenceLoaded)
+            _ = settings.SetAsync(RavenSettings.CheckForAppUpdatesOnStartup, value).RunAndLog(logger, "Save startup update preference");
     }
 
     [RelayCommand(CanExecute = nameof(CanAct))]

@@ -2,7 +2,6 @@ using System.ComponentModel;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Navigation;
 using Raven.Helpers;
 using Raven.ViewModels;
@@ -11,10 +10,9 @@ namespace Raven.Views;
 
 public sealed partial class AppPage : Page
 {
-    private const string ShareGlyph = "";
-    private const string ShareSuccessGlyph = "";
+    private const string ShareGlyph = "\uE72D";
+    private const string ShareSuccessGlyph = "\uE73E";
 
-    private readonly DotsAnimation _loadingDots = new();
     private CancellationTokenSource? _shareIconResetCts;
     private int _lightboxIndex;
 
@@ -36,27 +34,18 @@ public sealed partial class AppPage : Page
     protected override void OnNavigatedFrom(NavigationEventArgs e)
     {
         base.OnNavigatedFrom(e);
+        Bindings.StopTracking();
+        ScreenshotRepeater.ItemsSource = null;
+        IsScreenshotOpen = false;
         ViewModel.Unload();
         ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
-        StopLoadingDots();
         ResetShareGlyph();
-        LightboxOverlay.Visibility = Visibility.Collapsed;
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        switch (e.PropertyName)
-        {
-            case nameof(AppViewModel.MenuActions):
-                BuildInstallMenu();
-                break;
-            case nameof(AppViewModel.IsLoading) when ViewModel.IsLoading:
-                StartLoadingDots();
-                break;
-            case nameof(AppViewModel.IsLoading):
-                StopLoadingDots();
-                break;
-        }
+        if (e.PropertyName == nameof(AppViewModel.MenuActions))
+            BuildInstallMenu();
     }
 
     // ── Install button menu ──────────────────────────────────────
@@ -69,16 +58,16 @@ public sealed partial class AppPage : Page
             if (InstallButtonFlyout.Items.Count > 0)
                 InstallButtonFlyout.Items.Add(new MenuFlyoutSeparator());
 
-            InstallButtonFlyout.Items.Add(new MenuFlyoutItem
+            var item = new MenuFlyoutItem
             {
                 Text = ViewModel.GetActionText(action),
                 Command = ViewModel.SelectActionCommand,
                 CommandParameter = action,
-                MinHeight = 44,
-                HorizontalContentAlignment = HorizontalAlignment.Center,
-                Padding = new Thickness(12, 8, 12, 8),
-                FontSize = InstallButton.FontSize,
-            });
+                Name = $"InstallAction{action}",
+                Style = (Style)Application.Current.Resources["InstallActionMenuItemStyle"],
+            };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(item, item.Text);
+            InstallButtonFlyout.Items.Add(item);
         }
     }
 
@@ -94,12 +83,6 @@ public sealed partial class AppPage : Page
         foreach (var item in flyout.Items.OfType<MenuFlyoutItem>())
             item.MinWidth = anchor.ActualWidth;
     }
-
-    // ── Loading dots ─────────────────────────────────────────────
-
-    private void StartLoadingDots() => _loadingDots.Start(LoadingDotsText);
-
-    private void StopLoadingDots() => _loadingDots.Stop();
 
     // ── Share ────────────────────────────────────────────────────
 
@@ -159,11 +142,11 @@ public sealed partial class AppPage : Page
     // ── Screenshots ──────────────────────────────────────────────
 
     private void LeftArrowButton_Click(object sender, RoutedEventArgs e) =>
-        ScreenshotsScrollViewer.ChangeView(Math.Max(0, ScreenshotsScrollViewer.HorizontalOffset - 654), null, null);
+        ScreenshotsScrollViewer.ChangeView(Math.Max(0, ScreenshotsScrollViewer.HorizontalOffset - ScreenshotStep), null, null);
 
     private void RightArrowButton_Click(object sender, RoutedEventArgs e) =>
         ScreenshotsScrollViewer.ChangeView(
-            Math.Min(ScreenshotsScrollViewer.ScrollableWidth, ScreenshotsScrollViewer.HorizontalOffset + 654),
+            Math.Min(ScreenshotsScrollViewer.ScrollableWidth, ScreenshotsScrollViewer.HorizontalOffset + ScreenshotStep),
             null,
             null
         );
@@ -184,66 +167,45 @@ public sealed partial class AppPage : Page
             OpenLightbox(index);
     }
 
+    public static readonly DependencyProperty IsScreenshotOpenProperty = DependencyProperty.Register(
+        nameof(IsScreenshotOpen), typeof(bool), typeof(AppPage), new PropertyMetadata(false));
+    public bool IsScreenshotOpen
+    {
+        get => (bool)GetValue(IsScreenshotOpenProperty);
+        set
+        {
+            AppDetailsScroller.IsEnabled = !value;
+            SetValue(IsScreenshotOpenProperty, value);
+        }
+    }
+    public int SelectedScreenshotIndex => _lightboxIndex;
+
+    private double ScreenshotStep
+    {
+        get
+        {
+            // Item zero can be recycled after scrolling deep into the strip.
+            for (int index = 0; index < ViewModel.AppData.Screenshots.Count; index++)
+            {
+                if (ScreenshotRepeater.TryGetElement(index) is FrameworkElement { ActualWidth: > 0 } item)
+                    return item.ActualWidth + ((ScreenshotRepeater.Layout as StackLayout)?.Spacing ?? 0);
+            }
+            return 0;
+        }
+    }
+
     private void OpenLightbox(int index)
     {
         if (ViewModel.AppData.Screenshots.Count == 0)
             return;
-
         _lightboxIndex = Math.Clamp(index, 0, ViewModel.AppData.Screenshots.Count - 1);
-        UpdateLightbox();
-        LightboxOverlay.Visibility = Visibility.Visible;
+        IsScreenshotOpen = true;
+        Bindings.Update();
     }
 
-    private void UpdateLightbox()
+    private void ScreenshotViewer_Closed(object sender, RoutedEventArgs e)
     {
-        var screenshots = ViewModel.AppData.Screenshots;
-        var screenshot = screenshots[_lightboxIndex];
-
-        if (!string.IsNullOrWhiteSpace(screenshot.Url))
-        {
-            // Cap the decode at the displayed size (the lightbox Image has MaxWidth=1100):
-            // a full-resolution 4K screenshot otherwise decodes ~33 MB per open/next/prev.
-            // Physical decode scaled by the rasterization scale keeps high-DPI sharpness,
-            // and clamping to the native width guarantees we never upscale the decode.
-            double scale = XamlRoot?.RasterizationScale ?? 1.0;
-            int decodeWidth = (int)Math.Ceiling(1100 * scale);
-            if (screenshot.Width > 0)
-                decodeWidth = Math.Min(decodeWidth, screenshot.Width);
-
-            LightboxImage.Source = new BitmapImage
-            {
-                DecodePixelType = DecodePixelType.Physical,
-                DecodePixelWidth = decodeWidth,
-                UriSource = new Uri(screenshot.Url),
-            };
-        }
-
-        LightboxCounter.Text = "AppPage_LightboxCounter_Format".GetLocalizedFormat(_lightboxIndex + 1, screenshots.Count);
-        LightboxLeftButton.IsEnabled = _lightboxIndex > 0;
-        LightboxRightButton.IsEnabled = _lightboxIndex < screenshots.Count - 1;
+        IsScreenshotOpen = false;
+        (ScreenshotRepeater.TryGetElement(_lightboxIndex) as Control)?.Focus(FocusState.Programmatic);
     }
-
-    private void LightboxClose_Click(object sender, RoutedEventArgs e) => LightboxOverlay.Visibility = Visibility.Collapsed;
-
-    private void LightboxBackdrop_Tapped(object sender, TappedRoutedEventArgs e) => LightboxOverlay.Visibility = Visibility.Collapsed;
-
-    private void LightboxLeft_Click(object sender, RoutedEventArgs e)
-    {
-        if (_lightboxIndex > 0)
-        {
-            _lightboxIndex--;
-            UpdateLightbox();
-        }
-    }
-
-    private void LightboxRight_Click(object sender, RoutedEventArgs e)
-    {
-        if (_lightboxIndex < ViewModel.AppData.Screenshots.Count - 1)
-        {
-            _lightboxIndex++;
-            UpdateLightbox();
-        }
-    }
-
-    private void LightboxNavArea_Tapped(object sender, TappedRoutedEventArgs e) => e.Handled = true;
 }

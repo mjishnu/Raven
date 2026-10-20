@@ -32,9 +32,15 @@ public sealed class DialogService(AppUpdateService appUpdates, UpdateDialogViewM
     private Task<ContentDialogResult> ShowAsync(ContentDialog dialog) =>
         dialogs.RunAsync(async () => await dialog.ShowAsync());
 
-    public async Task ShowLicenseAsync() =>
-        await ShowAsync(CreateDialog("Settings_LicenseDialogTitle.Text".GetLocalized(),
-            new ScrollViewer { Content = Text(LicenseText.Apache), MaxHeight = 500 }, "Common_OK".GetLocalized()));
+    public async Task ShowLicenseAsync()
+    {
+        var text = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Assets", "License.txt"));
+        var dialog = CreateDialog("Settings_LicenseDialogTitle/Text".GetLocalized(), new LicenseContent(text),
+            "Settings_LicenseDialogClose/Content".GetLocalized());
+        // As wide as the old license view; the default dialog is narrower.
+        dialog.Resources["ContentDialogMaxWidth"] = 720d;
+        await ShowAsync(dialog);
+    }
 
     private static string InstallTitle => "Install_Dialog_Title".GetLocalized();
 
@@ -157,9 +163,11 @@ public sealed class DialogService(AppUpdateService appUpdates, UpdateDialogViewM
         return true;
     }
 
+    // Dialogs built in code don't pick up the implicit Fluent style (rounded corners) on their own.
     private ContentDialog CreateDialog(string title, object content, string closeButtonText) =>
         new()
         {
+            Style = (Style)Application.Current.Resources["DefaultContentDialogStyle"],
             Title = title,
             Content = content,
             CloseButtonText = closeButtonText,

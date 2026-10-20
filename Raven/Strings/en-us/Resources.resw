@@ -138,7 +138,7 @@
   <data name="Shell_SearchBox.PlaceholderText" xml:space="preserve">
     <value>Search</value>
   </data>
-  <data name="Shell_AppTitleBarText.Text" xml:space="preserve">
+  <data name="Shell_AppTitleBar.Title" xml:space="preserve">
     <value>Raven</value>
   </data>
   <data name="Settings_Title.Text" xml:space="preserve">
@@ -159,10 +159,10 @@
   <data name="Settings_LocaleAndRegion.Text" xml:space="preserve">
     <value>Language &amp; Region</value>
   </data>
-  <data name="Settings_Language.Text" xml:space="preserve">
+  <data name="Settings_Language.Header" xml:space="preserve">
     <value>Language</value>
   </data>
-  <data name="Settings_Market.Text" xml:space="preserve">
+  <data name="Settings_Market.Header" xml:space="preserve">
     <value>Market (Region)</value>
   </data>
   <data name="Settings_RelaunchInfoBar.Title" xml:space="preserve">
@@ -650,10 +650,7 @@ Installed version: {0}</value>
   <data name="InstallationsPage_FileText.PlaceholderText" xml:space="preserve">
     <value>No file selected</value>
   </data>
-  <data name="InstallationsPage_InstallBtn.Content" xml:space="preserve">
-    <value>Install</value>
-  </data>
-  <data name="InstallationsPage_InstallLabel" xml:space="preserve">
+  <data name="InstallationsPage_InstallLabel.Text" xml:space="preserve">
     <value>Install</value>
   </data>
   <data name="InstallationsPage_DropZone.Text" xml:space="preserve">
@@ -891,7 +888,7 @@ You can enable it by turning on Developer Mode in Windows Settings.</value>
   <data name="InstallationsPage_ClearDepsBtn.ToolTipService.ToolTip" xml:space="preserve">
     <value>Clear selected dependencies</value>
   </data>
-  <data name="Updates_FailedBanner_Title.Text" xml:space="preserve">
+  <data name="Updates_FailedBanner_Title.Title" xml:space="preserve">
     <value>Some updates failed</value>
   </data>
   <data name="Install_Error_AppInUse" xml:space="preserve">
@@ -929,5 +926,92 @@ You can enable it by turning on Developer Mode in Windows Settings.</value>
   </data>
   <data name="Status_PendingRestart" xml:space="preserve">
     <value>Pending restart</value>
+  </data>
+  <data name="Shell_SearchBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Search Microsoft Store</value>
+  </data>
+  <data name="CardView_FilterToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Show filters</value>
+  </data>
+  <data name="CardView_FilterCategory.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Category</value>
+  </data>
+  <data name="CardView_FilterSort.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Sort order</value>
+  </data>
+  <data name="DownloadsPage_CancelBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Cancel download</value>
+  </data>
+  <data name="DownloadsPage_MoreOptionsBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>More options</value>
+  </data>
+  <data name="UpdatesPage_CancelBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Cancel update</value>
+  </data>
+  <data name="UpdatesPage_StopCheck.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Stop checking for updates</value>
+  </data>
+  <data name="UpdatesPage_ClearFailures.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Dismiss all failed updates</value>
+  </data>
+  <data name="UpdatesPage_DismissFailure.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Dismiss failed update</value>
+  </data>
+  <data name="AdvancedSearch_TypeSelector.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Search type</value>
+  </data>
+  <data name="AdvancedSearch_Query.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Query</value>
+  </data>
+  <data name="AdvancedSearch_Action.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Search</value>
+  </data>
+  <data name="AdvancedSearch_ErrorInfo.Title" xml:space="preserve">
+    <value>Search failed</value>
+  </data>
+  <data name="InstallationsPage_MoreOptionsBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>More installation options</value>
+  </data>
+  <data name="InstallationsPage_ClearBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Clear package</value>
+  </data>
+  <data name="InstallationsPage_ClearFolderBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Clear folder</value>
+  </data>
+  <data name="InstallationsPage_ClearDepsBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Clear dependencies</value>
+  </data>
+  <data name="InstallationsPage_InstallBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Install</value>
+  </data>
+  <data name="InstallationsPage_DropZoneButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Choose or drop a package</value>
+  </data>
+  <data name="AppPage_ShareBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Share app</value>
+  </data>
+  <data name="AppPage_MoreOptionsBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>More app options</value>
+  </data>
+  <data name="AppPage_StopBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Stop download</value>
+  </data>
+  <data name="AppPage_ScreenshotsPrev.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Previous screenshots</value>
+  </data>
+  <data name="AppPage_ScreenshotsNext.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Next screenshots</value>
+  </data>
+  <data name="AppPage_LightboxClose.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Close screenshot</value>
+  </data>
+  <data name="AppPage_LightboxPrev.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Previous screenshot</value>
+  </data>
+  <data name="AppPage_LightboxNext.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Next screenshot</value>
+  </data>
+  <data name="AppPage_ScreenshotThumbnail.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Open screenshot</value>
   </data>
 </root>

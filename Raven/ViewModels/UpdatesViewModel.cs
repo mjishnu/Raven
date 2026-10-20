@@ -23,6 +23,8 @@ public partial class UpdatesViewModel : ObservableObject
     private readonly IUiDispatcher _dispatcher;
     private readonly ILocalizer _localizer;
 
+    public ObservableCollection<UpdateSection> Sections { get; } = [];
+
     public ObservableCollection<UpdateItem> AvailableUpdates { get; } = [];
 
     public ObservableCollection<UpdateItem> CompletedUpdates { get; } = [];
@@ -42,6 +44,8 @@ public partial class UpdatesViewModel : ObservableObject
     public partial string CheckingProgressBase { get; set; } = string.Empty;
 
 
+    public bool ShowFailedBanner => HasFailedUpdates && !IsChecking;
+    public bool ShowSelectableUpdates => HasUpdates && !IsChecking;
     public bool HasUpdates => AvailableUpdates.Count > 0;
     public bool HasCompletedUpdates => CompletedUpdates.Count > 0;
     public bool HasFailedUpdates => FailedUpdates.Count > 0;
@@ -85,26 +89,38 @@ public partial class UpdatesViewModel : ObservableObject
         _dispatcher = dispatcher;
         _logger = logger;
         _localizer = localizer;
+        Sections.Add(new(string.Empty));
+        Sections.Add(new(string.Empty));
+        Sections.Add(new(localizer.Get("UpdatesPage_Completed/Text")));
 
         AvailableUpdates.CollectionChanged += (_, _) =>
         {
+            RefreshSections();
             OnPropertyChanged(nameof(HasUpdates));
             OnPropertyChanged(nameof(ShowEmptyState));
             OnPropertyChanged(nameof(IsAllSelected));
             OnPropertyChanged(nameof(ShowUpdatesList));
+            OnPropertyChanged(nameof(ShowFailedBanner));
+            OnPropertyChanged(nameof(ShowSelectableUpdates));
         };
 
         CompletedUpdates.CollectionChanged += (_, _) =>
         {
+            RefreshSections();
             OnPropertyChanged(nameof(HasCompletedUpdates));
             OnPropertyChanged(nameof(ShowEmptyState));
             OnPropertyChanged(nameof(ShowUpdatesList));
+            OnPropertyChanged(nameof(ShowFailedBanner));
+            OnPropertyChanged(nameof(ShowSelectableUpdates));
         };
 
         FailedUpdates.CollectionChanged += (_, _) =>
         {
+            RefreshSections();
             OnPropertyChanged(nameof(HasFailedUpdates));
             OnPropertyChanged(nameof(ShowUpdatesList));
+            OnPropertyChanged(nameof(ShowFailedBanner));
+            OnPropertyChanged(nameof(ShowSelectableUpdates));
             OnPropertyChanged(nameof(ShowEmptyState));
         };
 
@@ -116,6 +132,28 @@ public partial class UpdatesViewModel : ObservableObject
             if (download.LastInstallError != null && download.IsFromUpdateFlow)
                 FailedUpdates.Add(download);
         }
+    }
+
+    private void RefreshSections()
+    {
+        SyncRows(Sections[0], IsChecking ? [] :
+            FailedUpdates.Select(item => new UpdateRow(null, item, false)).ToList());
+        SyncRows(Sections[1], IsChecking ? [] :
+            AvailableUpdates.Select(item => new UpdateRow(item, null, true)).ToList());
+        SyncRows(Sections[2], IsChecking ? [] :
+            CompletedUpdates.Select(item => new UpdateRow(item, null, false)).ToList());
+    }
+
+    private static void SyncRows(ObservableCollection<UpdateRow> rows, List<UpdateRow> desired)
+    {
+        for (var index = 0; index < desired.Count; index++)
+        {
+            if (index < rows.Count && rows[index] == desired[index]) continue;
+            var existing = rows.IndexOf(desired[index]);
+            if (existing >= 0) rows.Move(existing, index);
+            else rows.Insert(index, desired[index]);
+        }
+        while (rows.Count > desired.Count) rows.RemoveAt(rows.Count - 1);
     }
 
     private void OnDownloadsChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
@@ -168,10 +206,13 @@ public partial class UpdatesViewModel : ObservableObject
 
     partial void OnIsCheckingChanged(bool value)
     {
+        RefreshSections();
         OnPropertyChanged(nameof(ButtonText));
         OnPropertyChanged(nameof(ButtonEnabled));
         OnPropertyChanged(nameof(ShowEmptyState));
         OnPropertyChanged(nameof(ShowUpdatesList));
+        OnPropertyChanged(nameof(ShowFailedBanner));
+        OnPropertyChanged(nameof(ShowSelectableUpdates));
     }
 
     partial void OnIsUpdatingChanged(bool value)
@@ -309,6 +350,7 @@ public partial class UpdatesViewModel : ObservableObject
             IsChecking = false;
             CheckingProgressBase = string.Empty;
             RecalculateSelectedCount();
+            RefreshSections();
             OnPropertyChanged(nameof(HasUpdates));
             OnPropertyChanged(nameof(ShowEmptyState));
         });

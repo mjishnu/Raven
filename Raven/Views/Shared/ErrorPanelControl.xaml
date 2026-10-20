@@ -15,14 +15,13 @@
             x:Name="ErrorTitleTextBlock"
             Margin="0,16,0,8"
             HorizontalAlignment="Center"
-            FontSize="24"
             Style="{StaticResource TitleTextBlockStyle}"
             Text="{x:Bind Title, Mode=OneWay}" />
         <TextBlock
             x:Name="ErrorSubtitleTextBlock"
+            Style="{StaticResource BodyTextBlockStyle}"
             MaxWidth="400"
             HorizontalAlignment="Center"
-            FontSize="16"
             TextAlignment="Center"
             TextWrapping="WrapWholeWords"
             Text="{x:Bind Subtitle, Mode=OneWay}" />

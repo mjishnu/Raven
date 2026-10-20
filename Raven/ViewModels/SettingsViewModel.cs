@@ -1,21 +1,30 @@
 using System.Reflection;
+using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.Logging;
+using Raven.Contracts.Services;
 using Raven.Helpers;
 
 namespace Raven.ViewModels;
 
-public sealed class SettingsViewModel(
+public sealed partial class SettingsViewModel(
     AppearanceSettingsViewModel appearance,
     StoreSettingsViewModel store,
     ArchitectureSettingsViewModel architecture,
-    AppUpdateSettingsViewModel appUpdates,
-    StorageSettingsViewModel storage)
+    StorageSettingsViewModel storage,
+    IDialogService dialogs,
+    ILogger<SettingsViewModel> logger)
 {
     public AppearanceSettingsViewModel Appearance { get; } = appearance;
     public StoreSettingsViewModel Store { get; } = store;
     public ArchitectureSettingsViewModel Architecture { get; } = architecture;
-    public AppUpdateSettingsViewModel AppUpdates { get; } = appUpdates;
     public StorageSettingsViewModel Storage { get; } = storage;
     public string VersionDescription { get; } = GetVersionDescription();
+
+    [RelayCommand]
+    private Task ShowLicenseAsync() => dialogs.ShowLicenseAsync().RunAndLog(logger, "Show license dialog");
+
+    [RelayCommand]
+    private Task CheckForAppUpdatesAsync() => dialogs.ShowAppUpdatesAsync().RunAndLog(logger, "Show app update dialog");
 
     private static string GetVersionDescription()
     {

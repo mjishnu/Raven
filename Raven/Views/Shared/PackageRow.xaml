@@ -1,0 +1,50 @@
+<UserControl x:Class="Raven.Views.Shared.PackageRow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:shared="using:Raven.Views.Shared">
+  <!--  No ColumnSpacing: it would also indent rows whose leading column is empty.  -->
+  <Grid Padding="16"
+        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+        BorderThickness="1" CornerRadius="{ThemeResource OverlayCornerRadius}">
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="Auto" />
+      <ColumnDefinition Width="60" />
+      <ColumnDefinition Width="*" />
+      <ColumnDefinition Width="Auto" />
+    </Grid.ColumnDefinitions>
+    <ContentPresenter Content="{x:Bind LeadingContent, Mode=OneWay}" VerticalAlignment="Center" />
+    <Border Grid.Column="1" Width="60" Height="60" VerticalAlignment="Top"
+            CornerRadius="{ThemeResource OverlayCornerRadius}">
+      <Image Stretch="UniformToFill">
+        <Image.Source>
+          <BitmapImage DecodePixelWidth="60" DecodePixelType="Logical"
+              UriSource="{x:Bind LogoUrl, Mode=OneWay, Converter={StaticResource StringToUriConverter}}" />
+        </Image.Source>
+      </Image>
+    </Border>
+    <StackPanel Grid.Column="2" Margin="12,0" Spacing="4">
+      <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}"
+                 Text="{x:Bind Title, Mode=OneWay}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+      <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                 Text="{x:Bind SecondaryText, Mode=OneWay}" TextWrapping="Wrap"
+                 Visibility="{x:Bind SecondaryText, Mode=OneWay, Converter={StaticResource HideElementConverter}}" />
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <shared:AnimatedEllipsis TextStyle="{StaticResource CaptionTextBlockStyle}"
+            Foreground="{ThemeResource TextFillColorTertiaryBrush}" Text="{x:Bind StatusText, Mode=OneWay}"
+            IsActive="{x:Bind IsActive, Mode=OneWay}"
+            Visibility="{x:Bind StatusText, Mode=OneWay, Converter={StaticResource HideElementConverter}}" />
+        <TextBlock Grid.Column="1" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+            Text="{x:Bind DetailsText, Mode=OneWay}" Visibility="{x:Bind IsProgressVisible, Mode=OneWay}" />
+      </Grid>
+      <ProgressBar Maximum="100" Value="{x:Bind Progress, Mode=OneWay}"
+          IsIndeterminate="{x:Bind IsProgressIndeterminate, Mode=OneWay}"
+          Visibility="{x:Bind IsProgressVisible, Mode=OneWay}" />
+    </StackPanel>
+    <ContentPresenter Grid.Column="3" Content="{x:Bind TrailingContent, Mode=OneWay}" VerticalAlignment="Center" />
+  </Grid>
+</UserControl>

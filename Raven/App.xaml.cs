@@ -51,11 +51,6 @@ public partial class App : Application
         return service;
     }
 
-    public static UIElement? AppTitlebar
-    {
-        get; set;
-    }
-
     public App()
     {
         InitializeComponent();

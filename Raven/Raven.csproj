@@ -25,7 +25,7 @@
 	<ItemGroup>
 		<PackageReference Include="CommunityToolkit.Mvvm" />
 		<PackageReference Include="Microsoft.Extensions.Hosting" />
-		<PackageReference Include="Microsoft.WindowsAppSDK.WinUI" />
+        <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" />
 		<PackageReference Include="Microsoft.WindowsAppSDK.Foundation" />
 		<!-- Runtime 2.5.1 requires this exact composition/windowing component patch. -->
 		<PackageReference Include="Microsoft.WindowsAppSDK.InteractiveExperiences" />

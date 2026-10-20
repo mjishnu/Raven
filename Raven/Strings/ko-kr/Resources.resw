@@ -138,7 +138,7 @@
   <data name="Shell_SearchBox.PlaceholderText" xml:space="preserve">
     <value>검색</value>
   </data>
-  <data name="Shell_AppTitleBarText.Text" xml:space="preserve">
+  <data name="Shell_AppTitleBar.Title" xml:space="preserve">
     <value>Raven</value>
   </data>
   <data name="Settings_Title.Text" xml:space="preserve">
@@ -159,10 +159,10 @@
   <data name="Settings_LocaleAndRegion.Text" xml:space="preserve">
     <value>언어 및 지역</value>
   </data>
-  <data name="Settings_Language.Text" xml:space="preserve">
+  <data name="Settings_Language.Header" xml:space="preserve">
     <value>언어</value>
   </data>
-  <data name="Settings_Market.Text" xml:space="preserve">
+  <data name="Settings_Market.Header" xml:space="preserve">
     <value>마켓 (지역)</value>
   </data>
   <data name="Settings_RelaunchInfoBar.Title" xml:space="preserve">
@@ -650,10 +650,7 @@
   <data name="InstallationsPage_FileText.PlaceholderText" xml:space="preserve">
     <value>파일이 선택되지 않았습니다</value>
   </data>
-  <data name="InstallationsPage_InstallBtn.Content" xml:space="preserve">
-    <value>설치</value>
-  </data>
-  <data name="InstallationsPage_InstallLabel" xml:space="preserve">
+  <data name="InstallationsPage_InstallLabel.Text" xml:space="preserve">
     <value>설치</value>
   </data>
   <data name="InstallationsPage_DropZone.Text" xml:space="preserve">
@@ -891,7 +888,7 @@ Windows 설정에서 개발자 모드를 켜서 활성화할 수 있습니다.</
   <data name="InstallationsPage_ClearDepsBtn.ToolTipService.ToolTip" xml:space="preserve">
     <value>선택한 종속성 지우기</value>
   </data>
-  <data name="Updates_FailedBanner_Title.Text" xml:space="preserve">
+  <data name="Updates_FailedBanner_Title.Title" xml:space="preserve">
     <value>실패</value>
   </data>
   <data name="Install_Error_AppInUse" xml:space="preserve">
@@ -929,5 +926,92 @@ Windows 설정에서 개발자 모드를 켜서 활성화할 수 있습니다.</
   </data>
   <data name="Status_PendingRestart" xml:space="preserve">
     <value>다시 시작 대기 중</value>
+  </data>
+  <data name="Shell_SearchBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Microsoft Store 검색</value>
+  </data>
+  <data name="CardView_FilterToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>필터 표시</value>
+  </data>
+  <data name="CardView_FilterCategory.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>범주</value>
+  </data>
+  <data name="CardView_FilterSort.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>정렬 순서</value>
+  </data>
+  <data name="DownloadsPage_CancelBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>다운로드 취소</value>
+  </data>
+  <data name="DownloadsPage_MoreOptionsBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>더 많은 옵션</value>
+  </data>
+  <data name="UpdatesPage_CancelBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>업데이트 취소</value>
+  </data>
+  <data name="UpdatesPage_StopCheck.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>업데이트 확인 중지</value>
+  </data>
+  <data name="UpdatesPage_ClearFailures.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>실패한 업데이트 모두 닫기</value>
+  </data>
+  <data name="UpdatesPage_DismissFailure.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>실패한 업데이트 닫기</value>
+  </data>
+  <data name="AdvancedSearch_TypeSelector.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>검색 유형</value>
+  </data>
+  <data name="AdvancedSearch_Query.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>검색어</value>
+  </data>
+  <data name="AdvancedSearch_Action.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>검색</value>
+  </data>
+  <data name="AdvancedSearch_ErrorInfo.Title" xml:space="preserve">
+    <value>검색 실패</value>
+  </data>
+  <data name="InstallationsPage_MoreOptionsBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>추가 설치 옵션</value>
+  </data>
+  <data name="InstallationsPage_ClearBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>패키지 지우기</value>
+  </data>
+  <data name="InstallationsPage_ClearFolderBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>폴더 지우기</value>
+  </data>
+  <data name="InstallationsPage_ClearDepsBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>종속성 지우기</value>
+  </data>
+  <data name="InstallationsPage_InstallBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>설치</value>
+  </data>
+  <data name="InstallationsPage_DropZoneButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>패키지 선택 또는 놓기</value>
+  </data>
+  <data name="AppPage_ShareBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>앱 공유</value>
+  </data>
+  <data name="AppPage_MoreOptionsBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>추가 앱 옵션</value>
+  </data>
+  <data name="AppPage_StopBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>다운로드 중지</value>
+  </data>
+  <data name="AppPage_ScreenshotsPrev.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>이전 스크린샷</value>
+  </data>
+  <data name="AppPage_ScreenshotsNext.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>다음 스크린샷</value>
+  </data>
+  <data name="AppPage_LightboxClose.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>스크린샷 닫기</value>
+  </data>
+  <data name="AppPage_LightboxPrev.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>이전 스크린샷</value>
+  </data>
+  <data name="AppPage_LightboxNext.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>다음 스크린샷</value>
+  </data>
+  <data name="AppPage_ScreenshotThumbnail.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>스크린샷 열기</value>
   </data>
 </root>

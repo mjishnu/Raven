@@ -1,17 +1,7 @@
-using System.ComponentModel;
-using System.Diagnostics;
-using Microsoft.UI;
-using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Hosting;
-using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Media.Animation;
-using Raven.Helpers;
-using Raven.layouts;
 using Raven.ViewModels;
-using StoreListings.Library;
 using Windows.Foundation;
 
 namespace Raven.Views.Shared;
@@ -19,20 +9,10 @@ namespace Raven.Views.Shared;
 public sealed partial class CardViewControl : UserControl
 {
     #region Fields
-    private Compositor? _compositor;
-    private SpringVector3NaturalMotionAnimation? _springAnimation;
-    private bool filterBtnActive;
-    private readonly DotsAnimation _loadingDots = new();
-    private bool _showingLoading;
-
-    // True while the list is scrolled to the bottom; lets a resize keep the end pinned.
-    private bool _atEnd;
-
     // Suppresses scroll-position saves while we programmatically restore/anchor the view.
     private bool _restorePending;
     private bool _cleaned;
 
-    private const double EndThreshold = 4.0;
     private const double LoadMoreThreshold = 200.0;
     #endregion
 
@@ -43,7 +23,6 @@ public sealed partial class CardViewControl : UserControl
         // Classic ScrollViewer is available immediately after InitializeComponent (no deferred
         // template hookup like ItemsView.ScrollView), so subscribe directly.
         Scroller.ViewChanged += Scroller_ViewChanged;
-        Scroller.SizeChanged += Scroller_SizeChanged;
         Loaded += CardViewControl_Loaded;
         Unloaded += CardViewControl_Unloaded;
     }
@@ -55,8 +34,7 @@ public sealed partial class CardViewControl : UserControl
         nameof(ViewModel),
         typeof(CardListViewModel),
         typeof(CardViewControl),
-        new PropertyMetadata(null, (owner, args) =>
-            ((CardViewControl)owner).OnViewModelChanged(args.OldValue as CardListViewModel, args.NewValue as CardListViewModel))
+        new PropertyMetadata(null)
     );
 
     public static readonly DependencyProperty HeaderTextProperty = DependencyProperty.Register(
@@ -81,119 +59,16 @@ public sealed partial class CardViewControl : UserControl
     }
     #endregion
 
-    #region Event Handlers
-    private void Element_PointerEntered(object sender, PointerRoutedEventArgs e)
+    private void Card_Invoked(object sender, RoutedEventArgs e)
     {
-        // Ensure compositor is initialized
-        if (_compositor == null)
-        {
-            _compositor = ElementCompositionPreview.GetElementVisual(this).Compositor;
-        }
-
-        HoverAnimation.ScaleUp(sender, ref _springAnimation, _compositor);
-    }
-
-    private void Element_PointerExited(object sender, PointerRoutedEventArgs e)
-    {
-        // Ensure compositor is initialized
-        if (_compositor == null)
-        {
-            _compositor = ElementCompositionPreview.GetElementVisual(this).Compositor;
-        }
-
-        HoverAnimation.ScaleDown(sender, ref _springAnimation, _compositor);
-    }
-
-    private void Card_Tapped(object sender, TappedRoutedEventArgs e)
-    {
-        if (sender is FrameworkElement element && element.Tag is Card card)
-        {
+        if (sender is CardTile { Card: { } card })
             _ = ViewModel.OpenProductAsync(card.ProductId, card.InstallerType);
-        }
-        else
-        {
-            Debug.WriteLine("Failed to get card for navigation");
-        }
-    }
-
-    private void FilterButton_PointerEntered(object sender, PointerRoutedEventArgs e)
-    {
-        if (sender is Button button && filterBtnActive == false)
-        {
-            // Apply border without animation
-            button.BorderThickness = new Thickness(1);
-        }
-    }
-
-    private void FilterButton_PointerExited(object sender, PointerRoutedEventArgs e)
-    {
-        if (sender is Button button && filterBtnActive == false)
-        {
-            // Remove border without animation
-            button.BorderThickness = new Thickness(0);
-        }
-    }
-
-    #endregion
-
-
-    private void OnViewModelChanged(CardListViewModel? oldValue, CardListViewModel? newValue)
-    {
-        if (oldValue is not null)
-            oldValue.PropertyChanged -= OnViewModelPropertyChanged;
-        if (newValue is not null)
-            newValue.PropertyChanged += OnViewModelPropertyChanged;
-        UpdateLoadingAnimation();
-    }
-
-    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs args) => UpdateLoadingAnimation();
-
-    private void UpdateLoadingAnimation()
-    {
-        if (ViewModel is not { } model)
-            return;
-        if (model.IsLoading != _showingLoading)
-        {
-            _showingLoading = model.IsLoading;
-            if (_showingLoading)
-                _loadingDots.Start(LoadingDotsText);
-            else
-                _loadingDots.Stop();
-        }
     }
 
     private async Task ReloadAsync()
     {
-        _atEnd = false;
         ScrollToOffset(0);
         await ViewModel.LoadCardsAsync();
-    }
-
-    private void FilterBtn_Click(object sender, RoutedEventArgs e)
-    {
-        filterBtnActive = !filterBtnActive;
-        FilterPanel.Visibility = filterBtnActive ? Visibility.Visible : Visibility.Collapsed;
-        FilterBtn.BorderThickness = new Thickness(filterBtnActive ? 1 : 0);
-        FilterBtn.Background = filterBtnActive
-            ? (SolidColorBrush)Resources["SimpleCardBackgroundBrush"]
-            : new SolidColorBrush(Colors.Transparent);
-
-        if (FilterBtnArrow.RenderTransform is not RotateTransform)
-        {
-            FilterBtnArrow.RenderTransform = new RotateTransform();
-            FilterBtnArrow.RenderTransformOrigin = new Point(0.5, 0.5);
-        }
-        var rotation = new DoubleAnimation
-        {
-            From = filterBtnActive ? 0 : 180,
-            To = filterBtnActive ? 180 : 0,
-            Duration = new Duration(TimeSpan.FromMilliseconds(200)),
-        };
-        Storyboard.SetTarget(rotation, FilterBtnArrow);
-        Storyboard.SetTargetProperty(rotation, "(UIElement.RenderTransform).(RotateTransform.Angle)");
-        var storyboard = new Storyboard();
-        storyboard.Children.Add(rotation);
-        storyboard.Begin();
     }
 
     private void CardViewControl_Loaded(object sender, RoutedEventArgs e)
@@ -205,20 +80,6 @@ public sealed partial class CardViewControl : UserControl
         }
     }
 
-    // Repeater's top within the scroll content (= header height, incl. expanded filter panel).
-    // The ScrollViewer scrolls header + cards, so every card-row offset is shifted by this.
-    private double GetRepeaterTop()
-    {
-        try
-        {
-            return CardRepeater.TransformToVisual(ScrollContent).TransformPoint(new Point(0, 0)).Y;
-        }
-        catch
-        {
-            return 0;
-        }
-    }
-
     private async void Scroller_ViewChanged(object? sender, ScrollViewerViewChangedEventArgs e)
     {
         if (_restorePending || ViewModel == null)
@@ -227,7 +88,6 @@ public sealed partial class CardViewControl : UserControl
         double offset = Scroller.VerticalOffset;
         double scrollable = Scroller.ScrollableHeight;
 
-        _atEnd = scrollable > 0 && offset >= scrollable - EndThreshold;
 
         // Persist the position only when the view settles: FirstVisibleIndex is consumed
         // on navigation restore and resize anchoring, never per frame, and SaveScrollPosition
@@ -255,104 +115,42 @@ public sealed partial class CardViewControl : UserControl
         }
     }
 
-    // Persist the first visible item's index rather than a pixel offset, so the position stays
-    // correct after the column count reflows (window resize, snap, fullscreen).
+    // Save the first realized card intersecting the viewport. No layout-specific row math.
     private void SaveScrollPosition()
     {
-        if (ViewModel == null || CardRepeater.Layout is not VirtualGridLayout layout)
-            return;
-
-        double rowPitch = layout.RowPitch;
-        if (rowPitch <= 0)
-            return;
-
-        int columns =
-            layout.LastColumnCount > 0
-                ? layout.LastColumnCount
-                : layout.GetColumnCountForWidth(Scroller.ViewportWidth);
-        // Subtract the header band: rows are measured from the repeater's top, not the viewport's.
-        int firstRow = Math.Max(0, (int)((Scroller.VerticalOffset - GetRepeaterTop()) / rowPitch));
-        ViewModel.FirstVisibleIndex = firstRow * Math.Max(1, columns);
+        if (_cleaned || ViewModel is null) return;
+        var first = int.MaxValue;
+        for (var child = 0; child < VisualTreeHelper.GetChildrenCount(CardRepeater); child++)
+        {
+            if (VisualTreeHelper.GetChild(CardRepeater, child) is not FrameworkElement element)
+                continue;
+            var index = CardRepeater.GetElementIndex(element);
+            if (index < 0) continue;
+            var bounds = element.TransformToVisual(Scroller).TransformBounds(
+                new Rect(0, 0, element.ActualWidth, element.ActualHeight));
+            if (bounds.Bottom > 0 && bounds.Top < Scroller.ViewportHeight)
+                first = Math.Min(first, index);
+        }
+        ViewModel.FirstVisibleIndex = first == int.MaxValue ? 0 : first;
     }
 
     private void RestoreScrollPosition()
     {
-        if (ViewModel == null || ViewModel.FirstVisibleIndex <= 0)
+        if (ViewModel is not { FirstVisibleIndex: > 0 } model || model.Cards.Count == 0)
             return;
-
-        int index = ViewModel.FirstVisibleIndex;
-        _restorePending = true;
-        int attempts = 0;
-
-        void Apply()
-        {
-            if (ViewModel == null)
-            {
-                _restorePending = false;
-                return;
-            }
-
-            if (CardRepeater.Layout is not VirtualGridLayout layout || layout.RowPitch <= 0)
-            {
-                if (attempts++ < 10)
-                {
-                    DispatcherQueue.TryEnqueue(Apply);
-                    return;
-                }
-                _restorePending = false;
-                return;
-            }
-
-            int columns =
-                layout.LastColumnCount > 0
-                    ? layout.LastColumnCount
-                    : Math.Max(1, layout.GetColumnCountForWidth(Scroller.ViewportWidth));
-            double target = GetRepeaterTop() + (index / columns) * layout.RowPitch;
-
-            // The uniform layout reports its full extent after the first measure; wait for it
-            // so the target offset is reachable rather than being clamped short.
-            if (Scroller.ScrollableHeight + 0.5 < target && attempts++ < 10)
-            {
-                DispatcherQueue.TryEnqueue(Apply);
-                return;
-            }
-
-            ScrollToOffset(target);
-            _restorePending = false;
-        }
-
-        DispatcherQueue.TryEnqueue(Apply);
-    }
-
-    // Keep the scroll anchored across responsive reflow: the column count (and therefore the
-    // pixel offset of any item) changes with width, so a saved offset would drift. Re-derive it.
-    private void Scroller_SizeChanged(object sender, SizeChangedEventArgs e)
-    {
-        if (ViewModel == null || CardRepeater.ItemsSource == null)
-            return;
-
-        bool wasAtEnd = _atEnd;
-        int index = ViewModel.FirstVisibleIndex;
-        if (!wasAtEnd && index <= 0)
-            return; // already at the top — nothing to preserve
-
         _restorePending = true;
         DispatcherQueue.TryEnqueue(() =>
         {
-            if (wasAtEnd)
+            if (!_cleaned && CardRepeater.ItemsSource is not null)
             {
-                // Was at the bottom before the resize: stay pinned to the (new) end.
-                ScrollToOffset(Scroller.ScrollableHeight);
+                var element = CardRepeater.GetOrCreateElement(Math.Min(model.FirstVisibleIndex, model.Cards.Count - 1));
+                CardRepeater.UpdateLayout();
+                element.StartBringIntoView(new BringIntoViewOptions
+                {
+                    VerticalAlignmentRatio = 0,
+                    AnimationDesired = false,
+                });
             }
-            else if (CardRepeater.Layout is VirtualGridLayout layout && layout.RowPitch > 0)
-            {
-                int columns =
-                    layout.LastColumnCount > 0
-                        ? layout.LastColumnCount
-                        : Math.Max(1, layout.GetColumnCountForWidth(Scroller.ViewportWidth));
-                ScrollToOffset(GetRepeaterTop() + (index / columns) * layout.RowPitch);
-            }
-
             DispatcherQueue.TryEnqueue(() => _restorePending = false);
         });
     }
@@ -374,10 +172,8 @@ public sealed partial class CardViewControl : UserControl
     {
         if (_cleaned)
             return;
-        _cleaned = true;
 
         Scroller.ViewChanged -= Scroller_ViewChanged;
-        Scroller.SizeChanged -= Scroller_SizeChanged;
         Loaded -= CardViewControl_Loaded;
         Unloaded -= CardViewControl_Unloaded;
 
@@ -388,7 +184,7 @@ public sealed partial class CardViewControl : UserControl
         if (!_restorePending && ViewModel is { IsBusy: false } && Scroller.VerticalOffset > 0)
             SaveScrollPosition();
 
-        _loadingDots.Stop();
+        _cleaned = true;
         ViewModel?.CancelPendingWork();
 
         Bindings.StopTracking();

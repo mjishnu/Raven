@@ -3,7 +3,6 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-    xmlns:helpers="using:Raven.Helpers"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:models="using:StoreListings.Library"
     xmlns:shared="using:Raven.Views.Shared"
@@ -27,6 +26,9 @@
                         FallbackColor="#66F3F3F3"
                         TintColor="#F3F3F3"
                         TintOpacity="0.4" />
+                    <StaticResource x:Key="ScreenshotNavBtnForegroundBrush" ResourceKey="TextFillColorPrimaryBrush" />
+                    <StaticResource x:Key="ScreenshotNavBtnHoverForegroundBrush" ResourceKey="TextFillColorPrimaryBrush" />
+                    <StaticResource x:Key="ScreenshotNavBtnPressedForegroundBrush" ResourceKey="TextFillColorPrimaryBrush" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Dark">
                     <AcrylicBrush
@@ -44,14 +46,21 @@
                         FallbackColor="#661C1C1C"
                         TintColor="#1C1C1C"
                         TintOpacity="0.4" />
+                    <StaticResource x:Key="ScreenshotNavBtnForegroundBrush" ResourceKey="TextFillColorPrimaryBrush" />
+                    <StaticResource x:Key="ScreenshotNavBtnHoverForegroundBrush" ResourceKey="TextFillColorPrimaryBrush" />
+                    <StaticResource x:Key="ScreenshotNavBtnPressedForegroundBrush" ResourceKey="TextFillColorPrimaryBrush" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="HighContrast">
+                    <SolidColorBrush x:Key="ScreenshotNavBtnBrush" Color="{ThemeResource SystemColorButtonFaceColor}" />
+                    <SolidColorBrush x:Key="ScreenshotNavBtnHoverBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+                    <SolidColorBrush x:Key="ScreenshotNavBtnPressedBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+                    <SolidColorBrush x:Key="ScreenshotNavBtnForegroundBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="ScreenshotNavBtnHoverForegroundBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
+                    <SolidColorBrush x:Key="ScreenshotNavBtnPressedForegroundBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
-            <Style x:Key="TransparentButtonStyle" TargetType="Button">
-                <Setter Property="Background" Value="Transparent" />
-                <Setter Property="BorderBrush" Value="Transparent" />
-                <Setter Property="BorderThickness" Value="0" />
-            </Style>
             <Style x:Key="ScreenshotNavBtnStyle" TargetType="Button">
+                <Setter Property="Foreground" Value="{ThemeResource ScreenshotNavBtnForegroundBrush}" />
                 <Setter Property="Background" Value="{ThemeResource ScreenshotNavBtnBrush}" />
                 <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
                 <Setter Property="BorderThickness" Value="1" />
@@ -64,7 +73,8 @@
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
                                 CornerRadius="{TemplateBinding CornerRadius}">
-                                <ContentPresenter
+                                <ContentPresenter x:Name="ScreenshotNavContent"
+                                    Foreground="{TemplateBinding Foreground}"
                                     HorizontalAlignment="Center"
                                     VerticalAlignment="Center"
                                     Content="{TemplateBinding Content}"
@@ -75,11 +85,13 @@
                                         <VisualState x:Name="PointerOver">
                                             <VisualState.Setters>
                                                 <Setter Target="RootBorder.Background" Value="{ThemeResource ScreenshotNavBtnHoverBrush}" />
+                                                <Setter Target="ScreenshotNavContent.Foreground" Value="{ThemeResource ScreenshotNavBtnHoverForegroundBrush}" />
                                             </VisualState.Setters>
                                         </VisualState>
                                         <VisualState x:Name="Pressed">
                                             <VisualState.Setters>
                                                 <Setter Target="RootBorder.Background" Value="{ThemeResource ScreenshotNavBtnPressedBrush}" />
+                                                <Setter Target="ScreenshotNavContent.Foreground" Value="{ThemeResource ScreenshotNavBtnPressedForegroundBrush}" />
                                             </VisualState.Setters>
                                         </VisualState>
                                         <VisualState x:Name="Disabled">
@@ -97,35 +109,16 @@
         </ResourceDictionary>
     </Page.Resources>
     <Grid>
-        <ScrollViewer>
+        <ScrollViewer x:Name="AppDetailsScroller">
             <Grid>
-                <StackPanel
-                    HorizontalAlignment="Center"
-                    VerticalAlignment="Center"
-                    Opacity="0.9"
-                    Visibility="{x:Bind ViewModel.IsLoading, Mode=OneWay}">
-                    <ProgressRing
-                        Width="50"
-                        Height="50"
-                        Background="LightGray"
-                        IsActive="True" />
-                    <StackPanel
-                        Margin="23,12,0,0"
-                        HorizontalAlignment="Center"
-                        Orientation="Horizontal"
-                        Spacing="0">
-                        <TextBlock x:Uid="AppPage_Loading" Style="{StaticResource BodyTextBlockStyle}" />
-                        <TextBlock
-                            x:Name="LoadingDotsText"
-                            Width="24"
-                            HorizontalTextAlignment="Left"
-                            Style="{StaticResource BodyTextBlockStyle}"
-                            Text="." />
-                    </StackPanel>
-                </StackPanel>
+                <shared:LoadingIndicator x:Name="AppLoadingIndicator" x:Uid="AppPage_Loading"
+                    HorizontalAlignment="Center" VerticalAlignment="Center"
+                    IsActive="{x:Bind ViewModel.IsLoading, Mode=OneWay}"
+                    Visibility="{x:Bind ViewModel.IsLoading, Mode=OneWay}" />
+
                 <StackPanel
                     Margin="{StaticResource NavigationViewPageContentMargin}"
-                    Padding="16"
+                    Padding="{StaticResource CardContentPadding}"
                     Visibility="{x:Bind ViewModel.IsContentVisible, Mode=OneWay}">
                     <StackPanel Margin="0" Orientation="Vertical">
                         <!--  App Details Section  -->
@@ -136,7 +129,7 @@
                                     Width="80"
                                     Height="80"
                                     Margin="0,0,12,0"
-                                    CornerRadius="10">
+                                    CornerRadius="{ThemeResource OverlayCornerRadius}">
                                     <Image Stretch="Fill">
                                         <Image.Source>
                                             <BitmapImage UriSource="{x:Bind ViewModel.AppData.LogoUrl, Mode=OneWay, Converter={StaticResource StringToUriConverter}}" />
@@ -146,11 +139,9 @@
                                 <StackPanel>
                                     <!--  App Name and Publisher  -->
                                     <TextBlock
-                                        FontSize="26"
-                                        Style="{ThemeResource TitleTextBlockStyle}"
+                                        Style="{StaticResource TitleTextBlockStyle}"
                                         Text="{x:Bind ViewModel.AppData.Title, Mode=OneWay}" />
                                     <TextBlock
-                                        FontSize="14"
                                         Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
                                         Text="{x:Bind ViewModel.AppData.PublisherName, Mode=OneWay}" />
                                     <!--  Rating and Category  -->
@@ -160,19 +151,17 @@
                                         Visibility="{x:Bind ViewModel.AppData.RatingCount, Converter={StaticResource HideElementConverter}, Mode=OneWay}">
                                         <TextBlock
                                             Margin="4,0"
-                                            FontSize="14"
                                             Text="{x:Bind ViewModel.AppData.Rating, Mode=OneWay, Converter={StaticResource OneDecimalPlaceConverter}}" />
                                         <FontIcon
                                             FontFamily="{StaticResource SymbolThemeFontFamily}"
                                             FontSize="12"
                                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                            Glyph="" />
+                                            Glyph="&#xE735;" />
                                         <TextBlock
                                             Margin="8,0"
-                                            FontSize="14"
                                             Foreground="{ThemeResource DividerStrokeColorDefaultBrush}"
                                             Text="|" />
-                                        <TextBlock FontSize="14" Text="{x:Bind ViewModel.AppData.RatingCount, Mode=OneWay}" />
+                                        <TextBlock Text="{x:Bind ViewModel.AppData.RatingCount, Mode=OneWay}" />
                                     </StackPanel>
                                 </StackPanel>
                             </StackPanel>
@@ -185,7 +174,7 @@
                                 Background="Transparent"
                                 BorderBrush="Transparent"
                                 BorderThickness="0">
-                                <FontIcon FontFamily="{StaticResource SymbolThemeFontFamily}" FontSize="16" Glyph="" />
+                                <FontIcon FontFamily="{StaticResource SymbolThemeFontFamily}" FontSize="16" Glyph="&#xE712;" />
                                 <Button.Flyout>
                                     <MenuFlyout
                                         FlyoutBase.ShouldConstrainToRootBounds="True"
@@ -197,17 +186,17 @@
                                             </Style>
                                         </MenuFlyout.MenuFlyoutPresenterStyle>
                                         <!--  Checkbox-style toggle: custom template for consistent height/margin  -->
-                                        <ToggleMenuFlyoutItem
+                                        <ToggleMenuFlyoutItem x:Name="BypassFilters"
                                             x:Uid="AppPage_BypassFilters"
                                             IsChecked="{x:Bind ViewModel.IgnoreDependencyFilter, Mode=TwoWay}"
                                             Style="{StaticResource CheckBoxToggleMenuFlyoutItemStyle}" />
-                                        <ToggleMenuFlyoutItem
+                                        <ToggleMenuFlyoutItem x:Name="InstallDependenciesSeparately"
                                             x:Uid="AppPage_InstallDependenciesSeparately"
                                             IsChecked="{x:Bind ViewModel.InstallDependenciesSeparately, Mode=TwoWay}"
                                             Style="{StaticResource CheckBoxToggleMenuFlyoutItemStyle}" />
                                         <MenuFlyoutSeparator />
                                         <!--  Button-style item: custom template removes icon column, centers text  -->
-                                        <MenuFlyoutItem
+                                        <MenuFlyoutItem x:Name="CheckUpdates"
                                             x:Uid="AppPage_CheckUpdates"
                                             Command="{x:Bind ViewModel.CheckForUpdatesCommand}"
                                             Style="{StaticResource CenteredMenuFlyoutItemStyle}" />
@@ -225,7 +214,6 @@
                                 Grid.Column="0"
                                 Margin="0,24"
                                 HorizontalAlignment="Left"
-                                FontSize="14"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 MaxLines="2"
                                 Text="{x:Bind ViewModel.AppData.Description, Mode=OneWay}"
@@ -234,7 +222,7 @@
                         </Grid>
                     </StackPanel>
                     <!--  install/open/update button + share button  -->
-                    <StackPanel Orientation="Horizontal" Spacing="8">
+                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource ControlContentSpacing}">
                         <SplitButton
                             x:Name="InstallButton"
                             Height="40"
@@ -252,7 +240,7 @@
                                     Opening="InstallButtonFlyout_Opening" />
                             </SplitButton.Flyout>
                         </SplitButton>
-                        <Button
+                        <Button x:Name="ShareBtn"
                             x:Uid="AppPage_ShareBtn"
                             Width="32"
                             Height="32"
@@ -287,7 +275,7 @@
                                         MinHeight="36"
                                         Click="CopyStoreLinkMenuItem_Click">
                                         <MenuFlyoutItem.Icon>
-                                            <FontIcon FontFamily="{StaticResource SymbolThemeFontFamily}" Glyph="" />
+                                            <FontIcon FontFamily="{StaticResource SymbolThemeFontFamily}" Glyph="&#xE71B;" />
                                         </MenuFlyoutItem.Icon>
                                     </MenuFlyoutItem>
                                     <MenuFlyoutItem
@@ -296,7 +284,7 @@
                                         MinHeight="36"
                                         Click="CopyProductIdMenuItem_Click">
                                         <MenuFlyoutItem.Icon>
-                                            <FontIcon FontFamily="{StaticResource SymbolThemeFontFamily}" Glyph="" />
+                                            <FontIcon FontFamily="{StaticResource SymbolThemeFontFamily}" Glyph="&#xE8EC;" />
                                         </MenuFlyoutItem.Icon>
                                     </MenuFlyoutItem>
                                     <MenuFlyoutItem
@@ -305,7 +293,7 @@
                                         MinHeight="36"
                                         Click="CopyPackageFamilyNameMenuItem_Click">
                                         <MenuFlyoutItem.Icon>
-                                            <FontIcon FontFamily="{StaticResource SymbolThemeFontFamily}" Glyph="" />
+                                            <FontIcon FontFamily="{StaticResource SymbolThemeFontFamily}" Glyph="&#xECAA;" />
                                         </MenuFlyoutItem.Icon>
                                     </MenuFlyoutItem>
                                 </MenuFlyout>
@@ -314,9 +302,9 @@
                     </StackPanel>
                     <!--  Progress button Section  -->
                     <Grid
-                        Margin="6,0,0,0"
+                        Margin="8,0,0,0"
                         VerticalAlignment="Center"
-                        ColumnSpacing="8"
+                        ColumnSpacing="{StaticResource ControlContentSpacing}"
                         Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -328,16 +316,16 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock
+                                <shared:AnimatedEllipsis
                                     Grid.Column="0"
                                     HorizontalAlignment="Left"
-                                    Style="{ThemeResource CaptionTextBlockStyle}"
-                                    helpers:StatusDots.Text="{x:Bind ViewModel.StatusText, Mode=OneWay}" helpers:StatusDots.IsAnimating="{x:Bind ViewModel.IsBusy, Mode=OneWay}" />
+                                    TextStyle="{StaticResource CaptionTextBlockStyle}"
+                                    Text="{x:Bind ViewModel.StatusText, Mode=OneWay}" IsActive="{x:Bind ViewModel.IsBusy, Mode=OneWay}" />
                                 <TextBlock
                                     Grid.Column="1"
                                     HorizontalAlignment="Right"
                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                    Style="{ThemeResource CaptionTextBlockStyle}"
+                                    Style="{StaticResource CaptionTextBlockStyle}"
                                     Text="{x:Bind ViewModel.DetailsText, Mode=OneWay}" />
                             </Grid>
                             <ProgressBar
@@ -349,13 +337,13 @@
                                 ShowPaused="False"
                                 Value="{x:Bind ViewModel.Progress, Mode=OneWay}" />
                         </StackPanel>
-                        <Button
+                        <Button x:Name="StopBtn"
                             x:Uid="AppPage_StopBtn"
                             Grid.Column="1"
                             VerticalAlignment="Center"
                             Command="{x:Bind ViewModel.StopCommand}"
                             Style="{StaticResource TransparentButtonStyle}">
-                            <FontIcon FontFamily="{StaticResource SymbolThemeFontFamily}" Glyph="" />
+                            <FontIcon FontFamily="{StaticResource SymbolThemeFontFamily}" Glyph="&#xE711;" />
                         </Button>
                     </Grid>
                     <!--  Screenshots Section  -->
@@ -364,12 +352,11 @@
                         Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                         BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                         BorderThickness="1"
-                        CornerRadius="10">
+                        CornerRadius="{ThemeResource OverlayCornerRadius}">
                         <TextBlock
                             x:Uid="AppPage_Screenshots"
                             Margin="24,12"
-                            FontSize="18"
-                            Style="{ThemeResource SubtitleTextBlockStyle}" />
+                            Style="{StaticResource SubtitleTextBlockStyle}" />
                         <!--  Divider  -->
                         <Rectangle Height="1" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
                         <Grid>
@@ -392,10 +379,9 @@
                                     VerticalAlignment="Center"
                                     FontFamily="{StaticResource SymbolThemeFontFamily}"
                                     FontSize="15"
-                                    Foreground="{ThemeResource TextFillColorPrimaryBrush}"
-                                    Glyph="" />
+                                    Glyph="&#xE96F;" />
                             </Button>
-                            <!--  ScrollViewer for ItemsRepeater - Added PointerWheelChanged handler to prevent wheel scrolling  -->
+                            <!--  Screenshot strip; the arrow buttons move by one thumbnail.  -->
                             <ScrollViewer
                                 x:Name="ScreenshotsScrollViewer"
                                 Padding="24"
@@ -412,13 +398,13 @@
                                     </ItemsRepeater.Layout>
                                     <ItemsRepeater.ItemTemplate>
                                         <DataTemplate x:DataType="models:Image">
-                                            <Button
+                                            <Button x:Name="ScreenshotThumbnail" x:Uid="AppPage_ScreenshotThumbnail"
                                                 Padding="0"
                                                 Background="Transparent"
                                                 BorderBrush="Transparent"
                                                 BorderThickness="0"
-                                                CornerRadius="10">
-                                                <Border CornerRadius="10">
+                                                CornerRadius="{ThemeResource OverlayCornerRadius}">
+                                                <Border CornerRadius="{ThemeResource OverlayCornerRadius}">
                                                     <!--  Cap the decode at the displayed size: store screenshots are often
                                                           1080p+ and every one is realized (horizontal StackLayout), so a
                                                           full-size decode costs ~8 MB per screenshot vs ~1 MB at 630 logical.  -->
@@ -458,8 +444,7 @@
                                     VerticalAlignment="Center"
                                     FontFamily="{StaticResource SymbolThemeFontFamily}"
                                     FontSize="15"
-                                    Foreground="{ThemeResource TextFillColorPrimaryBrush}"
-                                    Glyph="" />
+                                    Glyph="&#xE970;" />
                             </Button>
                         </Grid>
                     </StackPanel>
@@ -469,17 +454,15 @@
                         Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                         BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                         BorderThickness="1"
-                        CornerRadius="10">
+                        CornerRadius="{ThemeResource OverlayCornerRadius}">
                         <TextBlock
                             x:Uid="AppPage_Description"
                             Margin="24,12"
-                            FontSize="18"
-                            Style="{ThemeResource SubtitleTextBlockStyle}" />
+                            Style="{StaticResource SubtitleTextBlockStyle}" />
                         <!--  Divider  -->
                         <Rectangle Height="1" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
                         <TextBlock
                             Margin="24,24"
-                            FontSize="14"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                             Text="{x:Bind ViewModel.AppData.Description, Mode=OneWay}"
                             TextWrapping="Wrap" />
@@ -489,12 +472,11 @@
                         Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                         BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                         BorderThickness="1"
-                        CornerRadius="10">
+                        CornerRadius="{ThemeResource OverlayCornerRadius}">
                         <TextBlock
                             x:Uid="AppPage_MoreDetails"
                             Margin="24,12"
-                            FontSize="18"
-                            Style="{ThemeResource SubtitleTextBlockStyle}" />
+                            Style="{StaticResource SubtitleTextBlockStyle}" />
                         <!--  Divider  -->
                         <Rectangle Height="1" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
                         <Grid Margin="24,24">
@@ -513,36 +495,36 @@
                                 x:Uid="AppPage_AppSize"
                                 Grid.Row="0"
                                 Grid.Column="0"
-                                Margin="0,5"
-                                Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                Margin="0,4"
+                                Style="{StaticResource BodyStrongTextBlockStyle}" />
                             <TextBlock
                                 Grid.Row="0"
                                 Grid.Column="1"
-                                Margin="0,5"
+                                Margin="0,4"
                                 Text="{x:Bind ViewModel.AppData.Size, Mode=OneWay}" />
                             <!--  Version  -->
                             <TextBlock
                                 x:Uid="AppPage_Version"
                                 Grid.Row="1"
                                 Grid.Column="0"
-                                Margin="0,5"
-                                Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                Margin="0,4"
+                                Style="{StaticResource BodyStrongTextBlockStyle}" />
                             <TextBlock
                                 Grid.Row="1"
                                 Grid.Column="1"
-                                Margin="0,5"
+                                Margin="0,4"
                                 Text="{x:Bind ViewModel.AppData.Version, Mode=OneWay}" />
                             <!--  Last Updated  -->
                             <TextBlock
                                 x:Uid="AppPage_LastUpdated"
                                 Grid.Row="2"
                                 Grid.Column="0"
-                                Margin="0,5"
-                                Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                Margin="0,4"
+                                Style="{StaticResource BodyStrongTextBlockStyle}" />
                             <TextBlock
                                 Grid.Row="2"
                                 Grid.Column="1"
-                                Margin="0,5"
+                                Margin="0,4"
                                 Text="{x:Bind ViewModel.AppData.LastUpdated, Mode=OneWay}" />
                         </Grid>
                     </StackPanel>
@@ -554,96 +536,10 @@
             x:Uid="Network_Offline"
             Glyph="&#xF384;"
             Visibility="{x:Bind ViewModel.IsOffline, Mode=OneWay}" />
-        <!--  Lightbox overlay  -->
-        <Grid x:Name="LightboxOverlay" Visibility="Collapsed">
-            <Rectangle Tapped="LightboxBackdrop_Tapped">
-                <Rectangle.Fill>
-                    <AcrylicBrush
-                        FallbackColor="#CC000000"
-                        TintColor="#000000"
-                        TintLuminosityOpacity="0.0"
-                        TintOpacity="0.7" />
-                </Rectangle.Fill>
-            </Rectangle>
-            <Button
-                x:Name="LightboxCloseButton"
-                x:Uid="AppPage_LightboxClose"
-                Margin="16"
-                HorizontalAlignment="Right"
-                VerticalAlignment="Top"
-                Background="Transparent"
-                BorderBrush="Transparent"
-                BorderThickness="0"
-                Click="LightboxClose_Click">
-                <FontIcon
-                    FontFamily="{StaticResource SymbolThemeFontFamily}"
-                    FontSize="18"
-                    Foreground="White"
-                    Glyph="" />
-            </Button>
-            <Grid Margin="80,52,80,48">
-                <Border
-                    HorizontalAlignment="Center"
-                    VerticalAlignment="Center"
-                    CornerRadius="10">
-                    <Image
-                        x:Name="LightboxImage"
-                        MaxWidth="1100"
-                        MaxHeight="620"
-                        Stretch="Uniform" />
-                </Border>
-            </Grid>
-            <Border
-                Width="48"
-                Height="48"
-                Margin="16,0"
-                HorizontalAlignment="Left"
-                VerticalAlignment="Center"
-                Background="Transparent"
-                CornerRadius="24"
-                Tapped="LightboxNavArea_Tapped">
-                <Button
-                    x:Name="LightboxLeftButton"
-                    x:Uid="AppPage_LightboxPrev"
-                    Width="48"
-                    Height="48"
-                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                    BorderThickness="1"
-                    Click="LightboxLeft_Click"
-                    CornerRadius="24">
-                    <FontIcon FontFamily="{StaticResource SymbolThemeFontFamily}" FontSize="16" Glyph="" />
-                </Button>
-            </Border>
-            <Border
-                Width="48"
-                Height="48"
-                Margin="0,0,16,0"
-                HorizontalAlignment="Right"
-                VerticalAlignment="Center"
-                Background="Transparent"
-                CornerRadius="24"
-                Tapped="LightboxNavArea_Tapped">
-                <Button
-                    x:Name="LightboxRightButton"
-                    x:Uid="AppPage_LightboxNext"
-                    Width="48"
-                    Height="48"
-                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                    BorderThickness="1"
-                    Click="LightboxRight_Click"
-                    CornerRadius="24">
-                    <FontIcon FontFamily="{StaticResource SymbolThemeFontFamily}" FontSize="16" Glyph="" />
-                </Button>
-            </Border>
-            <TextBlock
-                x:Name="LightboxCounter"
-                Margin="0,0,0,16"
-                HorizontalAlignment="Center"
-                VerticalAlignment="Bottom"
-                FontSize="14"
-                Foreground="White" />
-        </Grid>
+        <shared:ScreenshotViewer x:Name="ScreenshotOverlay"
+            x:Load="{x:Bind IsScreenshotOpen, Mode=OneWay}"
+            Screenshots="{x:Bind ViewModel.AppData.Screenshots, Mode=OneWay}"
+            InitialIndex="{x:Bind SelectedScreenshotIndex}"
+            Closed="ScreenshotViewer_Closed" />
     </Grid>
 </Page>

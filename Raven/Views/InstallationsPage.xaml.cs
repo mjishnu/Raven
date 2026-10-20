@@ -12,8 +12,6 @@ namespace Raven.Views;
 
 public sealed partial class InstallationsPage : Page
 {
-    private readonly DotsAnimation _installingDots = new();
-
     public InstallationsViewModel ViewModel { get; }
 
     public InstallationsPage()
@@ -27,7 +25,6 @@ public sealed partial class InstallationsPage : Page
     {
         base.OnNavigatedTo(e);
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
-        ShowInstallResult();
         ShowInstalling();
     }
 
@@ -37,54 +34,37 @@ public sealed partial class InstallationsPage : Page
         // The view model is a singleton: detach everything that would keep this page alive.
         ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
         Bindings.StopTracking();
-        _installingDots.Stop();
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         switch (e.PropertyName)
         {
-            case nameof(InstallationsViewModel.InstallResult):
-                ShowInstallResult();
-                break;
             case nameof(InstallationsViewModel.IsInstalling):
                 ShowInstalling();
                 break;
         }
     }
 
-    private void ShowInstallResult() =>
-        InstallButton.Content = ViewModel.InstallResult switch
-        {
-            InstallResultState.Success => new SymbolIcon(Symbol.Accept),
-            InstallResultState.Failure => new SymbolIcon(Symbol.Cancel),
-            _ => "InstallationsPage_InstallLabel".GetLocalized(),
-        };
+    private static bool IsIdle(InstallResultState value) => value == InstallResultState.None;
+    private static bool IsSuccess(InstallResultState value) => value == InstallResultState.Success;
+    private static bool IsFailure(InstallResultState value) => value == InstallResultState.Failure;
 
     private void ShowInstalling()
     {
         if (!ViewModel.IsInstalling)
         {
-            _installingDots.Stop();
             return;
         }
 
         // Focus the page before the inputs are disabled, or WinUI moves focus to the folder box.
         Focus(FocusState.Programmatic);
-        _installingDots.Start(ProgressStatusText, "Install_Status_Installing".GetLocalized());
     }
 
     private void ApplyViewportSize(Windows.Foundation.Size size)
     {
         // The drop zone takes two thirds of what's left after the title, progress and path rows.
         DropZoneButton.MinHeight = Math.Max(120, (size.Height - 200) * 2.0 / 3.0);
-
-        (DropZoneIcon.FontSize, DropZoneText.FontSize) = size.Width switch
-        {
-            < 500 => (28, 16),
-            < 900 => (36, 18),
-            _ => (44, 20),
-        };
     }
 
     // ── Pickers and drag-and-drop ────────────────────────────────
@@ -117,22 +97,34 @@ public sealed partial class InstallationsPage : Page
 
     private async void DropZone_Drop(object sender, DragEventArgs e)
     {
-        if (!e.DataView.Contains(StandardDataFormats.StorageItems))
-            return;
-
-        var items = await e.DataView.GetStorageItemsAsync();
-        if (items.OfType<StorageFile>().FirstOrDefault() is { } file)
-            ViewModel.SelectPackage(file.Path);
+        try
+        {
+            if (!e.DataView.Contains(StandardDataFormats.StorageItems))
+                return;
+            var items = await e.DataView.GetStorageItemsAsync();
+            if (items.OfType<StorageFile>().FirstOrDefault() is { } file)
+                ViewModel.SelectPackage(file.Path);
+        }
+        catch (Exception ex)
+        {
+            await ViewModel.ShowPickerErrorAsync(ex);
+        }
     }
 
-    private void BrowseFolderButton_Click(object sender, RoutedEventArgs e)
+    private async void BrowseFolderButton_Click(object sender, RoutedEventArgs e)
     {
-        var folder = NativeFilePicker.PickFolder(
-            WindowNative.GetWindowHandle(App.MainWindow),
-            "InstallationsPage_FolderPicker_Title".GetLocalized()
-        );
-        if (!string.IsNullOrWhiteSpace(folder))
-            ViewModel.CustomInstallFolder = folder;
+        try
+        {
+            var folder = NativeFilePicker.PickFolder(
+                WindowNative.GetWindowHandle(App.MainWindow),
+                "InstallationsPage_FolderPicker_Title".GetLocalized());
+            if (!string.IsNullOrWhiteSpace(folder))
+                ViewModel.CustomInstallFolder = folder;
+        }
+        catch (Exception ex)
+        {
+            await ViewModel.ShowPickerErrorAsync(ex);
+        }
     }
 
     private async void SelectDependenciesButton_Click(object sender, RoutedEventArgs e)
