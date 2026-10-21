@@ -59,6 +59,7 @@ public sealed class SelfUpdateFiles
         }
         catch (IOException) { return false; }
         catch (UnauthorizedAccessException) { return false; }
+        catch (InvalidDataException) { return false; }
     }
 
     public async Task CleanupWorkspacesAsync(string root, CancellationToken cancellationToken = default)

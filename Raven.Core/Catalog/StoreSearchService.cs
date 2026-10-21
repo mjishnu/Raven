@@ -36,7 +36,7 @@ public sealed class StoreSearchService
         CancellationToken cancellationToken
     ) =>
         Unwrap(await StoreEdgeFDQuery.GetSearchProduct(
-            query,
+            EscapeQuery(query),
             DeviceFamily.Desktop,
             market,
             language,
@@ -53,7 +53,7 @@ public sealed class StoreSearchService
         CancellationToken cancellationToken
     ) =>
         Unwrap(await StoreEdgeFDSuggestions.GetSearchSuggestion(
-            query, DeviceFamily.Desktop, market, language, cancellationToken).ConfigureAwait(false));
+            EscapeQuery(query), DeviceFamily.Desktop, market, language, cancellationToken).ConfigureAwait(false));
 
     /// <returns>The product's ID, or null when the Store knows no product with that package family name.</returns>
     public async Task<string?> FindProductIdByPackageFamilyNameAsync(
@@ -74,6 +74,9 @@ public sealed class StoreSearchService
 
         return products.Count > 0 ? products[0].ProductId : null;
     }
+
+    // StoreListings interpolates query text raw into URLs; escape exactly once at this boundary.
+    internal static string EscapeQuery(string query) => Uri.EscapeDataString(query);
 
     private static T Unwrap<T>(Result<T> result) => result.IsSuccess ? result.Value : throw result.Exception;
 }

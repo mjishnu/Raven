@@ -48,6 +48,48 @@ public sealed class AppViewModelTests : IDisposable
             _runner, downloads ?? _downloads, new TestLocale(), _dialogs, NullLogger<AppViewModel>.Instance, _dispatcher, TestLocalizer.Instance);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FetchProduct_TimeoutWithActiveToken_ShowsExistingError(bool networkError)
+    {
+        var model = CreateModel();
+        try
+        {
+            await model.FetchProductAsync(Harness.ProductId, InstallerType.Packaged, token =>
+            {
+                Assert.False(token.IsCancellationRequested);
+                return Task.FromException<Product>(new TaskCanceledException("server timeout",
+                    networkError ? new HttpRequestException("network failure") : null));
+            });
+
+            Assert.Null(model.Product);
+            Assert.Equal(networkError, model.IsOffline);
+            Assert.Equal(networkError ? null : "AppPage_Error_LoadTitle", _dialogs.LastTitle);
+            Assert.False(model.IsLoading);
+        }
+        finally { model.Unload(); }
+    }
+
+    [Fact]
+    public async Task FetchProduct_UnloadCancellation_StaysSilent()
+    {
+        var model = CreateModel();
+        var loading = model.FetchProductAsync(Harness.ProductId, InstallerType.Packaged, async token =>
+        {
+            await Task.Delay(Timeout.Infinite, token);
+            return new Product(_product, null);
+        });
+        Assert.True(model.IsLoading);
+        model.Unload();
+        await loading;
+
+        Assert.Null(model.Product);
+        Assert.False(model.IsOffline);
+        Assert.Null(_dialogs.LastTitle);
+        Assert.False(model.IsLoading);
+    }
+
     [Fact]
     public async Task ReloadAfterUpdatingToAnEarlierManualCheck_OffersTheNewerVersion()
     {
@@ -316,7 +358,8 @@ public sealed class AppViewModelTests : IDisposable
         public Task ShowAppUpdatesAsync() => Task.CompletedTask;
         public Task CheckForAppUpdatesOnStartupAsync() => Task.CompletedTask;
         public Task ShowLicenseAsync() => Task.CompletedTask;
-        public Task ShowMessageAsync(string title, string message) => Task.CompletedTask;
+        public Task ShowMessageAsync(string title, string message)
+        { LastTitle = title; return Task.CompletedTask; }
         public Task<bool> ConfirmAsync(string title, string message, string primaryButtonText, string closeButtonText, bool isDestructive = false)
         { LastTitle = title; OnConfirm?.Invoke(); return Task.FromResult(ConfirmResult); }
         public Task<PackageInstallOptions?> AskInstallRetryAsync(Exception error, PackageInstallOptions current)

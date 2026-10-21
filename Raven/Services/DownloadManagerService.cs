@@ -10,6 +10,8 @@ using StoreListings.Library;
 
 namespace Raven.Services;
 
+public enum ResetDownloadsResult { Reset, Busy, Failed }
+
 public sealed partial class DownloadManagerService : IDownloadRecordStore, IDisposable
 {
     private readonly IUiDispatcher _dispatcher;
@@ -23,6 +25,8 @@ public sealed partial class DownloadManagerService : IDownloadRecordStore, IDisp
     private readonly ILogger<DownloadManagerService> _logger;
     private readonly TimeProvider _timeProvider;
     private readonly Dictionary<string, CancellationTokenSource> _claims = [];
+    // Set under _lock while Reset deletes files; no job may claim a product meanwhile.
+    private bool _resetting;
     // Set when Downloads.json couldn't be read: saving the partial in-memory list would replace the
     // user's file, so this session doesn't save it.
     private volatile bool _loadFailed;
@@ -191,7 +195,10 @@ public sealed partial class DownloadManagerService : IDownloadRecordStore, IDisp
         });
     }
 
-    /// <summary>Owns a product from queue time; the token source is the job's claim identity.</summary>
+    /// <summary>
+    /// Owns a product from queue time; the token source is the job's claim identity.
+    /// Returns null when another job owns the product or Reset is deleting downloads.
+    /// </summary>
     public DownloadItem? TryBeginJob(PackageJobRequest request, CancellationTokenSource cts,
         bool isFromUpdateFlow = false, ProductData? product = null)
     {
@@ -200,7 +207,7 @@ public sealed partial class DownloadManagerService : IDownloadRecordStore, IDisp
         bool added;
         lock (_lock)
         {
-            if (!_claims.TryAdd(request.ProductId, cts))
+            if (_resetting || !_claims.TryAdd(request.ProductId, cts))
                 return null;
             added = !_items.TryGetValue(request.ProductId, out item!);
             if (added)
@@ -405,13 +412,12 @@ public sealed partial class DownloadManagerService : IDownloadRecordStore, IDisp
         await _fileStore.SaveAsync(snapshot).ConfigureAwait(false);
     }
 
-    public void RemoveDownload(string productId, bool deleteFiles = true) => _dispatcher.RunOnUIThread(() =>
+    public void RemoveDownload(string productId) => _dispatcher.RunOnUIThread(() =>
     {
         if (GetDownload(productId) is not { } item)
             return;
         CancelDownload(productId);
-        if (deleteFiles)
-            DeleteDownloadedFiles(item);
+        DeleteDownloadedFiles(item);
 
         lock (_lock)
         {
@@ -421,47 +427,70 @@ public sealed partial class DownloadManagerService : IDownloadRecordStore, IDisp
         SaveDownloadsThrottled(force: true);
     });
 
-    public void ResetAllDownloads(bool deleteFiles = true) => _dispatcher.RunOnUIThread(() =>
+    /// <summary>
+    /// Deletes every download and its record. Call on the UI thread. Refused while any job holds a
+    /// claim: a cancelled job can still have its files open. New jobs are refused until cleanup ends.
+    /// A record whose files couldn't be deleted is kept, so the user can retry.
+    /// </summary>
+    public async Task<ResetDownloadsResult> ResetAllDownloadsAsync()
     {
         EnsureLoaded();
         List<DownloadItem> snapshot;
         lock (_lock)
+        {
+            if (_resetting || _claims.Count > 0)
+                return ResetDownloadsResult.Busy;
+            _resetting = true;
             snapshot = _items.Values.ToList();
-        foreach (var item in snapshot)
-        {
-            CancelDownload(item.ProductId);
-            if (deleteFiles)
-                DeleteDownloadedFiles(item);
         }
-
-        lock (_lock)
+        try
         {
-            _items.Clear();
-            _downloads.Clear();
+            var deleted = snapshot.Where(DeleteDownloadedFiles).ToList();
+            lock (_lock)
+            {
+                foreach (var item in deleted)
+                {
+                    _items.Remove(item.ProductId);
+                    _downloads.Remove(item);
+                }
+            }
+            var cleaned = deleted.Count == snapshot.Count && DeleteDownloadsRootFolder();
+            try { await FlushAsync(); }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Failed to save downloads after reset");
+                return ResetDownloadsResult.Failed;
+            }
+            return cleaned ? ResetDownloadsResult.Reset : ResetDownloadsResult.Failed;
         }
-        if (deleteFiles)
-            DeleteDownloadsRootFolder();
-        SaveDownloadsThrottled(force: true);
-    });
+        finally
+        {
+            lock (_lock) _resetting = false;
+        }
+    }
 
-    private void DeleteDownloadsRootFolder()
+    private bool DeleteDownloadsRootFolder()
     {
         try
         {
             var root = DownloadsRootFolder;
             if (Directory.Exists(root))
                 Directory.Delete(root, recursive: true);
+            return true;
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Failed to delete downloads root");
+            return false;
         }
     }
 
-    private void DeleteDownloadedFiles(DownloadItem item)
+    /// <returns>False when any of the item's files remain.</returns>
+    private bool DeleteDownloadedFiles(DownloadItem item)
     {
         try
         {
+            var deleted = true;
             if (!string.IsNullOrWhiteSpace(item.DownloadPath) && Directory.Exists(item.DownloadPath))
                 Directory.Delete(item.DownloadPath, recursive: true);
             else
@@ -475,6 +504,7 @@ public sealed partial class DownloadManagerService : IDownloadRecordStore, IDisp
                     }
                     catch (Exception ex)
                     {
+                        deleted = false;
                         _logger.LogWarning(ex, "Failed to delete downloaded file {FilePath}", file.Path);
                     }
                 }
@@ -483,16 +513,18 @@ public sealed partial class DownloadManagerService : IDownloadRecordStore, IDisp
             var root = DownloadsRootFolder;
             if (Directory.Exists(root) && !Directory.EnumerateFileSystemEntries(root).Any())
                 Directory.Delete(root);
+            return deleted;
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Failed to delete downloads for {ProductId}", item.ProductId);
+            return false;
         }
     }
 
-    /// <summary>Core reports typed download failures in English; persist and show them localized.</summary>
     public void Dispose() => _debounceTimer?.Dispose();
 
+    /// <summary>Core reports typed download failures in English; persist and show them localized.</summary>
     private Exception? LocalizeError(Exception? error) =>
         error is PackageDownloadException pde
             ? new PackageDownloadException(

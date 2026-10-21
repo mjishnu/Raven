@@ -5,6 +5,44 @@ namespace Raven.Tests.Updates;
 
 public sealed class UpdaterTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Replacement_HasRecoveryMarker_AndRollbackClearsItOnlyWhenComplete(bool blockRollback)
+    {
+        using var fixture = new UpdateFixture();
+        var marker = Path.Combine(fixture.Options.WorkspaceDirectory, "recovery-required");
+        using var lockedSource = new FileStream(Path.Combine(fixture.Options.SourceDirectory, "Raven.Updater.exe"),
+            FileMode.Open, FileAccess.Read, FileShare.None);
+        FileStream? lockedTarget = null;
+        var protectedDuringCopy = false;
+        try
+        {
+            var updater = new FileUpdater(fixture.Options, new FakeRuntime(), message =>
+            {
+                if (!message.StartsWith("Copy attempt", StringComparison.Ordinal)) return;
+                protectedDuringCopy |= File.Exists(marker) && File.ReadAllText(fixture.Exe) == "new";
+                if (blockRollback && lockedTarget is null)
+                    lockedTarget = new FileStream(fixture.Exe, FileMode.Open, FileAccess.Read, FileShare.Read);
+            });
+            Assert.ThrowsAny<IOException>(updater.Run);
+            Assert.True(protectedDuringCopy);
+            Assert.Equal(blockRollback, File.Exists(marker));
+        }
+        finally { lockedTarget?.Dispose(); }
+    }
+
+    [Fact]
+    public void InvalidLocations_WriteFailureMarker_AndTryOriginalRelaunch()
+    {
+        using var fixture = new UpdateFixture();
+        var runtime = new FakeRuntime();
+        Assert.Throws<InvalidDataException>(() => new FileUpdater(fixture.Options with { ExecutablePath = Path.Combine(fixture.Options.TargetDirectory, "Renamed.exe") }, runtime, _ => { }).Run());
+        Assert.True(File.Exists(fixture.Options.FailureMarkerPath));
+        Assert.Equal(1, runtime.Relaunches);
+        Assert.Equal("old", File.ReadAllText(fixture.Exe));
+    }
+
     [Fact]
     public void CompletionMarkerFailure_StillRelaunchesRaven()
     {
@@ -94,6 +132,7 @@ public sealed class UpdaterTests
         var runtime = new FakeRuntime();
         new FileUpdater(fixture.Options, runtime, _ => { }).Run();
         Assert.Equal("new", File.ReadAllText(fixture.Exe));
+        Assert.False(File.Exists(Path.Combine(fixture.Options.WorkspaceDirectory, "recovery-required")));
         Assert.False(File.Exists(Path.Combine(fixture.Options.TargetDirectory, "dropped.dll")));
         Assert.Equal("keep", File.ReadAllText(Path.Combine(fixture.Options.TargetDirectory, "personal.txt")));
         Assert.Equal(1, runtime.Relaunches);
@@ -182,9 +221,11 @@ public sealed class UpdaterTests
         public string Exe => Options.ExecutablePath;
         public UpdateFixture()
         {
-            var source = _fixture.DirectoryPath("source");
+            var workspace = _fixture.DirectoryPath(Guid.NewGuid().ToString("N"));
+            var source = _fixture.DirectoryPath(Path.Combine(workspace, "extract"));
             var target = _fixture.DirectoryPath("target");
-            var workspace = _fixture.DirectoryPath("workspace");
+            File.WriteAllText(Path.Combine(workspace, SelfUpdateFiles.WorkspaceMarker), "owned");
+            File.WriteAllText(Path.Combine(workspace, "lease"), string.Empty);
             Options = new(123, source, target, Path.Combine(target, "Raven.exe"), workspace, Path.Combine(_fixture.Root, "failure.txt"));
             File.WriteAllText(Exe, "old");
             File.WriteAllText(Path.Combine(source, "Raven.exe"), "new");

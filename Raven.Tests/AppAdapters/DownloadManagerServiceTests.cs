@@ -12,9 +12,9 @@ internal sealed class MemoryDownloadListStore(params DownloadItem[] seed) : IPer
     public Func<List<DownloadRecord>, Task>? SaveOverride { get; set; }
     public Exception? LoadError { get; set; }
 
-    /// <summary>A downloads root no test creates; tests that delete files pass deleteFiles: false.</summary>
+    /// <summary>A unique downloads root no test creates; Remove/Reset cannot touch another run.</summary>
     public static IOptions<PackageDownloaderOptions> DownloaderOptions { get; } = Options.Create(
-        new PackageDownloaderOptions { DownloadsRoot = Path.Combine(Path.GetTempPath(), "raven-tests-no-downloads") });
+        new PackageDownloaderOptions { DownloadsRoot = Path.Combine(Path.GetTempPath(), "raven-tests-no-downloads-" + Guid.NewGuid().ToString("N")) });
 
     public Action<List<DownloadRecord>>? OnSave { get; set; }
     public Task<List<DownloadRecord>> LoadAsync() =>
@@ -48,6 +48,51 @@ public sealed class DownloadManagerServiceTests : IDisposable
     };
 
     public void Dispose() => _downloads.Dispose();
+
+    [Fact]
+    public void PackageVersions_OwnSeparateFolders_AndRemoveDeletesAllVersions()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "raven-version-tests-" + Guid.NewGuid().ToString("N"));
+        var options = Options.Create(new PackageDownloaderOptions { DownloadsRoot = root });
+        using var downloads = new DownloadManagerService(_dispatcher, new MemoryDownloadListStore(), options,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<DownloadManagerService>.Instance, TimeProvider.System, TestLocalizer.Instance);
+        try
+        {
+            var planner = new DownloadPlanner(downloads, options);
+            DownloadPlan Plan(string name) => planner.Plan(
+                new FileEntry(name + ".msix", "http://127.0.0.1:9/" + name,
+                    [new FileEntry("dependency.appx", "http://127.0.0.1:9/dependency", [])]),
+                downloads.EnsureRecord("ONE", "WhatsApp", InstallerType.Packaged, null));
+
+            var first = Plan("WhatsApp_1.0");
+            var appDirectory = Path.Combine(root, "WhatsApp (ONE)");
+            Assert.Equal(Path.Combine(appDirectory, "WhatsApp_1.0"), first.DownloadDirectory);
+            void Seed(DownloadPlan plan)
+            {
+                Assert.Equal(Path.Combine(plan.DownloadDirectory, "Dependencies"), plan.DependenciesDirectory);
+                foreach (var file in plan.Files)
+                {
+                    Assert.Equal(Path.Combine(plan.DownloadDirectory, ".blockmaps", Path.GetFileName(file.TargetPath)), file.BlockmapCacheDirectory);
+                    Directory.CreateDirectory(Path.GetDirectoryName(file.TargetPath)!);
+                    File.WriteAllText(file.TargetPath, plan.DownloadDirectory);
+                    Directory.CreateDirectory(file.BlockmapCacheDirectory);
+                    File.WriteAllText(Path.Combine(file.BlockmapCacheDirectory, "cache.xml"), "cache");
+                }
+            }
+            Seed(first);
+            var second = Plan("WhatsApp_2.0");
+            Assert.Equal(Path.Combine(appDirectory, "WhatsApp_2.0"), second.DownloadDirectory);
+            Assert.NotEqual(first.DependenciesDirectory, second.DependenciesDirectory);
+            Seed(second);
+            Assert.Equal(first.DownloadDirectory, File.ReadAllText(first.MainPackagePath));
+            Assert.Equal(first.DownloadDirectory, File.ReadAllText(first.DependencyPaths.Single()));
+            Assert.All(first.Files, file => Assert.Equal("cache", File.ReadAllText(Path.Combine(file.BlockmapCacheDirectory, "cache.xml"))));
+            _dispatcher.Drain();
+            _dispatcher.Execute(() => downloads.RemoveDownload("ONE"));
+            Assert.False(Directory.Exists(appDirectory));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
 
     [Fact]
     public void SameTitleProducts_OwnSeparateFolders_AndRemoveKeepsTheOther()
@@ -140,7 +185,7 @@ public sealed class DownloadManagerServiceTests : IDisposable
     public void RemovalBeforeQueuedInsertion_DoesNotResurrectTheRow()
     {
         _downloads.AddDownload(Product("a"));
-        _dispatcher.Execute(() => _downloads.RemoveDownload("a", deleteFiles: false));
+        _dispatcher.Execute(() => _downloads.RemoveDownload("a"));
 
         _dispatcher.Drain();
 
@@ -148,18 +193,162 @@ public sealed class DownloadManagerServiceTests : IDisposable
         Assert.Null(_downloads.GetDownload("a"));
     }
 
+    private Task<ResetDownloadsResult> Reset(DownloadManagerService downloads)
+    {
+        Task<ResetDownloadsResult> reset = null!;
+        _dispatcher.Execute(() => reset = downloads.ResetAllDownloadsAsync());
+        return reset;
+    }
+
+    private static DownloadManagerService WithFolders(TestUiDispatcher dispatcher, MemoryDownloadListStore store, string root) =>
+        new(dispatcher, store, Options.Create(new PackageDownloaderOptions { DownloadsRoot = root }),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<DownloadManagerService>.Instance, TimeProvider.System, TestLocalizer.Instance);
+
+    /// <summary>A downloads root holding one product folder with a package file per product.</summary>
+    private static (string Root, DownloadItem[] Items) SeedFolders(params string[] productIds)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "raven-reset-tests-" + Guid.NewGuid().ToString("N"));
+        var items = productIds.Select(id =>
+        {
+            var folder = Path.Combine(root, id);
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, "package.msix"), "package");
+            return new DownloadItem(TestLocalizer.Instance) { ProductId = id, Title = id, DownloadPath = folder, Status = DownloadStatus.Completed };
+        }).ToArray();
+        return (root, items);
+    }
+
+    private static void DeleteRoot(string root)
+    {
+        if (Directory.Exists(root)) Directory.Delete(root, true);
+    }
+
     [Fact]
-    public void ResetBeforeQueuedInsertion_CancelsTheRegisteredJob()
+    public async Task ResetBeforeQueuedInsertion_IsRefusedWithoutTouchingTheJob()
     {
         _downloads.AddDownload(Product("a"));
         using var cts = new CancellationTokenSource();
         _downloads.TryBeginJob(new("a", InstallerType.Packaged, Market.US, Lang.en), cts);
 
-        _dispatcher.Execute(() => _downloads.ResetAllDownloads(deleteFiles: false));
+        Assert.Equal(ResetDownloadsResult.Busy, await Reset(_downloads));
         _dispatcher.Drain();
 
-        Assert.True(cts.IsCancellationRequested);
-        Assert.Empty(_downloads.Downloads);
+        Assert.False(cts.IsCancellationRequested);
+        Assert.NotNull(_downloads.GetDownload("a"));
+        Assert.Single(_downloads.Downloads);
+    }
+
+    [Fact]
+    public async Task ResetWhileACancellingJobStillHoldsItsWriter_KeepsFilesAndRecords()
+    {
+        var (root, items) = SeedFolders("a");
+        var store = new MemoryDownloadListStore(items);
+        using var downloads = WithFolders(_dispatcher, store, root);
+        try
+        {
+            using var cts = new CancellationTokenSource();
+            Assert.NotNull(downloads.TryBeginJob(new("a", InstallerType.Packaged, Market.US, Lang.en), cts));
+            _dispatcher.Drain();
+            var package = Path.Combine(items[0].DownloadPath!, "package.msix");
+            using (new FileStream(package, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                _dispatcher.Execute(() => downloads.CancelDownload("a"));
+                Assert.True(cts.IsCancellationRequested);
+
+                Assert.Equal(ResetDownloadsResult.Busy, await Reset(downloads));
+            }
+            Assert.True(File.Exists(package));
+            Assert.Equal(DownloadStatus.Cancelling, downloads.GetDownload("a")!.Status);
+
+            // Once the job has actually finished and released its claim, Reset may proceed.
+            downloads.EndJob("a", cts);
+            Assert.Equal(ResetDownloadsResult.Reset, await Reset(downloads));
+            Assert.False(Directory.Exists(root));
+        }
+        finally { DeleteRoot(root); }
+    }
+
+    [Fact]
+    public async Task JobsStartedDuringResetCleanup_AreRefusedUntilItEnds()
+    {
+        var gate = new TaskCompletionSource();
+        _store.SaveOverride = _ => gate.Task;
+        _downloads.AddDownload(Product("a"));
+        _dispatcher.Drain();
+        var request = new PackageJobRequest("b", InstallerType.Packaged, Market.US, Lang.en);
+        using var during = new CancellationTokenSource();
+        using var after = new CancellationTokenSource();
+
+        var reset = Reset(_downloads);
+        Assert.False(reset.IsCompleted);
+        Assert.Null(_downloads.TryBeginJob(request, during));
+        Assert.Equal(ResetDownloadsResult.Busy, await Reset(_downloads));
+
+        gate.SetResult();
+        Assert.Equal(ResetDownloadsResult.Reset, await reset);
+        Assert.Null(_downloads.GetDownload("b"));
+        Assert.NotNull(_downloads.TryBeginJob(request, after));
+    }
+
+    [Fact]
+    public async Task FailedCleanup_KeepsTheUndeletedRecordForARetry_AndReleasesTheReset()
+    {
+        var (root, items) = SeedFolders("a", "b");
+        var store = new MemoryDownloadListStore(items);
+        using var downloads = WithFolders(_dispatcher, store, root);
+        try
+        {
+            var locked = Path.Combine(items[0].DownloadPath!, "package.msix");
+            using (new FileStream(locked, FileMode.Open, FileAccess.Read, FileShare.None))
+                Assert.Equal(ResetDownloadsResult.Failed, await Reset(downloads));
+
+            Assert.Equal("a", Assert.Single(downloads.Downloads).ProductId);
+            Assert.Null(downloads.GetDownload("b"));
+            Assert.False(Directory.Exists(items[1].DownloadPath));
+            using var cts = new CancellationTokenSource();
+            Assert.NotNull(downloads.TryBeginJob(new("c", InstallerType.Packaged, Market.US, Lang.en), cts));
+            downloads.EndJob("c", cts);
+            _dispatcher.Drain();
+
+            Assert.Equal(ResetDownloadsResult.Reset, await Reset(downloads));
+            Assert.Empty(downloads.Downloads);
+            Assert.False(Directory.Exists(root));
+        }
+        finally { DeleteRoot(root); }
+    }
+
+    [Fact]
+    public async Task FailedSave_FailsTheReset_AndReleasesIt()
+    {
+        _store.SaveOverride = _ => Task.FromException(new IOException("disk full"));
+        _downloads.AddDownload(Product("a"));
+        _dispatcher.Drain();
+
+        Assert.Equal(ResetDownloadsResult.Failed, await Reset(_downloads));
+
+        using var cts = new CancellationTokenSource();
+        Assert.NotNull(_downloads.TryBeginJob(new("b", InstallerType.Packaged, Market.US, Lang.en), cts));
+    }
+
+    [Fact]
+    public async Task IdleReset_DeletesEveryDownloadAndSavesTheEmptyList()
+    {
+        var (root, items) = SeedFolders("a", "b");
+        var store = new MemoryDownloadListStore(items);
+        List<DownloadRecord>? saved = null;
+        store.OnSave = records => saved = records;
+        using var downloads = WithFolders(_dispatcher, store, root);
+        try
+        {
+            Assert.Equal(ResetDownloadsResult.Reset, await Reset(downloads));
+
+            Assert.Empty(downloads.Downloads);
+            Assert.Null(downloads.GetDownload("a"));
+            Assert.False(Directory.Exists(root));
+            Assert.NotNull(saved);
+            Assert.Empty(saved);
+        }
+        finally { DeleteRoot(root); }
     }
 
     [Fact]

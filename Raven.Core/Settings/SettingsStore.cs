@@ -32,19 +32,14 @@ public sealed class SettingsStore : PersistentJsonStoreBase<Dictionary<string, s
         if (!values.TryGetValue(setting.Key, out var json))
             return setting.Default;
 
-        T value;
         try
         {
-            if (JsonSerializer.Deserialize(json, setting.TypeInfo) is not T read)
-                return setting.Default;
-            value = read;
+            return JsonSerializer.Deserialize(json, setting.TypeInfo) is T value ? value : setting.Default;
         }
         catch (JsonException)
         {
             return setting.Default;
         }
-
-        return setting.Normalize is { } normalize ? normalize(value) : value;
     }
 
     public Task SetAsync<T>(Setting<T> setting, T value)

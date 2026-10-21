@@ -24,6 +24,7 @@
 		<Using Include="Raven.Core.Catalog" />
 		<Using Include="Raven.Core.Downloads" />
 		<Using Include="Raven.Core.Installation" />
+		<Using Include="Raven.Core.Platform" />
 	</ItemGroup>
 	<!-- Exercise the UI adapters without loading WinUI or the Raven application. -->
 	<ItemGroup>
@@ -48,6 +49,8 @@
 		<Compile Include="..\Raven\Services\DownloadManagerService.cs" Link="AppAdapters\DownloadManagerService.cs" />
 		<Compile Include="..\Raven\ViewModels\AppActions.cs" Link="AppAdapters\AppActions.cs" />
 		<Compile Include="..\Raven\ViewModels\AppViewModel.cs" Link="AppAdapters\AppViewModel.cs" />
+		<Compile Include="..\Raven\ViewModels\BundlesViewModel.cs" Link="AppAdapters\BundlesViewModel.cs" />
+		<Compile Include="..\Raven\ViewModels\AdvancedSearchViewModel.cs" Link="AppAdapters\AdvancedSearchViewModel.cs" />
 		<Compile Include="..\Raven\ViewModels\CardListViewModel.cs" Link="AppAdapters\CardListViewModel.cs" />
 		<Compile Include="..\Raven\Contracts\Services\PageKeys.cs" Link="AppAdapters\PageKeys.cs" />
 		<Compile Include="..\Raven\Contracts\Services\IUiDispatcher.cs" Link="AppAdapters\IUiDispatcher.cs" />
@@ -56,6 +59,7 @@
 		<Compile Include="..\Raven\Contracts\Services\IAppUpdater.cs" Link="AppAdapters\IAppUpdater.cs" />
 		<Compile Include="..\Raven\Contracts\Services\IAppLifetime.cs" Link="AppAdapters\IAppLifetime.cs" />
 		<Compile Include="..\Raven\ViewModels\UpdateDialogViewModel.cs" Link="AppAdapters\UpdateDialogViewModel.cs" />
+		<Compile Include="..\Raven\Services\AppUpdater.cs" Link="AppAdapters\AppUpdater.cs" />
 		<Compile Include="..\Raven\Services\AppUpdateService.cs" Link="AppAdapters\AppUpdateService.cs" />
 		<Compile Include="..\Raven\Helpers\InstallErrorMessages.cs" Link="AppAdapters\InstallErrorMessages.cs" />
 		<Compile Include="..\Raven\Contracts\Services\INavigationService.cs" Link="AppAdapters\INavigationService.cs" />
@@ -63,5 +67,6 @@
 		<Compile Include="..\Raven\Contracts\Services\IThemeSelectorService.cs" Link="AppAdapters\IThemeSelectorService.cs" />
 		<Compile Include="..\Raven\Contracts\Services\AppTheme.cs" Link="AppAdapters\AppTheme.cs" />
 		<Compile Include="..\Raven\ViewModels\AppearanceSettingsViewModel.cs" Link="AppAdapters\AppearanceSettingsViewModel.cs" />
+		<Compile Include="..\Raven\ViewModels\StorageSettingsViewModel.cs" Link="AppAdapters\StorageSettingsViewModel.cs" />
 	</ItemGroup>
 </Project>

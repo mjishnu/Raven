@@ -16,7 +16,7 @@ public sealed class UpdateSessionLock(RavenPaths paths, TimeProvider timeProvide
                 return new Lease(new FileStream(paths.UpdateSessionLockFile, FileMode.OpenOrCreate,
                     FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose));
             }
-            catch (IOException)
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
                 await Task.Delay(TimeSpan.FromMilliseconds(100), timeProvider, cancellationToken).ConfigureAwait(false);
             }

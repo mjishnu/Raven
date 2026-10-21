@@ -156,7 +156,7 @@ public abstract partial class CardListViewModel : ObservableObject
         IsLoadingMore = true;
         try
         {
-            await AppendCardsAsync(_currentSkipItem + 25, cts.Token);
+            await AppendCardsAsync(_currentSkipItem, cts.Token);
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested) { }
         catch (Exception ex)
@@ -181,7 +181,7 @@ public abstract partial class CardListViewModel : ObservableObject
     {
         var cards = await QueryAsync(_localeService.Market, _localeService.Language, skip, ct);
         ct.ThrowIfCancellationRequested();
-        _currentSkipItem = skip;
+        _currentSkipItem = skip + cards.Count;
         HasMoreItems = cards.Count > 0;
         foreach (var card in cards)
             Cards.Add(card);

@@ -161,19 +161,20 @@ public sealed partial class AppViewModel : ObservableObject
         ActiveDownload = null;
     }
 
-    private async Task FetchProductAsync(string productId, InstallerType installerType)
+    internal async Task FetchProductAsync(string productId, InstallerType installerType,
+        Func<CancellationToken, Task<Product>>? fetchProduct = null)
     {
         IsLoading = true;
         IsOffline = false;
         try
         {
-            var product = await _catalog.ProductOrBundleAsync(
+            var product = await (fetchProduct?.Invoke(_pageCts.Token) ?? _catalog.ProductOrBundleAsync(
                 productId,
                 installerType,
                 _pageCts.Token,
                 _locale.Market,
                 _locale.Language
-            );
+            ));
 
             if (_downloads.GetDownload(productId) is { } item)
                 item.ProductInfo = product.ProductInfo;
@@ -182,7 +183,7 @@ public sealed partial class AppViewModel : ObservableObject
             if (!_unloaded)
                 await ShowProductAsync(product.ProductInfo);
         }
-        catch (OperationCanceledException) { }
+        catch (OperationCanceledException) when (_pageCts.IsCancellationRequested) { }
         catch (Exception ex) when (NetworkErrors.IsNetworkError(ex))
         {
             IsOffline = true;

@@ -28,8 +28,9 @@ public sealed class PackageDownloaderTests : IDisposable
     private readonly ListLogger<FileFetcher> _logger = new();
 
     private string AppDir => Path.Combine(_root, Title + " (" + ProductId + ")");
-    private string DepsDir => Path.Combine(AppDir, "Dependencies");
-    private string MainPath => Path.Combine(AppDir, MainName);
+    private string PackageDir => Path.Combine(AppDir, Path.GetFileNameWithoutExtension(MainName));
+    private string DepsDir => Path.Combine(PackageDir, "Dependencies");
+    private string MainPath => Path.Combine(PackageDir, MainName);
     private string DepPath => Path.Combine(DepsDir, DepName);
 
     public PackageDownloaderTests() => _records.Add(ProductId, Title, InstallerType.Packaged, "Contoso.App_8wekyb3d8bbwe");
@@ -72,7 +73,7 @@ public sealed class PackageDownloaderTests : IDisposable
         var result = await CreateDownloader().DownloadAsync(Entry(UnreachableMain, UnreachableDep), _records.Snapshot(ProductId), _reporter, TestContext.Current.CancellationToken);
 
         Assert.Equal(PackageDownloadOutcome.Completed, result.Outcome);
-        Assert.Equal(AppDir, result.DownloadDirectory);
+        Assert.Equal(PackageDir, result.DownloadDirectory);
         Assert.Equal(DepsDir, result.DependenciesDirectory);
         Assert.Equal([DepPath], result.CurrentDependencyPaths);
         Assert.Equal(0, _server.RequestCount);
@@ -383,7 +384,7 @@ public sealed class PackageDownloaderTests : IDisposable
         new Random(7).NextBytes(remote);
         var stale = remote.ToArray();
         stale[3 * blockSize + 17] ^= 0xFF; // block 3 differs
-        Directory.CreateDirectory(AppDir);
+        Directory.CreateDirectory(PackageDir);
         await File.WriteAllBytesAsync(MainPath, stale, TestContext.Current.CancellationToken);
         _records.FileVerified(ProductId, MainPath, "an-older-digest", isMainPackage: true);
 
@@ -406,7 +407,7 @@ public sealed class PackageDownloaderTests : IDisposable
         var packageGets = _server.Requests.Where(r => r.Method == "GET" && r.Path == "pkg").ToList();
         var range = Assert.Single(packageGets);
         Assert.Equal($"{3 * blockSize}-{4 * blockSize - 1}", range.Range);
-        Assert.True(Directory.Exists(Path.Combine(AppDir, ".blockmaps")));
+        Assert.True(Directory.Exists(Path.Combine(PackageDir, ".blockmaps")));
     }
 
     [Fact]

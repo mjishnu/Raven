@@ -9,8 +9,8 @@ using StoreListings.Library;
 
 namespace Raven.Models;
 
-// Bound with {Binding} in the Downloads/Updates item templates; this generates the
-// property accessors that reflection used to provide (unavailable when trimmed/NativeAOT).
+// Templates use compiled x:Bind. Retain generated WinRT property metadata until an
+// AOT runtime check establishes that no remaining consumer needs it.
 [WinRT.GeneratedBindableCustomProperty]
 public partial class DownloadItem(ILocalizer localizer) : INotifyPropertyChanged
 {

@@ -12,9 +12,5 @@ namespace Raven.Core.Persistence;
 // Setting values
 [JsonSerializable(typeof(string))]
 [JsonSerializable(typeof(bool))]
-[JsonSerializable(typeof(bool?))]
-[JsonSerializable(typeof(DateTimeOffset))]
 [JsonSerializable(typeof(DateTimeOffset?))]
-[JsonSerializable(typeof(List<string>))]
-[JsonSerializable(typeof(HashSet<string>))]
 internal sealed partial class CoreJsonContext : JsonSerializerContext;

@@ -11,8 +11,6 @@ namespace Raven.Services;
 
 public sealed class DialogService(AppUpdateService appUpdates, UpdateDialogViewModel updateDialog, ShellLauncher shell, IWindowProvider window, DialogCoordinator dialogs, DownloadManagerService downloads, ILocalizer localizer) : IDialogService
 {
-    private const int ERROR_PACKAGES_IN_USE = unchecked((int)0x80073D02);
-
     public async Task CheckForAppUpdatesOnStartupAsync()
     {
         if (await appUpdates.GetStartupReleaseAsync() is { } release)
@@ -96,7 +94,7 @@ public sealed class DialogService(AppUpdateService appUpdates, UpdateDialogViewM
     {
         var blockingProcesses = DeploymentErrors.ParseBlockingProcesses(error);
         var isAppInUse = blockingProcesses.Count > 0
-            || DeploymentErrors.TryGetDeploymentCOMException(error)?.HResult == ERROR_PACKAGES_IN_USE;
+            || DeploymentErrors.IsPackagesInUse(error);
         var isDependencyConflict = !isAppInUse && DeploymentErrors.IsDependencyProvidedButNotUsedError(error);
 
         var content = new StackPanel { Spacing = 8 };

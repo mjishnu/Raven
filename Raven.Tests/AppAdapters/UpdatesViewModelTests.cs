@@ -205,7 +205,7 @@ public sealed class UpdatesViewModelTests : IDisposable
         _downloads.SetStatus(item, DownloadStatus.Completed);
         _dispatcher.Drain();
 
-        _dispatcher.Execute(() => _downloads.ResetAllDownloads(deleteFiles: false));
+        _dispatcher.Execute(() => _ = _downloads.ResetAllDownloadsAsync());
         item.LastInstallError = new IOException("Late failure");
         _dispatcher.Drain();
 

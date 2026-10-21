@@ -265,7 +265,7 @@ public sealed class BatchUpdateServiceTests : IDisposable
     {
         // Removing the record cancels the job's token, but the install can still finish.
         _h.Installer.OnInstall = () =>
-            _dispatcher.Execute(() => _downloads.RemoveDownload(Harness.ProductId, deleteFiles: false));
+            _dispatcher.Execute(() => _downloads.RemoveDownload(Harness.ProductId));
         DownloadStatus? completedStatus = null;
 
         await RunAsync(item => completedStatus = item.Status);

@@ -21,6 +21,12 @@ public interface IInstalledPackages
 /// <summary>Reads installed packages through <see cref="PackageManager"/>.</summary>
 public sealed class InstalledPackages : IInstalledPackages
 {
+    private readonly Func<IEnumerable<Package>> _queryPackages;
+
+    public InstalledPackages() : this(() => new PackageManager().FindPackagesForUser(string.Empty)) { }
+
+    internal InstalledPackages(Func<IEnumerable<Package>> queryPackages) => _queryPackages = queryPackages;
+
     public Task<IReadOnlyList<InstalledPackage>> GetStoreAppsAsync(CancellationToken cancellationToken = default) =>
         Task.Run(() => LatestPerFamily(QueryStoreApps()), cancellationToken);
 
@@ -64,17 +70,9 @@ public sealed class InstalledPackages : IInstalledPackages
             _ => null,
         };
 
-    private static List<InstalledPackage> QueryStoreApps()
+    private List<InstalledPackage> QueryStoreApps()
     {
-        IEnumerable<Package> packages;
-        try
-        {
-            packages = new PackageManager().FindPackagesForUser(string.Empty);
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
-        {
-            return [];
-        }
+        var packages = _queryPackages();
 
         var results = new List<InstalledPackage>();
         foreach (var package in packages)

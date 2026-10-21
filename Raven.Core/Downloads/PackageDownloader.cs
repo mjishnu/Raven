@@ -3,7 +3,7 @@ using Raven.Core.Jobs;
 namespace Raven.Core.Downloads;
 
 /// <summary>
-/// Downloads a resolved file tree (dependencies first) into one folder per app under
+/// Downloads a resolved file tree (dependencies first) into a main-package folder within each app folder under
 /// <see cref="PackageDownloaderOptions.DownloadsRoot"/>: the <see cref="DownloadPlanner"/> decides
 /// what each file needs, and the <see cref="FileFetcher"/> fetches it. Files whose stored hash
 /// matches the published digest are reused; otherwise a block-map delta is applied when available,

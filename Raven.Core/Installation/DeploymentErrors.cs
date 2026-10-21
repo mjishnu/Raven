@@ -12,19 +12,25 @@ public static partial class DeploymentErrors
 {
     public const int ErrorPackagedServiceRequiresAdmin = unchecked((int)0x80073D28);
     public const int ErrorInstallConflictingPackage = unchecked((int)0x80073D06);
+    public const int ErrorPackagesInUse = unchecked((int)0x80073D02);
+    public const int ErrorInvalidPackage = unchecked((int)0x80073CF3);
 
     /// <summary>
-    /// Extracts the underlying deployment <see cref="COMException"/> from an exception.
-    /// The deployment engine may throw a raw COMException or
-    /// <see cref="PackageDeployer"/> may wrap it in a <see cref="PackageDeploymentException"/>.
+    /// The deployment HRESULT of a failure: a <see cref="PackageDeploymentException"/>'s own
+    /// <see cref="PackageDeploymentException.OuterHResult"/> (it may carry no inner exception), or a
+    /// direct or wrapped <see cref="COMException"/>'s. Null for any other exception, whatever its HResult.
     /// </summary>
-    public static COMException? TryGetDeploymentCOMException(Exception? exception) =>
+    public static int? TryGetDeploymentHResult(Exception? exception) =>
         exception switch
         {
-            COMException direct => direct,
-            InvalidOperationException { InnerException: COMException inner } => inner,
+            PackageDeploymentException typed => typed.OuterHResult,
+            COMException direct => direct.HResult,
+            InvalidOperationException { InnerException: COMException inner } => inner.HResult,
             _ => null,
         };
+
+    public static bool IsPackagesInUse(Exception? exception) =>
+        TryGetDeploymentHResult(exception) == ErrorPackagesInUse;
 
     public static bool IsPackagedServiceAdminRequired(int hresult) =>
         hresult == ErrorPackagedServiceRequiresAdmin;
@@ -32,28 +38,15 @@ public static partial class DeploymentErrors
     public static bool IsNewerOrSameVersionInstalled(int hresult) =>
         hresult == ErrorInstallConflictingPackage;
 
-    public static bool IsAdminRequired(Exception? exception)
-    {
-        var comEx = TryGetDeploymentCOMException(exception);
-        return comEx != null && IsPackagedServiceAdminRequired(comEx.HResult);
-    }
+    public static bool IsAdminRequired(Exception? exception) =>
+        TryGetDeploymentHResult(exception) is int hresult && IsPackagedServiceAdminRequired(hresult);
 
-    public static bool IsForceInstallable(Exception? exception)
-    {
-        var comEx = TryGetDeploymentCOMException(exception);
-        return comEx != null && IsNewerOrSameVersionInstalled(comEx.HResult);
-    }
+    public static bool IsForceInstallable(Exception? exception) =>
+        TryGetDeploymentHResult(exception) is int hresult && IsNewerOrSameVersionInstalled(hresult);
 
-    public static bool IsDependencyProvidedButNotUsedError(Exception? exception)
-    {
-        var comEx = TryGetDeploymentCOMException(exception);
-        if (comEx != null && comEx.HResult == unchecked((int)0x80073CF3))
-        {
-            var message = exception?.Message ?? "";
-            return message.Contains("was provided but not used", StringComparison.OrdinalIgnoreCase);
-        }
-        return false;
-    }
+    public static bool IsDependencyProvidedButNotUsedError(Exception? exception) =>
+        TryGetDeploymentHResult(exception) == ErrorInvalidPackage
+        && exception!.Message.Contains("was provided but not used", StringComparison.OrdinalIgnoreCase);
 
     public static bool IsRunningAsAdministrator()
     {

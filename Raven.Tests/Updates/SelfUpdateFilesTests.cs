@@ -3,6 +3,18 @@ namespace Raven.Tests.Updates;
 public sealed class SelfUpdateFilesTests
 {
     [Fact]
+    public void LinkedWorkspace_ReturnsFalse_AndLeavesTargetAlone()
+    {
+        using var fixture = new SelfUpdateFixture();
+        var target = fixture.DirectoryPath("target");
+        File.WriteAllText(Path.Combine(target, SelfUpdateFiles.WorkspaceMarker), "owned");
+        File.WriteAllText(Path.Combine(target, "keep.txt"), "keep");
+        var link = fixture.Junction(Guid.NewGuid().ToString("N"), target);
+        Assert.False(new SelfUpdateFiles().TryDeleteWorkspace(link));
+        Assert.Equal("keep", File.ReadAllText(Path.Combine(target, "keep.txt")));
+    }
+
+    [Fact]
     public async Task StartupCleanup_RemovesCompletedRunnerAndPayload_LeavesUnownedAndActiveWorkspaces()
     {
         using var fixture = new SelfUpdateFixture();

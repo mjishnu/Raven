@@ -11,6 +11,25 @@ namespace Raven.Tests.Updates;
 public sealed class GitHubUpdaterServiceTests
 {
     [Theory]
+    [InlineData("v0.9", false)]
+    [InlineData("v1.0", false)]
+    [InlineData("broken", false)]
+    [InlineData("v2.0", true)]
+    public async Task MissingAsset_IsAnErrorOnlyForANewerRelease(string tag, bool newer)
+    {
+        using var fixture = new SelfUpdateFixture();
+        using var client = new HttpClient(new Handler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent($$"""{"tag_name":"{{tag}}","assets":[]}"""),
+        }));
+        var service = new GitHubUpdaterService(client, Options(fixture), NullLogger<GitHubUpdaterService>.Instance, new SelfUpdateFiles());
+        if (newer)
+            await Assert.ThrowsAsync<InvalidOperationException>(() => service.GetLatestReleaseAsync(TestContext.Current.CancellationToken));
+        else
+            Assert.True((await service.GetLatestReleaseAsync(TestContext.Current.CancellationToken)).IsUpToDate);
+    }
+
+    [Theory]
     [InlineData(" V2.3.4-beta+build ", "2.3.4")]
     [InlineData("v1.2.3.4", "1.2.3.4")]
     [InlineData("bad", null)]
@@ -42,6 +61,8 @@ public sealed class GitHubUpdaterServiceTests
     [InlineData(@"C:\Users\a\AppData\Local\Microsoft\WinGet\Packages\Raven_x\Raven", true)]
     [InlineData(@"C:\MICROSOFT\WINGET\PACKAGES\Raven", true)]
     [InlineData(@"C:\Microsoft\WinGet\PackagesOther\Raven", false)]
+    [InlineData(@"C:\Program Files\WinGet\Packages\Raven_x\Raven", true)]
+    [InlineData(@"C:\Program Files\WinGet\PackagesOther\Raven", false)]
     [InlineData(@"C:\Raven", false)]
     public void WinGetOwnershipDetection(string path, bool expected) => Assert.Equal(expected, GitHubUpdaterService.IsWinGetManaged(path));
 

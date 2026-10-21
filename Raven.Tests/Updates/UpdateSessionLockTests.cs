@@ -8,6 +8,18 @@ public sealed class UpdateSessionLockTests : IDisposable
     public void Dispose() { if (Directory.Exists(_root)) Directory.Delete(_root, true); }
 
     [Fact]
+    public async Task TransientAccessDenied_IsRetriedUntilThePathIsAvailable()
+    {
+        var paths = new RavenPaths(_root, _root);
+        Directory.CreateDirectory(paths.UpdateSessionLockFile);
+        var service = new UpdateSessionLock(paths, TimeProvider.System);
+        var waiting = service.AcquireAsync(TestContext.Current.CancellationToken);
+        Assert.False(waiting.IsCompleted);
+        Directory.Delete(paths.UpdateSessionLockFile);
+        await using var lease = await waiting.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
     public async Task ExclusiveLease_SurvivesAwaitAndReleaseOnAnotherThread()
     {
         var service = new UpdateSessionLock(new RavenPaths(_root, _root), TimeProvider.System);

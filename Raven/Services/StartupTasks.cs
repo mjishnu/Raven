@@ -15,6 +15,10 @@ public sealed class StartupTasks(IDialogService dialogs, SideloadingCheckService
         try
         {
             await updateMaintenance.CleanupAsync();
+        }
+        catch (Exception error) { logger.LogWarning(error, "Self-update startup cleanup failed"); }
+        try
+        {
             if (updateMaintenance.HasFailure)
             {
                 await dialogs.ShowMessageAsync(localizer.Get("Settings_UpdaterErrorTitle"), localizer.Get("Settings_UpdaterPreviousFailure"));

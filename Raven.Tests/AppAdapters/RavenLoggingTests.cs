@@ -18,8 +18,10 @@ public class RavenLoggingTests
             using (var logger = configuration.CreateLogger())
             {
                 logger.Information("runtime marker");
-                logger.ForContext("SourceContext", "Raven.Installation.Test").Error("install marker");
+                logger.ForContext("SourceContext", "Raven.Core.Installation.Test").Error("install marker");
                 logger.ForContext("SourceContext", "Raven.Test").Error("crash marker");
+                logger.ForContext("SourceContext", "Raven.ViewModels.InstallationsViewModel").Error("view model failure");
+                logger.ForContext("SourceContext", "Raven.Core.InstallationOther.Test").Error("namespace boundary failure");
             }
 
             var runtime = File.ReadAllText(Assert.Single(Directory.GetFiles(paths.LogDirectory, "runtime-*.log")));
@@ -31,6 +33,10 @@ public class RavenLoggingTests
             Assert.DoesNotContain("crash marker", install, StringComparison.Ordinal);
             Assert.Contains("crash marker", crash, StringComparison.Ordinal);
             Assert.DoesNotContain("install marker", crash, StringComparison.Ordinal);
+            Assert.Contains("view model failure", crash, StringComparison.Ordinal);
+            Assert.Contains("namespace boundary failure", crash, StringComparison.Ordinal);
+            Assert.DoesNotContain("view model failure", install, StringComparison.Ordinal);
+            Assert.DoesNotContain("namespace boundary failure", install, StringComparison.Ordinal);
         }
         finally
         {

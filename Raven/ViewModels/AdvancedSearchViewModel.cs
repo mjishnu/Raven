@@ -2,7 +2,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Raven.Contracts.Services;
-using Raven.Helpers;
 using StoreListings.Library;
 
 namespace Raven.ViewModels;
@@ -20,14 +19,16 @@ public partial class AdvancedSearchViewModel : ObservableObject
     private readonly INavigationService _navigationService;
     private readonly ILocaleService _localeService;
     private readonly StoreSearchService _store;
+    private readonly ILocalizer _localizer;
     private CancellationTokenSource? _searchCts;
 
     [GeneratedRegex(@".+/([^/?]+)(?:\?|$)")]
     private static partial Regex ProductIdFromUrlRegex();
 
-    public AdvancedSearchViewModel(INavigationService navigationService, ILocaleService localeService, StoreSearchService store)
+    public AdvancedSearchViewModel(INavigationService navigationService, ILocaleService localeService, StoreSearchService store, ILocalizer localizer)
     {
         _store = store;
+        _localizer = localizer;
         _navigationService = navigationService;
         _localeService = localeService;
     }
@@ -60,9 +61,9 @@ public partial class AdvancedSearchViewModel : ObservableObject
 
     public string PlaceholderText => SelectedSearchType switch
     {
-        SearchType.ProductId => "AdvancedSearch_Placeholder_ProductId".GetLocalized(),
-        SearchType.PackageFamilyName => "AdvancedSearch_Placeholder_Pfn".GetLocalized(),
-        _ => "AdvancedSearch_Placeholder_Url".GetLocalized(),
+        SearchType.ProductId => _localizer.Get("AdvancedSearch_Placeholder_ProductId"),
+        SearchType.PackageFamilyName => _localizer.Get("AdvancedSearch_Placeholder_Pfn"),
+        _ => _localizer.Get("AdvancedSearch_Placeholder_Url"),
     };
 
     partial void OnSelectedTypeIndexChanged(int value) => ShowHelp();
@@ -83,7 +84,7 @@ public partial class AdvancedSearchViewModel : ObservableObject
         var query = Query.Trim();
         if (query.Length == 0)
         {
-            ShowError("AdvancedSearch_Error_EmptyQuery".GetLocalized());
+            ShowError(_localizer.Get("AdvancedSearch_Error_EmptyQuery"));
             return;
         }
 
@@ -103,7 +104,7 @@ public partial class AdvancedSearchViewModel : ObservableObject
             await _navigationService.OpenProductAsync(productId, InstallerType.Unknown, token);
             Query = string.Empty;
         }
-        catch (OperationCanceledException) { }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception ex)
         {
             ShowError(ex.Message);
@@ -125,7 +126,7 @@ public partial class AdvancedSearchViewModel : ObservableObject
                 var match = ProductIdFromUrlRegex().Match(query);
                 if (match.Success)
                     return match.Groups[1].Value;
-                ShowError("AdvancedSearch_Error_InvalidUrl".GetLocalized());
+                ShowError(_localizer.Get("AdvancedSearch_Error_InvalidUrl"));
                 return null;
 
             case SearchType.PackageFamilyName:
@@ -135,11 +136,11 @@ public partial class AdvancedSearchViewModel : ObservableObject
                         query, _localeService.Market, _localeService.Language, token);
                     if (productId is not null)
                         return productId;
-                    ShowError("AdvancedSearch_Error_NoPfnResult".GetLocalized());
+                    ShowError(_localizer.Get("AdvancedSearch_Error_NoPfnResult"));
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
-                    ShowError("AdvancedSearch_Error_FailedLookup".GetLocalizedFormat(ex.Message));
+                    ShowError(_localizer.Format("AdvancedSearch_Error_FailedLookup", ex.Message));
                 }
                 return null;
 

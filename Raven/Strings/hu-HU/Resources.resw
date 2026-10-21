@@ -201,6 +201,15 @@
   <data name="Settings_ResetDialogCancel" xml:space="preserve">
     <value>Mégse</value>
   </data>
+  <data name="Settings_ResetErrorTitle" xml:space="preserve">
+    <value>Nem sikerült visszaállítani az alkalmazás adatait</value>
+  </data>
+  <data name="Settings_ResetBusyContent" xml:space="preserve">
+    <value>Letöltések, telepítések vagy frissítések még folyamatban vannak. Várja meg, amíg befejeződnek, vagy szakítsa meg őket, majd próbálja újra.</value>
+  </data>
+  <data name="Settings_ResetFailedContent" xml:space="preserve">
+    <value>Néhány letöltési adatot nem sikerült eltávolítani. Zárja be a letöltött fájlokat használó alkalmazásokat, majd próbálja újra. A beállítások nem változtak.</value>
+  </data>
   <data name="Settings_About.Text" xml:space="preserve">
     <value>Raven névjegye</value>
   </data>
@@ -1029,5 +1038,11 @@ A Windows beállításokban a Fejlesztői mód bekapcsolásával engedélyezheti
   </data>
   <data name="UpdatesPage_CheckError.Text" xml:space="preserve">
     <value>Nem sikerült ellenőrizni a frissítéseket. Próbálja újra.</value>
+  </data>
+  <data name="Settings_UpdaterUnsupportedLocationContent" xml:space="preserve">
+    <value>Ez a telepítési hely nem támogatja az automatikus frissítést (hivatkozott mappa vagy átnevezett programfájl). Töltse le a legújabb kiadást, és frissítsen kézzel.</value>
+  </data>
+  <data name="Settings_UpdaterReleasePage.Content" xml:space="preserve">
+    <value>Kiadási oldal megnyitása</value>
   </data>
 </root>

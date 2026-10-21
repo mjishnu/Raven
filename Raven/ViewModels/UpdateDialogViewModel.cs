@@ -6,7 +6,7 @@ using Raven.Helpers;
 
 namespace Raven.ViewModels;
 
-public enum UpdateDialogState { Checking, UpToDate, Available, Downloading, Error, Managed }
+public enum UpdateDialogState { Checking, UpToDate, Available, Downloading, Error, Managed, UnsupportedLocation }
 
 public sealed partial class UpdateDialogViewModel(
     IAppUpdater updater, IAppLifetime lifetime, ILocalizer localizer, ISettingsStore settings,
@@ -22,7 +22,7 @@ public sealed partial class UpdateDialogViewModel(
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Title), nameof(Message), nameof(PrimaryText), nameof(CloseText),
-        nameof(IsBusy), nameof(IsDownloading), nameof(IsIndeterminate), nameof(CanAct))]
+        nameof(IsBusy), nameof(IsDownloading), nameof(IsIndeterminate), nameof(CanAct), nameof(ShowReleasePage))]
     [NotifyCanExecuteChangedFor(nameof(PrimaryActionCommand))]
     public partial UpdateDialogState State { get; private set; } = UpdateDialogState.UpToDate;
 
@@ -33,6 +33,7 @@ public sealed partial class UpdateDialogViewModel(
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ProgressText))]
     public partial int Progress { get; private set; }
 
+    public bool ShowReleasePage => State is UpdateDialogState.Managed or UpdateDialogState.UnsupportedLocation;
     public bool IsBusy => State is UpdateDialogState.Checking or UpdateDialogState.Downloading;
     public bool IsDownloading => State == UpdateDialogState.Downloading;
     public bool IsIndeterminate => State == UpdateDialogState.Checking;
@@ -47,7 +48,7 @@ public sealed partial class UpdateDialogViewModel(
         UpdateDialogState.Available => "Settings_UpdaterConfirmTitle",
         UpdateDialogState.Downloading => "Settings_UpdaterInstallingTitle",
         UpdateDialogState.Error => "Settings_UpdaterErrorTitle",
-        UpdateDialogState.Managed => "Settings_UpdaterConfirmTitle",
+        UpdateDialogState.Managed or UpdateDialogState.UnsupportedLocation => "Settings_UpdaterConfirmTitle",
         _ => "Settings_UpdaterAlreadyLatestTitle",
     });
     public string Message => State switch
@@ -57,6 +58,7 @@ public sealed partial class UpdateDialogViewModel(
         UpdateDialogState.Downloading => localizer.Get("Status_Installing"),
         UpdateDialogState.Error => localizer.Format("Settings_UpdaterErrorContent", _error),
         UpdateDialogState.Managed => localizer.Get("Settings_UpdaterWinGetContent"),
+        UpdateDialogState.UnsupportedLocation => localizer.Get("Settings_UpdaterUnsupportedLocationContent"),
         _ => localizer.Get(_cancelled ? "Settings_UpdaterCheckCanceledContent" : "Settings_UpdaterAlreadyLatestContent"),
     };
 
@@ -147,7 +149,8 @@ public sealed partial class UpdateDialogViewModel(
     }
 
     private UpdateDialogState ReleaseState(GitHubReleaseInfo release) => release.IsUpToDate
-        ? UpdateDialogState.UpToDate : updater.IsWinGetManaged ? UpdateDialogState.Managed : UpdateDialogState.Available;
+        ? UpdateDialogState.UpToDate : updater.IsWinGetManaged ? UpdateDialogState.Managed
+        : updater.IsUnsupportedLocation ? UpdateDialogState.UnsupportedLocation : UpdateDialogState.Available;
 
     private void ShowError(Exception error)
     {

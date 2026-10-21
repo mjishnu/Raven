@@ -16,7 +16,8 @@ public static class RavenLogging
         if (sourceContextValue is not ScalarValue { Value: string sourceContext })
             return false;
 
-        return sourceContext.Contains("Install", StringComparison.OrdinalIgnoreCase);
+        return sourceContext.Equals("Raven.Core.Installation", StringComparison.Ordinal)
+            || sourceContext.StartsWith("Raven.Core.Installation.", StringComparison.Ordinal);
     }
 
     public static void Configure(LoggerConfiguration loggerConfiguration, RavenPaths paths, string mode)

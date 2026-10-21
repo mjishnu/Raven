@@ -14,6 +14,7 @@ public sealed class UpdateDialogViewModelTests
         public Exception? Failure { get; init; }
         public int Checks { get; private set; }
         public bool IsWinGetManaged { get; init; }
+        public bool IsUnsupportedLocation { get; init; }
         public GitHubReleaseInfo Result { get; init; } = Release();
         public Task<GitHubReleaseInfo> GetLatestAsync(CancellationToken cancellationToken)
         {
@@ -28,6 +29,16 @@ public sealed class UpdateDialogViewModelTests
     {
         public Task ExitAsync() => Task.CompletedTask;
         public Task RestartAsync() => Task.CompletedTask;
+    }
+
+    [Fact]
+    public async Task UnsupportedLocation_ShowsManualGuidance()
+    {
+        using var model = new UpdateDialogViewModel(new Updater { IsUnsupportedLocation = true }, new Lifetime(), TestLocalizer.Instance,
+            new MemorySettingsStore(), Microsoft.Extensions.Logging.Abstractions.NullLogger<UpdateDialogViewModel>.Instance);
+        await model.PrepareAsync(Release());
+        Assert.Equal("Settings_UpdaterUnsupportedLocationContent", model.Message);
+        Assert.Equal("Settings_AppUpdatesButton/Content", model.PrimaryText);
     }
 
     [Fact]

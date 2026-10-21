@@ -8,6 +8,28 @@ namespace Raven.Tests.AppAdapters;
 public class StartupTasksTests
 {
     [Fact]
+    public async Task UnsafeCleanup_DoesNotSuppressPreviousFailure()
+    {
+        using var fixture = new Raven.Tests.Updates.SelfUpdateFixture();
+        var workspace = fixture.DirectoryPath(Guid.NewGuid().ToString("N"));
+        File.WriteAllText(Path.Combine(workspace, SelfUpdateFiles.WorkspaceMarker), "owned");
+        File.WriteAllText(Path.Combine(workspace, "completed"), string.Empty);
+        fixture.Junction(Path.Combine(Path.GetFileName(workspace), "linked"), fixture.DirectoryPath("target"));
+        var options = new SelfUpdateOptions { WorkspaceRoot = fixture.Root };
+        File.WriteAllText(options.FailureMarkerPath, "copy failed");
+        var dialogs = new StartupDialogs();
+        dialogs.Confirm.SetResult(false);
+        var service = new StartupTasks(dialogs,
+            new SideloadingCheckService(NullLogger<SideloadingCheckService>.Instance, (_, _) => 0, 26200),
+            new ShellLauncher(NullLogger<ShellLauncher>.Instance), NullLogger<StartupTasks>.Instance, TestLocalizer.Instance,
+            new SelfUpdateMaintenance(options, new SelfUpdateFiles()));
+        await service.InitializeAsync();
+        Assert.Equal(1, dialogs.Messages);
+        Assert.False(File.Exists(options.FailureMarkerPath));
+        Assert.True(Directory.Exists(workspace));
+    }
+
+    [Fact]
     public async Task PreviousFailure_IsReportedAndAcknowledgedBeforeNormalStartupChecks()
     {
         using var fixture = new Raven.Tests.Updates.SelfUpdateFixture();

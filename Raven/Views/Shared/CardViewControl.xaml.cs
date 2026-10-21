@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -12,6 +13,8 @@ public sealed partial class CardViewControl : UserControl
     // Suppresses scroll-position saves while we programmatically restore/anchor the view.
     private bool _restorePending;
     private bool _cleaned;
+    private bool _fillingViewport;
+    private bool _viewportFillQueued;
 
     private const double LoadMoreThreshold = 200.0;
     #endregion
@@ -23,6 +26,7 @@ public sealed partial class CardViewControl : UserControl
         // Classic ScrollViewer is available immediately after InitializeComponent (no deferred
         // template hookup like ItemsView.ScrollView), so subscribe directly.
         Scroller.ViewChanged += Scroller_ViewChanged;
+        Scroller.SizeChanged += Scroller_SizeChanged;
         Loaded += CardViewControl_Loaded;
         Unloaded += CardViewControl_Unloaded;
     }
@@ -34,7 +38,15 @@ public sealed partial class CardViewControl : UserControl
         nameof(ViewModel),
         typeof(CardListViewModel),
         typeof(CardViewControl),
-        new PropertyMetadata(null)
+        new PropertyMetadata(null, (sender, args) =>
+        {
+            var control = (CardViewControl)sender;
+            if (args.OldValue is CardListViewModel oldModel)
+                oldModel.PropertyChanged -= control.ViewModel_PropertyChanged;
+            if (args.NewValue is CardListViewModel newModel)
+                newModel.PropertyChanged += control.ViewModel_PropertyChanged;
+            control.QueueViewportFill();
+        })
     );
 
     public static readonly DependencyProperty HeaderTextProperty = DependencyProperty.Register(
@@ -78,6 +90,46 @@ public sealed partial class CardViewControl : UserControl
         {
             RestoreScrollPosition();
         }
+        QueueViewportFill();
+    }
+
+    private void ViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName == nameof(CardListViewModel.IsBusy) && ViewModel is { IsBusy: false })
+            QueueViewportFill();
+    }
+
+    private void Scroller_SizeChanged(object sender, SizeChangedEventArgs args) => QueueViewportFill();
+
+    private void QueueViewportFill()
+    {
+        if (_cleaned || _fillingViewport || _viewportFillQueued) return;
+        _viewportFillQueued = true;
+        if (!DispatcherQueue.TryEnqueue(async () =>
+        {
+            _viewportFillQueued = false;
+            await FillViewportAsync();
+        }))
+            _viewportFillQueued = false;
+    }
+
+    private async Task FillViewportAsync()
+    {
+        if (_cleaned || _fillingViewport || _restorePending || !IsLoaded) return;
+        _fillingViewport = true;
+        try
+        {
+            Scroller.UpdateLayout();
+            while (!_cleaned && !_restorePending && ViewModel is { HasMoreItems: true, IsBusy: false } model
+                && Scroller.ScrollableHeight <= LoadMoreThreshold)
+            {
+                var count = model.Cards.Count;
+                await model.LoadMoreCardsAsync();
+                if (_cleaned || !ReferenceEquals(model, ViewModel) || model.Cards.Count == count) break;
+                Scroller.UpdateLayout();
+            }
+        }
+        finally { _fillingViewport = false; }
     }
 
     private async void Scroller_ViewChanged(object? sender, ScrollViewerViewChangedEventArgs e)
@@ -102,7 +154,6 @@ public sealed partial class CardViewControl : UserControl
         if (
             !ViewModel.IsBusy
             && ViewModel.HasMoreItems
-            && scrollable > 0
             && offset >= scrollable - LoadMoreThreshold
         )
         {
@@ -151,7 +202,11 @@ public sealed partial class CardViewControl : UserControl
                     AnimationDesired = false,
                 });
             }
-            DispatcherQueue.TryEnqueue(() => _restorePending = false);
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                _restorePending = false;
+                QueueViewportFill();
+            });
         });
     }
 
@@ -174,6 +229,7 @@ public sealed partial class CardViewControl : UserControl
             return;
 
         Scroller.ViewChanged -= Scroller_ViewChanged;
+        Scroller.SizeChanged -= Scroller_SizeChanged;
         Loaded -= CardViewControl_Loaded;
         Unloaded -= CardViewControl_Unloaded;
 

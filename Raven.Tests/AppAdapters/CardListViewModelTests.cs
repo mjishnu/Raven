@@ -44,6 +44,22 @@ public sealed class CardListViewModelTests
 
     private static Task<IReadOnlyList<Card>> Failure(Exception error) => Task.FromException<IReadOnlyList<Card>>(error);
 
+    [Fact]
+    public async Task Paging_AdvancesByTheReceivedCardCount_AndStopsOnEmpty()
+    {
+        var model = new TestCards();
+        model.Responses.Enqueue(Task.FromResult<IReadOnlyList<Card>>(Enumerable.Repeat(OneCard()[0], 20).ToArray()));
+        model.Responses.Enqueue(Task.FromResult(OneCard()));
+        model.Responses.Enqueue(Task.FromResult<IReadOnlyList<Card>>([]));
+        await model.LoadCardsAsync();
+        await model.LoadMoreCardsAsync();
+        await model.LoadMoreCardsAsync();
+        await model.LoadMoreCardsAsync();
+        Assert.Equal([0, 20, 21], model.Skips);
+        Assert.False(model.HasMoreItems);
+        Assert.Equal(21, model.Cards.Count);
+    }
+
     private static IReadOnlyList<Card> OneCard() =>
         [new("9NTEST", "Contoso", "Free", 4.5, InstallerType.Packaged, new Image("", "Transparent", 0, 0))];
 
@@ -167,7 +183,7 @@ public sealed class CardListViewModelTests
         await more;
         await model.LoadMoreCardsAsync();
 
-        Assert.Equal([0, 25, 25], model.Skips);
+        Assert.Equal([0, 1, 1], model.Skips);
         Assert.Single(model.Cards);
     }
 
@@ -183,7 +199,7 @@ public sealed class CardListViewModelTests
         await model.LoadMoreCardsAsync();
         await model.LoadMoreCardsAsync();
 
-        Assert.Equal([0, 25, 25], model.Skips);
+        Assert.Equal([0, 1, 1], model.Skips);
         Assert.Equal(2, model.Cards.Count);
         Assert.False(model.HasError);
     }

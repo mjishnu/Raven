@@ -34,8 +34,7 @@ public sealed class StoreCatalogService
         InstallerType installerType,
         CancellationToken cancellationToken = default,
         Market market = Market.US,
-        Lang language = Lang.en,
-        bool skipVersionCheck = false
+        Lang language = Lang.en
     )
     {
         if (installerType == InstallerType.Packaged)
@@ -100,16 +99,13 @@ public sealed class StoreCatalogService
             }
             else
             {
-                if (!skipVersionCheck)
-                {
-                    await ConfirmInstalledUpdateVersionAsync(
-                        productData,
-                        packages,
-                        market,
-                        language,
-                        cancellationToken
-                    ).ConfigureAwait(false);
-                }
+                await ConfirmInstalledUpdateVersionAsync(
+                    productData,
+                    packages,
+                    market,
+                    language,
+                    cancellationToken
+                ).ConfigureAwait(false);
 
                 return new Product(productData, null);
             }

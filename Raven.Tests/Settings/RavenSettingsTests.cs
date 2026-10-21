@@ -75,15 +75,4 @@ public sealed class RavenSettingsTests : IDisposable
         Assert.Null(await store.GetAsync(RavenSettings.Language));
     }
 
-    [Fact]
-    public async Task ASetOfPackageFamilyNames_CanCompareCaseInsensitively()
-    {
-        var pfns = new Setting<HashSet<string>>(
-            "TestPfns", [], CoreJsonContext.Default.HashSetString, s => new(s, StringComparer.OrdinalIgnoreCase));
-        await new SettingsStore(FilePath).SetAsync(pfns, ["Contoso.App_8wekyb3d8bbwe"]);
-
-        var read = await new SettingsStore(FilePath).GetAsync(pfns);
-
-        Assert.Contains("CONTOSO.APP_8WEKYB3D8BBWE", read);
-    }
 }

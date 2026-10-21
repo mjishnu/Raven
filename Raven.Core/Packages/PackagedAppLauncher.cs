@@ -12,7 +12,7 @@ public enum PackagedLaunchFailure
     LaunchFailed,
 }
 
-public sealed record PackagedLaunchResult(bool Success, string? LaunchedAppUserModelId, PackagedLaunchFailure FailureReason);
+public sealed record PackagedLaunchResult(bool Success, PackagedLaunchFailure FailureReason);
 
 /// <summary>Starts an installed packaged app through its first app-list entry.</summary>
 public sealed class PackagedAppLauncher(ILogger<PackagedAppLauncher> logger)
@@ -20,26 +20,28 @@ public sealed class PackagedAppLauncher(ILogger<PackagedAppLauncher> logger)
     public async Task<PackagedLaunchResult> TryLaunchAsync(string? packageFamilyName)
     {
         if (string.IsNullOrWhiteSpace(packageFamilyName))
-            return new(false, null, PackagedLaunchFailure.PackageFamilyNameMissing);
+            return new(false, PackagedLaunchFailure.PackageFamilyNameMissing);
 
         try
         {
             var package = FindPackage(packageFamilyName);
             if (package == null)
-                return new(false, null, PackagedLaunchFailure.NotInstalled);
+                return new(false, PackagedLaunchFailure.NotInstalled);
 
             var entries = await package.GetAppListEntriesAsync();
             var entry = entries.Count > 0 ? entries[0] : null;
             if (entry == null)
-                return new(false, null, PackagedLaunchFailure.NoAppEntries);
+                return new(false, PackagedLaunchFailure.NoAppEntries);
 
-            await entry.LaunchAsync();
-            return new(true, entry.AppUserModelId, PackagedLaunchFailure.None);
+            if (!await entry.LaunchAsync())
+                return new(false, PackagedLaunchFailure.LaunchFailed);
+
+            return new(true, PackagedLaunchFailure.None);
         }
         catch (Exception ex)
         {
             logger.LogWarning(ex, "Launching {PackageFamilyName} failed", packageFamilyName);
-            return new(false, null, PackagedLaunchFailure.LaunchFailed);
+            return new(false, PackagedLaunchFailure.LaunchFailed);
         }
     }
 

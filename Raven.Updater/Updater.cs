@@ -7,8 +7,45 @@ namespace Raven.Updater;
 internal sealed class Updater(UpdateOptions options, IUpdaterRuntime runtime, Action<string> log)
 {
     private readonly SelfUpdateFiles _files = new();
+    private string RecoveryMarkerPath => Path.Combine(options.WorkspaceDirectory, "recovery-required");
 
     public void Run()
+    {
+        FileStream? lease = null;
+        try
+        {
+            var workspace = Path.GetFullPath(options.WorkspaceDirectory);
+            if (!Guid.TryParseExact(Path.GetFileName(workspace), "N", out _)
+                || !File.Exists(_files.ResolveFile(workspace, SelfUpdateFiles.WorkspaceMarker))
+                || !Path.GetFullPath(options.SourceDirectory).StartsWith(workspace + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(Path.GetFullPath(options.ExecutablePath), _files.ResolveFile(options.TargetDirectory, "Raven.exe"), StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Invalid update locations.");
+            // The app owns this lease until handoff. The copy-only child shares its parent's workspace.
+            if (!options.CopyOnly)
+            {
+                for (var attempt = 0; ; attempt++)
+                {
+                    try { lease = new FileStream(Path.Combine(workspace, "lease"), FileMode.Open, FileAccess.ReadWrite, FileShare.None); break; }
+                    catch (IOException) when (attempt < 100) { Thread.Sleep(100); }
+                }
+            }
+        }
+        catch (Exception error)
+        {
+            lease?.Dispose();
+            RecordFailure(error);
+            if (!options.CopyOnly)
+            {
+                try { runtime.Relaunch(options); }
+                catch (Exception launchError) { log($"Could not relaunch Raven: {launchError}"); }
+            }
+            throw;
+        }
+        using (lease)
+            RunUpdate();
+    }
+
+    private void RunUpdate()
     {
         if (options.CopyOnly)
         {
@@ -89,11 +126,13 @@ internal sealed class Updater(UpdateOptions options, IUpdaterRuntime runtime, Ac
         var added = Directory.GetFiles(options.SourceDirectory, "*", SearchOption.AllDirectories)
             .Select(source => Path.GetRelativePath(options.SourceDirectory, source)).Append(SelfUpdateFiles.ManifestName)
             .Select(relative => _files.ResolveFile(options.TargetDirectory, relative)).Where(target => !originals.Contains(target));
+        File.WriteAllText(RecoveryMarkerPath, backupRoot);
         if (!RollBack(added, backups, log))
         {
             MarkRecoveryRequired();
             throw new IOException("Some original files could not be restored.");
         }
+        ClearRecoveryRequired();
     }
 
     private void RestoreAndRelaunch(bool requiresElevation)
@@ -109,8 +148,14 @@ internal sealed class Updater(UpdateOptions options, IUpdaterRuntime runtime, Ac
 
     private void MarkRecoveryRequired()
     {
-        try { File.WriteAllText(Path.Combine(options.WorkspaceDirectory, "recovery-required"), Path.Combine(options.WorkspaceDirectory, "backup")); }
+        try { File.WriteAllText(RecoveryMarkerPath, Path.Combine(options.WorkspaceDirectory, "backup")); }
         catch (Exception markerError) { log($"Could not mark retained recovery files: {markerError}"); }
+    }
+
+    private void ClearRecoveryRequired()
+    {
+        try { File.Delete(RecoveryMarkerPath); }
+        catch (Exception markerError) { log($"Could not clear retained recovery marker: {markerError}"); }
     }
 
     private void ReplaceFiles()
@@ -134,6 +179,8 @@ internal sealed class Updater(UpdateOptions options, IUpdaterRuntime runtime, Ac
         var backups = new List<(string target, string backup)>();
         var added = new List<string>();
         var backupRoot = Path.Combine(options.WorkspaceDirectory, "backup");
+        // Persist before any target change; failure to create this guard aborts replacement.
+        File.WriteAllText(RecoveryMarkerPath, backupRoot);
         try
         {
             foreach (var relative in sources.Concat(orphans).Append(SelfUpdateFiles.ManifestName).Distinct(StringComparer.OrdinalIgnoreCase))
@@ -169,6 +216,7 @@ internal sealed class Updater(UpdateOptions options, IUpdaterRuntime runtime, Ac
                 else
                     File.Delete(target);
             }
+            ClearRecoveryRequired();
         }
         catch
         {
@@ -177,6 +225,7 @@ internal sealed class Updater(UpdateOptions options, IUpdaterRuntime runtime, Ac
                 // Keep the last good copies if any file could not be restored.
                 MarkRecoveryRequired();
             }
+            else ClearRecoveryRequired();
             throw;
         }
     }

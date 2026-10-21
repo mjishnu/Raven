@@ -201,6 +201,15 @@
   <data name="Settings_ResetDialogCancel" xml:space="preserve">
     <value>Cancel</value>
   </data>
+  <data name="Settings_ResetErrorTitle" xml:space="preserve">
+    <value>Couldn't reset app data</value>
+  </data>
+  <data name="Settings_ResetBusyContent" xml:space="preserve">
+    <value>Downloads, installs or updates are still running. Finish or cancel them, then try again.</value>
+  </data>
+  <data name="Settings_ResetFailedContent" xml:space="preserve">
+    <value>Some download data couldn't be removed. Close any app using downloaded files and try again. Your settings weren't changed.</value>
+  </data>
   <data name="Settings_About.Text" xml:space="preserve">
     <value>About this application</value>
   </data>
@@ -1031,5 +1040,11 @@ You can enable it by turning on Developer Mode in Windows Settings.</value>
   </data>
   <data name="UpdatesPage_CheckError.Text" xml:space="preserve">
     <value>Couldn&apos;t check for updates. Try again.</value>
+  </data>
+  <data name="Settings_UpdaterUnsupportedLocationContent" xml:space="preserve">
+    <value>This install location does not support automatic updates (linked folder or renamed executable). Download the latest release and update manually.</value>
+  </data>
+  <data name="Settings_UpdaterReleasePage.Content" xml:space="preserve">
+    <value>Open release page</value>
   </data>
 </root>

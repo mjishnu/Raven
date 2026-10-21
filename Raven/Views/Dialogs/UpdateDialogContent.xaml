@@ -17,6 +17,9 @@
         <shared:AnimatedEllipsis x:Name="StatusMessage"
             Text="{x:Bind ViewModel.Message, Mode=OneWay}"
             IsActive="{x:Bind ViewModel.IsBusy, Mode=OneWay}" />
+        <HyperlinkButton x:Uid="Settings_UpdaterReleasePage"
+            NavigateUri="https://github.com/mjishnu/raven/releases/latest"
+            Visibility="{x:Bind ViewModel.ShowReleasePage, Mode=OneWay}" />
         <CheckBox x:Name="CheckForUpdatesOnStartup" x:Uid="Settings_CheckOnStartup"
             IsChecked="{x:Bind ViewModel.CheckOnStartup, Mode=TwoWay}"
             Visibility="{x:Bind ViewModel.CanAct, Mode=OneWay}" />

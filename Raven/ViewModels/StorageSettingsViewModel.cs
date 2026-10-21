@@ -2,7 +2,6 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
 using Raven.Contracts.Services;
-using Raven.Helpers;
 using Raven.Services;
 
 namespace Raven.ViewModels;
@@ -13,6 +12,7 @@ public sealed partial class StorageSettingsViewModel(
     IArchitectureSelectorService architectureSelectorService,
     DownloadManagerService downloads,
     IDialogService dialogs,
+    ILocalizer localizer,
     IAppLifetime lifetime,
     RavenPaths paths,
     ShellLauncher shell,
@@ -22,16 +22,25 @@ public sealed partial class StorageSettingsViewModel(
     private async Task ResetAppAsync()
     {
         var confirmed = await dialogs.ConfirmAsync(
-            "Settings_ResetDialogTitle".GetLocalized(),
-            "Settings_ResetDialogContent".GetLocalized(),
-            "Settings_ResetDialogPrimary".GetLocalized(),
-            "Settings_ResetDialogCancel".GetLocalized(),
+            localizer.Get("Settings_ResetDialogTitle"),
+            localizer.Get("Settings_ResetDialogContent"),
+            localizer.Get("Settings_ResetDialogPrimary"),
+            localizer.Get("Settings_ResetDialogCancel"),
             isDestructive: true
         );
         if (!confirmed)
             return;
 
-        downloads.ResetAllDownloads(deleteFiles: true);
+        // Preferences and the restart follow only a complete cleanup, so a refused or partial
+        // reset can be retried without losing anything else.
+        var result = await downloads.ResetAllDownloadsAsync();
+        if (result != ResetDownloadsResult.Reset)
+        {
+            await dialogs.ShowMessageAsync(
+                localizer.Get("Settings_ResetErrorTitle"),
+                localizer.Get(result == ResetDownloadsResult.Busy ? "Settings_ResetBusyContent" : "Settings_ResetFailedContent"));
+            return;
+        }
 
         await themeSelectorService.SetThemeAsync(AppTheme.Default);
         await localeService.ResetToDefaultAsync();

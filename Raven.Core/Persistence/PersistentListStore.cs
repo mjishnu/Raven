@@ -8,7 +8,7 @@ public sealed class PersistentListStore<T> : PersistentJsonStoreBase<List<T>>, I
     private readonly JsonTypeInfo<List<T>> _typeInfo;
 
     /// <param name="typeInfo">
-    /// Source-generated metadata for the list (e.g. <c>RavenJsonContext.Indented.ListDownloadItem</c>);
+    /// Source-generated metadata for the list (e.g. <c>DownloadRecord.JsonTypeInfo</c>);
     /// its options also decide formatting such as indentation.
     /// </param>
     public PersistentListStore(string filePath, JsonTypeInfo<List<T>> typeInfo)

@@ -201,6 +201,15 @@
   <data name="Settings_ResetDialogCancel" xml:space="preserve">
     <value>취소</value>
   </data>
+  <data name="Settings_ResetErrorTitle" xml:space="preserve">
+    <value>앱 데이터를 재설정할 수 없음</value>
+  </data>
+  <data name="Settings_ResetBusyContent" xml:space="preserve">
+    <value>다운로드, 설치 또는 업데이트가 아직 진행 중입니다. 완료하거나 취소한 후 다시 시도하세요.</value>
+  </data>
+  <data name="Settings_ResetFailedContent" xml:space="preserve">
+    <value>일부 다운로드 데이터를 제거할 수 없습니다. 다운로드한 파일을 사용 중인 앱을 닫고 다시 시도하세요. 설정은 변경되지 않았습니다.</value>
+  </data>
   <data name="Settings_About.Text" xml:space="preserve">
     <value>이 응용 프로그램 정보 - 한국어 번역: 비너스걸</value>
   </data>
@@ -1031,5 +1040,11 @@ Windows 설정에서 개발자 모드를 켜서 활성화할 수 있습니다.</
   </data>
   <data name="UpdatesPage_CheckError.Text" xml:space="preserve">
     <value>업데이트를 확인하지 못했습니다. 다시 시도하세요.</value>
+  </data>
+  <data name="Settings_UpdaterUnsupportedLocationContent" xml:space="preserve">
+    <value>이 설치 위치는 자동 업데이트를 지원하지 않습니다(연결된 폴더 또는 이름이 변경된 실행 파일). 최신 릴리스를 다운로드하여 수동으로 업데이트하세요.</value>
+  </data>
+  <data name="Settings_UpdaterReleasePage.Content" xml:space="preserve">
+    <value>릴리스 페이지 열기</value>
   </data>
 </root>

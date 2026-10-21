@@ -75,26 +75,8 @@ public sealed class DownloadUrlResolver : IDownloadUrlResolver
     }
 
     /// <summary>
-    /// Collapses a framework's versioned PackageIdentityName to a stable "family" key by removing
-    /// dotted numeric segments, so different releases of the same framework
-    /// (e.g. Microsoft.WindowsAppRuntime.1.4 / .1.5 / .1.7 -> microsoft.windowsappruntime) group
-    /// together and only the latest is selected. VCLibs (one version) stays its own family.
-    /// </summary>
-    private static string GetFrameworkFamilyKey(string? packageIdentityName)
-    {
-        if (string.IsNullOrWhiteSpace(packageIdentityName))
-            return string.Empty;
-
-        var segments = packageIdentityName
-            .Split('.', StringSplitOptions.RemoveEmptyEntries)
-            .Where(s => !s.All(char.IsDigit));
-
-        return string.Join('.', segments).ToLowerInvariant();
-    }
-
-    /// <summary>
-    /// Picks the framework dependency file(s) for a single framework family (every architecture and
-    /// version variant grouped under one family key), honouring the architecture priority for the
+    /// Picks the framework dependency file(s) for a single framework identity (every architecture and
+    /// version variant of one PackageIdentityName), honouring the architecture priority for the
     /// chosen main.
     /// <para>
     /// Architectures outside the priority list are never returned — an x64 install must not receive
@@ -168,6 +150,25 @@ public sealed class DownloadUrlResolver : IDownloadUrlResolver
         // No architecturally-compatible build for the chosen main; contribute no dependency
         return Array.Empty<FE3Handler.SyncUpdatesResponse.Update>();
     }
+
+    /// <summary>
+    /// Narrows a build's framework leaves to the files to download: the main's architecture
+    /// (normal) or every supported architecture (bypass), one framework identity at a time.
+    /// Numbered names such as Microsoft.UI.Xaml.2.7 and .2.8 are separate frameworks a package
+    /// can require side by side, so the whole identity name is the group key.
+    /// </summary>
+    internal static IReadOnlyList<FE3Handler.SyncUpdatesResponse.Update> SelectDependencyUpdates(
+        IEnumerable<FE3Handler.SyncUpdatesResponse.Update> bundledDeps,
+        string archRid,
+        bool includeAllSupportedArchs
+    ) =>
+        bundledDeps
+            .GroupBy(d => d.PackageIdentityName, StringComparer.OrdinalIgnoreCase)
+            .SelectMany(group =>
+                SelectFrameworkDependencies(group.ToList(), archRid, includeAllSupportedArchs)
+            )
+            .Distinct()
+            .ToList();
 
     public async Task<DownloadUrlResolution> ResolveAsync(
         string productId,
@@ -284,19 +285,11 @@ public sealed class DownloadUrlResolver : IDownloadUrlResolver
                             );
                         }
 
-                        // Narrow to the main's architecture (normal) or every supported
-                        // architecture (bypass), one framework family at a time.
-                        var requiredDepUpdates = bundledDeps
-                            .GroupBy(d => GetFrameworkFamilyKey(d.PackageIdentityName))
-                            .SelectMany(group =>
-                                SelectFrameworkDependencies(
-                                    group.ToList(),
-                                    depArch,
-                                    includeAllSupportedArchs: ignoreDependencyFilter
-                                )
-                            )
-                            .Distinct()
-                            .ToList();
+                        var requiredDepUpdates = SelectDependencyUpdates(
+                            bundledDeps,
+                            depArch,
+                            includeAllSupportedArchs: ignoreDependencyFilter
+                        );
 
                         // Get url for all dependencies of this build. Each ResolveDownloadEntry
                         // is an independent FE3 POST (no shared mutable state), so run them

@@ -61,8 +61,9 @@ internal sealed class DownloadPlanner
             ? record.ProductId
             : $"{appFolderName} ({record.ProductId})";
 
-        var baseDirectory = Path.Combine(_downloadsRoot, appFolderName);
-        var dependenciesDirectory = Path.Combine(baseDirectory, "Dependencies");
+        var appDirectory = Path.Combine(_downloadsRoot, appFolderName);
+        var packageDirectory = Path.Combine(appDirectory, Path.GetFileNameWithoutExtension(Path.GetFileName(entry.FileName)));
+        var dependenciesDirectory = Path.Combine(packageDirectory, "Dependencies");
 
         var flattened = new List<FileEntry>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -79,11 +80,11 @@ internal sealed class DownloadPlanner
 
         bool IsMain(FileEntry file) => file.Url.Equals(entry.Url, StringComparison.OrdinalIgnoreCase);
         string TargetPath(FileEntry file) =>
-            Path.Combine(IsMain(file) ? baseDirectory : dependenciesDirectory, Path.GetFileName(file.FileName));
+            Path.Combine(IsMain(file) ? packageDirectory : dependenciesDirectory, Path.GetFileName(file.FileName));
 
         _records.DownloadStarted(
             record.ProductId,
-            baseDirectory,
+            appDirectory,
             flattened.Select(TargetPath).ToHashSet(StringComparer.OrdinalIgnoreCase));
 
         var isUnpackaged = record.InstallerType == InstallerType.Unpackaged;
@@ -109,10 +110,10 @@ internal sealed class DownloadPlanner
                 expectedHash,
                 reuse ? PlannedAction.Reuse : PlannedAction.Full,
                 storedHash,
-                Path.Combine(baseDirectory, BlockmapCacheFolderName, Path.GetFileName(targetPath)));
+                Path.Combine(packageDirectory, BlockmapCacheFolderName, Path.GetFileName(targetPath)));
         }).ToList();
 
-        return new DownloadPlan(baseDirectory, dependenciesDirectory, files);
+        return new DownloadPlan(packageDirectory, dependenciesDirectory, files);
     }
 
     private static string SanitizeFolderName(string? name)

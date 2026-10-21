@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using Raven.Contracts.Services;
 
 namespace Raven.Helpers;
@@ -11,8 +10,8 @@ public static class InstallErrorMessages
         {
             PackageDeploymentException pde => GetFriendlyMsixError(pde.OuterHResult, pde.Message, localizer, pde.ExtendedHResult),
             UnauthorizedAccessException ua => localizer.Format("Install_Error_AccessDenied", ua.Message),
-            _ when DeploymentErrors.TryGetDeploymentCOMException(exception) is COMException com =>
-                GetFriendlyMsixError(com.HResult, exception.Message, localizer),
+            _ when DeploymentErrors.TryGetDeploymentHResult(exception) is int hresult =>
+                GetFriendlyMsixError(hresult, exception.Message, localizer),
             _ => exception.Message,
         };
 

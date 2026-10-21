@@ -26,7 +26,7 @@ public sealed partial class GitHubUpdaterService(HttpClient client, SelfUpdateOp
         if (latest is null || options.CurrentVersion is null)
             LogUnknownVersion(logger, tag);
         var asset = SelectZipAsset(root.GetProperty("assets"), options.Architecture, options.IsSelfContained);
-        if (asset is null && (latest is null || options.CurrentVersion is null))
+        if (asset is null && (latest is null || options.CurrentVersion is null || latest <= options.CurrentVersion))
             return new GitHubReleaseInfo(tag, latest, options.CurrentVersion, string.Empty, string.Empty);
         if (asset is null) throw new InvalidOperationException("No matching release zip asset was found.");
         return new GitHubReleaseInfo(tag, latest, options.CurrentVersion, asset.Name, asset.DownloadUrl,
@@ -117,7 +117,7 @@ public sealed partial class GitHubUpdaterService(HttpClient client, SelfUpdateOp
     }
 
     public static bool IsWinGetManaged(string directory) =>
-        ("\\" + directory.Replace('/', '\\').Trim('\\') + "\\").Contains("\\Microsoft\\WinGet\\Packages\\", StringComparison.OrdinalIgnoreCase);
+        ("\\" + directory.Replace('/', '\\').Trim('\\') + "\\").Contains("\\WinGet\\Packages\\", StringComparison.OrdinalIgnoreCase);
 
     public static Version? TryParseVersion(string tag)
     {
