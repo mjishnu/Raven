@@ -51,6 +51,22 @@ public sealed class PersistentListStoreTests : IDisposable
     private PersistentListStore<DownloadRecord> CreateStore() => new(FilePath, DownloadRecord.JsonTypeInfo);
 
     [Fact]
+    public async Task FailedDownloadStage_SurvivesSavingAndReloading()
+    {
+        var record = new DownloadRecord
+        {
+            ProductId = "download-only", WasDownloadOnly = true, IgnoreDependencyFilter = true,
+            PersistedError = InstallFailureInfo.FromException(new IOException("Transfer failed"), Raven.Core.Jobs.PackageJobStage.Download),
+        };
+        await CreateStore().SaveAsync([record]);
+        var restored = Assert.Single(await CreateStore().LoadAsync());
+        Assert.Equal(Raven.Core.Jobs.PackageJobStage.Download, restored.PersistedError!.Stage);
+        Assert.Equal("Transfer failed", restored.PersistedError.Message);
+        Assert.True(restored.WasDownloadOnly);
+        Assert.True(restored.IgnoreDependencyFilter);
+    }
+
+    [Fact]
     public async Task TodaysDownloadsJson_WithStoredInstallError_LoadsIntoTheNewRecord()
     {
         var json = JsonNode.Parse(TodaysDownloadsJson)!;
@@ -90,7 +106,7 @@ public sealed class PersistentListStoreTests : IDisposable
     }
 
     [Fact]
-    public async Task SavingTodaysDownloadsJson_KeepsItsKeysAndValues()
+    public async Task SavingTodaysDownloadsJson_KeepsRetainedKeysAndValues()
     {
         Directory.CreateDirectory(_dir);
         await File.WriteAllTextAsync(FilePath, TodaysDownloadsJson, TestContext.Current.CancellationToken);
@@ -98,8 +114,10 @@ public sealed class PersistentListStoreTests : IDisposable
 
         await store.SaveAsync(await store.LoadAsync());
 
+        var expected = JsonNode.Parse(TodaysDownloadsJson)!;
+        expected[0]!.AsObject().Remove("StoreVersion"); // R2.3 removes this obsolete field.
         Assert.Equal(
-            JsonNode.Parse(TodaysDownloadsJson)!.ToJsonString(),
+            expected.ToJsonString(),
             JsonNode.Parse(await File.ReadAllTextAsync(FilePath, TestContext.Current.CancellationToken))!.ToJsonString());
     }
 

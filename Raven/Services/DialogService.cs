@@ -61,6 +61,11 @@ public sealed class DialogService(AppUpdateService appUpdates, UpdateDialogViewM
         return await ShowAsync(dialog) == ContentDialogResult.Primary;
     }
 
+    public Task<bool> AskDownloadRetryAsync(Exception error) => ConfirmAsync(
+        localizer.Get("AppPage_Error_DownloadFailedTitle"),
+        InstallErrorMessages.GetFriendlyErrorMessage(error, localizer),
+        localizer.Get("AppPage_Btn_Retry"), localizer.Get("Common_Cancel"));
+
     public async Task<PackageInstallOptions?> AskInstallRetryAsync(Exception error, PackageInstallOptions current)
     {
         if (await TryOfferElevationAsync(error))

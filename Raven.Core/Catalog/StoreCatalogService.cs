@@ -151,7 +151,7 @@ public sealed class StoreCatalogService
         // Show the version the detector compared (the installed architecture's build, verified by FE3
         // when it looked newer), so the page never offers an update the detector didn't confirm.
         var check = await _updates.CheckAsync(productData.ProductId, installed, prefetchedPackages, market, language, cancellationToken).ConfigureAwait(false);
-        if (check.IsVerified || check.StoreVersion is not null)
+        if (check.State == UpdateState.CheckFailed || check.IsVerified || check.StoreVersion is not null)
             productData.Version = check.StoreVersion;
     }
 }

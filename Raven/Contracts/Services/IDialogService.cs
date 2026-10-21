@@ -21,6 +21,9 @@ public interface IDialogService
     /// <returns>The options to retry with, or null when the user gives up.</returns>
     Task<PackageInstallOptions?> AskInstallRetryAsync(Exception error, PackageInstallOptions current);
 
+    /// <summary>Explains a download failure and offers to repeat the original request.</summary>
+    Task<bool> AskDownloadRetryAsync(Exception error);
+
     /// <summary>Explains an install failure without offering a retry (elevation is still offered).</summary>
     Task ShowInstallErrorAsync(Exception error);
 }

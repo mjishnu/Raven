@@ -8,16 +8,14 @@ internal enum PlannedAction
     /// <summary>The file on disk matches the published digest.</summary>
     Reuse,
 
-    /// <summary>Download the whole file.</summary>
+    /// <summary>Fetch the file, using a block map when an attempt can reuse local data.</summary>
     Full,
 
-    /// <summary>Patch the file on disk from a block map, downloading only what changed (or all of it when there is no file).</summary>
-    Delta,
 }
 
 /// <param name="ExpectedHash">The published digest the file must match: FE3's SHA-1 or an installer's SHA-256.</param>
 /// <param name="StoredHash">The recorded hash of a <see cref="PlannedAction.Reuse"/> file.</param>
-/// <param name="BlockmapCacheDirectory">Where the block-map CAB and XML for a <see cref="PlannedAction.Delta"/> file are kept.</param>
+/// <param name="BlockmapCacheDirectory">Where the block-map CAB and XML for a fetched file are kept.</param>
 internal sealed record PlannedFile(
     FileEntry Entry,
     string TargetPath,
@@ -37,7 +35,7 @@ internal sealed record DownloadPlan(string DownloadDirectory, string Dependencie
 
 /// <summary>
 /// Decides what a download involves: which files (dependencies first, de-duplicated by URL), where
-/// each goes, and whether it is reused, patched from a block map or downloaded in full.
+/// each goes, and whether it is reused or fetched.
 /// </summary>
 internal sealed class DownloadPlanner
 {
@@ -59,8 +57,9 @@ internal sealed class DownloadPlanner
     public DownloadPlan Plan(FileEntry entry, DownloadRecordSnapshot record)
     {
         var appFolderName = SanitizeFolderName(record.Title);
-        if (string.IsNullOrWhiteSpace(appFolderName))
-            appFolderName = record.ProductId;
+        appFolderName = string.IsNullOrWhiteSpace(appFolderName)
+            ? record.ProductId
+            : $"{appFolderName} ({record.ProductId})";
 
         var baseDirectory = Path.Combine(_downloadsRoot, appFolderName);
         var dependenciesDirectory = Path.Combine(baseDirectory, "Dependencies");
@@ -103,13 +102,12 @@ internal sealed class DownloadPlanner
                     && string.Equals(storedHash.Trim(), expectedHash.Trim(), StringComparison.OrdinalIgnoreCase);
             }
 
-            var hasBlockmap = !string.IsNullOrWhiteSpace(file.BlockmapUrl) && !string.IsNullOrWhiteSpace(file.BlockmapCabFileDigest);
             return new PlannedFile(
                 file,
                 targetPath,
                 IsMain(file),
                 expectedHash,
-                reuse ? PlannedAction.Reuse : hasBlockmap ? PlannedAction.Delta : PlannedAction.Full,
+                reuse ? PlannedAction.Reuse : PlannedAction.Full,
                 storedHash,
                 Path.Combine(baseDirectory, BlockmapCacheFolderName, Path.GetFileName(targetPath)));
         }).ToList();

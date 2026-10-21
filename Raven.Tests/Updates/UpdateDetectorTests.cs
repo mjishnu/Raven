@@ -17,8 +17,9 @@ internal sealed class FakeVersionLookup : IStoreVersionLookup
     public string? Version { get; set; }
     public int Calls { get; private set; }
     public string? LastArchRid { get; private set; }
+    public Action? OnLookup { get; set; }
 
-    public Task<string?> GetLatestPackagedVersionAsync(
+    public Task<Fe3CatalogClient.Fe3Result<string>> GetLatestPackagedVersionAsync(
         string productId,
         IReadOnlyList<DCATPackage>? catalogPackages,
         Market market,
@@ -29,7 +30,10 @@ internal sealed class FakeVersionLookup : IStoreVersionLookup
     {
         Calls++;
         LastArchRid = archRid;
-        return Task.FromResult(Version);
+        OnLookup?.Invoke();
+        return Task.FromResult(Version is null
+            ? Fe3CatalogClient.Fe3Result<string>.Fail(DownloadUrlFailureReason.StoreQueryFailed)
+            : Fe3CatalogClient.Fe3Result<string>.Ok(Version));
     }
 }
 
@@ -44,6 +48,24 @@ internal sealed class FixedArchitecture(string archRid) : IArchitectureSelectorS
 
 public class UpdateDetectorTests
 {
+    [Fact]
+    public async Task FailedFe3Lookup_IsCheckFailed_NotUpToDate()
+    {
+        var check = await CheckAsync(Installed("1.0.0.0"), Catalog("2.0.0.0"));
+        Assert.Equal("CheckFailed", check.State.ToString());
+        Assert.Null(check.StoreVersion);
+        Assert.False(check.HasUpdate);
+    }
+
+    [Fact]
+    public async Task CancelledLookup_DoesNotReportFailureOrUpToDate()
+    {
+        using var cts = new CancellationTokenSource();
+        _fe3.OnLookup = cts.Cancel;
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => CreateDetector().CheckAsync(
+            ProductId, Installed("1.0.0.0"), [Catalog("2.0.0.0")], Market.US, Lang.en, cts.Token));
+    }
+
     private const string ProductId = "9NTEST";
     private const string Pfn = "Contoso.App_8wekyb3d8bbwe";
 

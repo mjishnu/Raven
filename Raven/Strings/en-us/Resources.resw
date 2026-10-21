@@ -1020,4 +1020,16 @@ You can enable it by turning on Developer Mode in Windows Settings.</value>
   <data name="Settings_UpdaterPreviousFailure" xml:space="preserve">
     <value>The previous Raven update failed. Raven attempted to restore the previous version. See the updater log for details; recovery copies are retained if restoration was incomplete.</value>
   </data>
+  <data name="AppPage_Error_DownloadFailedTitle" xml:space="preserve">
+    <value>Download failed</value>
+  </data>
+  <data name="Updates_CheckWarning" xml:space="preserve">
+    <value>Couldn&apos;t check {0} apps</value>
+  </data>
+  <data name="UpdatesPage_RetryCheck.Content" xml:space="preserve">
+    <value>Retry</value>
+  </data>
+  <data name="UpdatesPage_CheckError.Text" xml:space="preserve">
+    <value>Couldn&apos;t check for updates. Try again.</value>
+  </data>
 </root>

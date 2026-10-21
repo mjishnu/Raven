@@ -1018,4 +1018,16 @@ A Windows beállításokban a Fejlesztői mód bekapcsolásával engedélyezheti
   <data name="Settings_UpdaterPreviousFailure" xml:space="preserve">
     <value>A Raven előző frissítése sikertelen volt. A Raven megpróbálta visszaállítani az előző verziót. A részleteket a frissítő naplója tartalmazza; hiányos visszaállítás esetén a biztonsági másolatok megmaradnak.</value>
   </data>
+  <data name="AppPage_Error_DownloadFailedTitle" xml:space="preserve">
+    <value>A letöltés sikertelen</value>
+  </data>
+  <data name="Updates_CheckWarning" xml:space="preserve">
+    <value>{0} alkalmazás frissítéseit nem sikerült ellenőrizni</value>
+  </data>
+  <data name="UpdatesPage_RetryCheck.Content" xml:space="preserve">
+    <value>Újra</value>
+  </data>
+  <data name="UpdatesPage_CheckError.Text" xml:space="preserve">
+    <value>Nem sikerült ellenőrizni a frissítéseket. Próbálja újra.</value>
+  </data>
 </root>

@@ -1,9 +1,9 @@
-using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Raven.Contracts.Services;
 using Raven.Core.Persistence;
+using Raven.Core.Jobs;
 using Raven.Helpers;
 using Raven.Models;
 using StoreListings.Library;
@@ -22,8 +22,7 @@ public sealed partial class DownloadManagerService : IDownloadRecordStore, IDisp
     private Task? _loadTask;
     private readonly ILogger<DownloadManagerService> _logger;
     private readonly TimeProvider _timeProvider;
-    private readonly ConcurrentDictionary<string, CancellationTokenSource> _cancellationTokens = new();
-    private readonly ConcurrentDictionary<string, bool> _cancellationRequested = new();
+    private readonly Dictionary<string, CancellationTokenSource> _claims = [];
     // Set when Downloads.json couldn't be read: saving the partial in-memory list would replace the
     // user's file, so this session doesn't save it.
     private volatile bool _loadFailed;
@@ -104,7 +103,11 @@ public sealed partial class DownloadManagerService : IDownloadRecordStore, IDisp
             _items.Add(item.ProductId, item);
         }
 
-        _dispatcher.RunOnUIThread(() =>
+        InsertRow(item);
+        return item;
+    }
+
+    private void InsertRow(DownloadItem item) => _dispatcher.RunOnUIThread(() =>
         {
             lock (_lock)
             {
@@ -114,8 +117,6 @@ public sealed partial class DownloadManagerService : IDownloadRecordStore, IDisp
             }
             SaveDownloadsThrottled(force: true);
         });
-        return item;
-    }
 
     // Called on the UI thread while holding _lock, for both new rows and reactivated rows.
     private int ActiveSlot(DownloadItem item)
@@ -136,7 +137,8 @@ public sealed partial class DownloadManagerService : IDownloadRecordStore, IDisp
     {
         lock (_lock)
         {
-            if (!ReferenceEquals(_items.GetValueOrDefault(item.ProductId), item))
+            if ((_items.TryGetValue(item.ProductId, out var current) && !ReferenceEquals(current, item))
+                || (status == DownloadStatus.Cancelling && item.Status == DownloadStatus.Installing))
                 return;
         }
         bool wasActive = item.IsActive;
@@ -145,9 +147,6 @@ public sealed partial class DownloadManagerService : IDownloadRecordStore, IDisp
             item.IsResolving = false;
         if (status is DownloadStatus.Completed or DownloadStatus.PendingRestart)
             item.Progress = 100;
-        if (status is DownloadStatus.PendingRestart or DownloadStatus.Completed or DownloadStatus.Cancelled or DownloadStatus.Failed)
-            _cancellationRequested.TryRemove(item.ProductId, out _);
-
         item.Status = status;
         lock (_lock)
         {
@@ -166,19 +165,6 @@ public sealed partial class DownloadManagerService : IDownloadRecordStore, IDisp
         SaveDownloadsThrottled(force: true);
     });
 
-    public void SetStoreVersion(DownloadItem item, string? version)
-    {
-        if (string.IsNullOrWhiteSpace(version))
-            return;
-        _dispatcher.RunOnUIThread(() =>
-        {
-            if (string.Equals(item.StoreVersion, version, StringComparison.OrdinalIgnoreCase))
-                return;
-            item.StoreVersion = version;
-            SaveDownloadsThrottled(force: true);
-        });
-    }
-
     public void SetRevision(DownloadItem item, string? revisionId)
     {
         if (string.IsNullOrWhiteSpace(revisionId))
@@ -193,72 +179,83 @@ public sealed partial class DownloadManagerService : IDownloadRecordStore, IDisp
     }
 
 
-    public void SetLastError(string productId, Exception? error)
+    public void SetLastError(string productId, Exception? error, PackageJobStage stage = PackageJobStage.Install)
     {
         var localized = LocalizeError(error);
         _dispatcher.RunOnUIThread(() =>
         {
             if (GetDownload(productId) is not { } item)
                 return;
-            item.LastInstallError = localized;
+            item.PersistedError = localized is null ? null : InstallFailureInfo.FromException(localized, stage);
             SaveDownloadsThrottled(force: true);
         });
     }
 
-    public void RegisterCancellationToken(string productId, CancellationTokenSource cts)
+    /// <summary>Owns a product from queue time; the token source is the job's claim identity.</summary>
+    public DownloadItem? TryBeginJob(PackageJobRequest request, CancellationTokenSource cts,
+        bool isFromUpdateFlow = false, ProductData? product = null)
     {
-        // Publish first so a concurrent cancel sees either this token or the remembered request.
-        _cancellationTokens[productId] = cts;
-        if (_cancellationRequested.TryRemove(productId, out var requested) && requested)
-            TryCancel(cts);
+        EnsureLoaded();
+        DownloadItem item;
+        bool added;
+        lock (_lock)
+        {
+            if (!_claims.TryAdd(request.ProductId, cts))
+                return null;
+            added = !_items.TryGetValue(request.ProductId, out item!);
+            if (added)
+            {
+                item = new DownloadItem(_localizer)
+                {
+                    ProductId = request.ProductId, Title = request.Title ?? request.ProductId,
+                    InstallerType = request.InstallerType, PackageFamilyName = request.PackageFamilyName,
+                    ProductInfo = product, LogoUrl = product?.Logo?.Url,
+                    PublisherName = product?.PublisherName ?? string.Empty,
+                };
+                _items.Add(item.ProductId, item);
+            }
+            item.WasDownloadOnly = request.DownloadOnly;
+            item.IsFromUpdateFlow = isFromUpdateFlow;
+            item.IgnoreDependencyFilter = request.IgnoreDependencyFilter;
+            item.InstallDependenciesSeparately = request.Install.InstallDependenciesSeparately;
+        }
+        if (added) InsertRow(item);
+        _dispatcher.RunOnUIThread(() =>
+            {
+                item.LastInstallError = null;
+                item.Progress = 0;
+                SetStatus(item, DownloadStatus.Pending);
+            });
+        return item;
     }
 
-    public void UnregisterCancellationToken(string productId)
+    public void EndJob(string productId, CancellationTokenSource cts)
     {
-        _cancellationTokens.TryRemove(productId, out _);
-        _cancellationRequested.TryRemove(productId, out _);
+        lock (_lock)
+            if (ReferenceEquals(_claims.GetValueOrDefault(productId), cts))
+                _claims.Remove(productId);
     }
 
     public void CancelDownload(string productId) => _dispatcher.RunOnUIThread(() =>
     {
         var item = GetDownload(productId);
-        if (item?.Status == DownloadStatus.Completed)
+        CancellationTokenSource? cts;
+        lock (_lock) cts = _claims.GetValueOrDefault(productId);
+        if (cts is null)
             return;
-
-        if (item?.Status != DownloadStatus.Installing)
-        {
-            _cancellationRequested[productId] = true;
-            if (item is not null)
-                SetStatus(item, DownloadStatus.Cancelling);
-        }
+        if (item is not null)
+            SetStatus(item, DownloadStatus.Cancelling);
 
         // Cancelling must be applied first: Cancel can synchronously finish the job as Cancelled.
         // During installation, the runner decides the final outcome from what was actually installed.
-        if (_cancellationTokens.TryGetValue(productId, out var cts))
-            TryCancel(cts);
+        TryCancel(cts);
     });
-
-    /// <summary>
-    /// Cancels a job that may not have started yet (a queued update). Unlike <see cref="CancelDownload"/>,
-    /// it leaves the product's record from an earlier job as it is; the job ends as Cancelled as soon
-    /// as it registers its token.
-    /// </summary>
-    public void RequestCancellation(string productId)
-    {
-        _cancellationRequested[productId] = true;
-        if (_cancellationTokens.TryGetValue(productId, out var cts))
-            TryCancel(cts);
-    }
 
     private static void TryCancel(CancellationTokenSource cts)
     {
         try { cts.Cancel(); }
         catch (ObjectDisposedException) { } // The job can dispose it between lookup and cancellation.
     }
-
-    public bool IsCancellationRequested(string productId) =>
-        (_cancellationTokens.TryGetValue(productId, out var cts) && cts.IsCancellationRequested)
-        || _cancellationRequested.ContainsKey(productId);
 
     // ── IDownloadRecordStore ─────────────────────────────────────
     // File entries are plain metadata, not observable UI state. Keep writes synchronous under
@@ -412,8 +409,7 @@ public sealed partial class DownloadManagerService : IDownloadRecordStore, IDisp
     {
         if (GetDownload(productId) is not { } item)
             return;
-        if (item.IsActive)
-            CancelDownload(productId);
+        CancelDownload(productId);
         if (deleteFiles)
             DeleteDownloadedFiles(item);
 
@@ -433,8 +429,7 @@ public sealed partial class DownloadManagerService : IDownloadRecordStore, IDisp
             snapshot = _items.Values.ToList();
         foreach (var item in snapshot)
         {
-            if (item.IsActive)
-                CancelDownload(item.ProductId);
+            CancelDownload(item.ProductId);
             if (deleteFiles)
                 DeleteDownloadedFiles(item);
         }
@@ -444,8 +439,6 @@ public sealed partial class DownloadManagerService : IDownloadRecordStore, IDisp
             _items.Clear();
             _downloads.Clear();
         }
-        _cancellationTokens.Clear();
-        // Unregistered jobs still need to consume the cancellation remembered by CancelDownload.
         if (deleteFiles)
             DeleteDownloadsRootFolder();
         SaveDownloadsThrottled(force: true);

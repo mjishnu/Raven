@@ -79,6 +79,7 @@
   <Grid Margin="{StaticResource NavigationViewPageContentMargin}">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
       <RowDefinition Height="*" />
     </Grid.RowDefinitions>
     <!--  Fixed header row: the empty and checking states centre in the space below it.  -->
@@ -101,7 +102,15 @@
         </StackPanel>
       </Button>
     </Grid>
-    <ListView x:Name="UpdatesList" Grid.Row="1" ItemsSource="{x:Bind GroupedUpdates.View, Mode=OneWay}"
+    <InfoBar Grid.Row="1" Severity="Warning" IsClosable="False"
+        IsOpen="{x:Bind ViewModel.ShowCheckWarning, Mode=OneWay}"
+        Message="{x:Bind ViewModel.CheckWarningText, Mode=OneWay}">
+      <InfoBar.ActionButton>
+        <Button x:Uid="UpdatesPage_RetryCheck" Command="{x:Bind ViewModel.CheckForUpdatesCommand}" />
+      </InfoBar.ActionButton>
+    </InfoBar>
+    <ListView x:Name="UpdatesList" Grid.Row="2" ItemsSource="{x:Bind GroupedUpdates.View, Mode=OneWay}"
+        Visibility="{x:Bind ViewModel.ShowUpdatesList, Mode=OneWay}"
         IsItemClickEnabled="True" ItemClick="UpdateRow_ItemClick" SelectionMode="None"
         ItemTemplateSelector="{StaticResource RowTemplateSelector}"
         ItemContainerStyle="{StaticResource PackageListItemStyle}">
@@ -135,13 +144,19 @@
         </GroupStyle>
       </ListView.GroupStyle>
     </ListView>
-    <StackPanel Grid.Row="1" Margin="0,0,0,70" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8"
+    <StackPanel Grid.Row="2" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8"
+        Visibility="{x:Bind ViewModel.ShowCheckError, Mode=OneWay}">
+      <TextBlock x:Uid="UpdatesPage_CheckError" TextWrapping="Wrap" TextAlignment="Center" />
+      <Button x:Uid="UpdatesPage_RetryCheck" HorizontalAlignment="Center"
+          Command="{x:Bind ViewModel.CheckForUpdatesCommand}" />
+    </StackPanel>
+    <StackPanel Grid.Row="2" Margin="0,0,0,70" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8"
         Visibility="{x:Bind ViewModel.ShowEmptyState, Mode=OneWay}">
       <FontIcon HorizontalAlignment="Center" FontSize="48" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Glyph="&#xE895;" />
       <TextBlock x:Uid="UpdatesPage_NoUpdates" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
           Style="{StaticResource SubtitleTextBlockStyle}" TextAlignment="Center" />
     </StackPanel>
-    <shared:LoadingIndicator x:Name="CheckingIndicator" Grid.Row="1" Margin="0,0,0,70" HorizontalAlignment="Center" VerticalAlignment="Center"
+    <shared:LoadingIndicator x:Name="CheckingIndicator" Grid.Row="2" Margin="0,0,0,70" HorizontalAlignment="Center" VerticalAlignment="Center"
         Text="{x:Bind ViewModel.CheckingProgressBase, Mode=OneWay}"
         IsActive="{x:Bind ViewModel.IsChecking, Mode=OneWay}"
         Visibility="{x:Bind ViewModel.IsChecking, Mode=OneWay}" />

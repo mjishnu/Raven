@@ -64,10 +64,10 @@
     {
       "matchManagers": ["nuget"],
       "matchPackageNames": [
-        "Microsoft.WindowsAppSDK*",
-        "Microsoft.Windows.AI.MachineLearning"
+        "Microsoft.WindowsAppSDK*"
       ],
-      "groupName": "Windows App SDK"
+      "groupName": "Windows App SDK",
+      "automerge": false
     },
     {
       "matchManagers": ["nuget"],

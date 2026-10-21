@@ -9,6 +9,7 @@ public enum UpdateState
 {
     NotInstalled,
     UpToDate,
+    CheckFailed,
 
     /// <summary>FE3 confirmed a newer version.</summary>
     Available,
@@ -19,7 +20,7 @@ public enum UpdateState
 
 /// <param name="Installed">The installed package, when there is one.</param>
 /// <param name="StoreVersion">The FE3-verified version when <paramref name="IsVerified"/>; otherwise the catalog's.</param>
-/// <param name="IsVerified">FE3 was asked, because the catalog version looked newer than the installed one.</param>
+/// <param name="IsVerified">FE3 returned a version after the catalog looked newer than the installed one.</param>
 public sealed record UpdateCheck(UpdateState State, InstalledPackage? Installed, string? StoreVersion, bool IsVerified)
 {
     public bool HasUpdate => State is UpdateState.Available or UpdateState.PendingRestart;
@@ -29,7 +30,7 @@ public sealed record UpdateCheck(UpdateState State, InstalledPackage? Installed,
 public interface IStoreVersionLookup
 {
     /// <param name="archRid">The architecture to look for; null means the user's preferred one.</param>
-    Task<string?> GetLatestPackagedVersionAsync(
+    Task<Fe3CatalogClient.Fe3Result<string>> GetLatestPackagedVersionAsync(
         string productId,
         IReadOnlyList<DCATPackage>? catalogPackages,
         Market market,
@@ -72,9 +73,13 @@ public sealed class UpdateDetector(
         if (!VersionComparison.IsStoreNewer(catalogVersion, installed.Version))
             return new(UpdateState.UpToDate, installed, catalogVersion, IsVerified: false);
 
-        var verifiedVersion = await fe3
+        var result = await fe3
             .GetLatestPackagedVersionAsync(productId, catalogPackages, market, language, installed.ArchRid, cancellationToken)
             .ConfigureAwait(false);
+
+        cancellationToken.ThrowIfCancellationRequested();
+        if (result.Value is not { } verifiedVersion)
+            return new(UpdateState.CheckFailed, installed, null, IsVerified: false);
 
         if (!VersionComparison.IsStoreNewer(verifiedVersion, installed.Version))
             return new(UpdateState.UpToDate, installed, verifiedVersion, IsVerified: true);

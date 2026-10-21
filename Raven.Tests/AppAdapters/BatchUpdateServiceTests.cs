@@ -49,6 +49,43 @@ public sealed class BatchUpdateServiceTests : IDisposable
         ).UpdateAppsAsync(items ?? [_update], TestContext.Current.CancellationToken, onCompleted, Market.US, Lang.en);
 
     [Fact]
+    public async Task QueuedApp_IsActiveAndHasNoPlaceholderProduct_BeforeASlotOpens()
+    {
+        var sessionLock = new UpdateSessionLock(new Raven.Core.Platform.RavenPaths(_h.WorkDir, _h.WorkDir), TimeProvider.System);
+        await using var held = await sessionLock.AcquireAsync(TestContext.Current.CancellationToken);
+        using var service = new BatchUpdateService(_h.Runner, _downloads, NullLogger<BatchUpdateService>.Instance, _dispatcher, sessionLock);
+        using var cancel = new CancellationTokenSource();
+        var queued = new UpdateItem(TestLocalizer.Instance) { ProductId = "queued", Title = "Queued" };
+        var batch = service.UpdateAppsAsync([queued], cancel.Token, _ => { }, Market.US, Lang.en);
+        try
+        {
+            _dispatcher.Drain();
+            var item = _downloads.GetDownload("queued");
+            Assert.NotNull(item);
+            Assert.Equal(DownloadStatus.Pending, item.Status);
+            Assert.Null(item.ProductInfo);
+            Assert.Same(item, queued.Job);
+        }
+        finally
+        {
+            cancel.Cancel();
+            try { await batch; } catch (OperationCanceledException) { }
+            _dispatcher.Drain();
+        }
+    }
+
+    [Fact]
+    public void ReporterCancellationDuringInstall_KeepsInstalling()
+    {
+        var item = _downloads.GetDownload(Harness.ProductId)!;
+        var reporter = new DownloadItemJobReporter(_downloads, item, _dispatcher);
+        reporter.InstallStarted();
+        reporter.CancellationRequested();
+        _dispatcher.Drain();
+        Assert.Equal(DownloadStatus.Installing, item.Status);
+    }
+
+    [Fact]
     public async Task DeferredUpdate_StaysPendingRestartAfterTheFinalMirroredStatus()
     {
         _h.Installer.Outcome = InstallOutcome.RegistrationDeferred;

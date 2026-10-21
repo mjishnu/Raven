@@ -1020,4 +1020,16 @@ Windows 설정에서 개발자 모드를 켜서 활성화할 수 있습니다.</
   <data name="Settings_UpdaterPreviousFailure" xml:space="preserve">
     <value>이전 Raven 업데이트에 실패했습니다. 이전 버전 복원을 시도했습니다. 자세한 내용은 업데이트 로그를 확인하세요. 복원이 완료되지 않은 경우 복구용 사본이 보관됩니다.</value>
   </data>
+  <data name="AppPage_Error_DownloadFailedTitle" xml:space="preserve">
+    <value>다운로드 실패</value>
+  </data>
+  <data name="Updates_CheckWarning" xml:space="preserve">
+    <value>{0}개 앱의 업데이트를 확인하지 못했습니다</value>
+  </data>
+  <data name="UpdatesPage_RetryCheck.Content" xml:space="preserve">
+    <value>다시 시도</value>
+  </data>
+  <data name="UpdatesPage_CheckError.Text" xml:space="preserve">
+    <value>업데이트를 확인하지 못했습니다. 다시 시도하세요.</value>
+  </data>
 </root>

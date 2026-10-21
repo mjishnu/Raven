@@ -3,7 +3,7 @@ using Raven.Contracts.Services;
 
 namespace Raven.Helpers;
 
-/// <summary>Localized, user-facing text for install failures.</summary>
+/// <summary>Localized, user-facing text for package-job failures.</summary>
 public static class InstallErrorMessages
 {
     public static string GetFriendlyErrorMessage(Exception exception, ILocalizer localizer) =>

@@ -47,15 +47,6 @@ public sealed partial class BatchUpdateService : IDisposable
         Lang language
     )
     {
-        var queue = items.ToList();
-
-        // Mark all items as Pending up front
-        foreach (var item in queue)
-        {
-            if (!_downloads.IsCancellationRequested(item.ProductId))
-                _dispatcher.RunOnUIThread(() => item.Status = DownloadStatus.Pending);
-        }
-
         CancellationTokenSource session;
         Task<IAsyncDisposable> lease;
         lock (_sessionGate)
@@ -71,13 +62,31 @@ public sealed partial class BatchUpdateService : IDisposable
         NotifySessionChanged();
         try
         {
-            await lease.ConfigureAwait(false);
-            await Task.Run(async () => await Task.WhenAll(queue.Select(async item =>
+            var jobs = new List<Task>();
+            foreach (var item in items)
             {
-                await _slots.WaitAsync(session.Token).ConfigureAwait(false);
-                try { await ProcessItemAsync(item, session.Token, onItemCompleted, market, language).ConfigureAwait(false); }
-                finally { _slots.Release(); }
-            })).ConfigureAwait(false), session.Token).ConfigureAwait(false);
+                var itemCts = CancellationTokenSource.CreateLinkedTokenSource(session.Token, ct);
+                var request = new PackageJobRequest(item.ProductId, InstallerType.Packaged, market, language,
+                    ArchRid: item.InstalledArchRid, Title: item.Title, PackageFamilyName: item.PackageFamilyName);
+                var download = _downloads.TryBeginJob(request, itemCts, isFromUpdateFlow: true);
+                if (download is null)
+                {
+                    itemCts.Dispose();
+                    _dispatcher.RunOnUIThread(() => item.IsSelected = false);
+                    continue;
+                }
+                _downloads.SetRevision(download, item.RevisionId);
+                Action unsubscribe = () => { };
+                _dispatcher.RunOnUIThread(() =>
+                {
+                    download.LogoUrl = item.LogoUrl;
+                    download.PublisherName = item.PublisherName;
+                    unsubscribe = SubscribeToDownloadItem(item, download);
+                });
+                jobs.Add(ProcessItemAsync(item, download, request, itemCts, lease,
+                    () => unsubscribe(), onItemCompleted));
+            }
+            await Task.WhenAll(jobs).ConfigureAwait(false);
         }
         finally
         {
@@ -93,8 +102,9 @@ public sealed partial class BatchUpdateService : IDisposable
             }
             if (end)
             {
-                if (lease.IsCompletedSuccessfully)
-                    await lease.Result.DisposeAsync().ConfigureAwait(false);
+                await session.CancelAsync().ConfigureAwait(false);
+                try { await using var held = await lease.ConfigureAwait(false); }
+                catch (OperationCanceledException) when (session.IsCancellationRequested) { }
                 session.Dispose();
             }
             NotifySessionChanged();
@@ -111,100 +121,48 @@ public sealed partial class BatchUpdateService : IDisposable
 
     private async Task ProcessItemAsync(
         UpdateItem item,
-        CancellationToken ct,
-        Action<UpdateItem> onItemCompleted,
-        Market market,
-        Lang language
+        DownloadItem download,
+        PackageJobRequest request,
+        CancellationTokenSource itemCts,
+        Task<IAsyncDisposable> lease,
+        Action unsubscribe,
+        Action<UpdateItem> onItemCompleted
     )
     {
+        var reporter = new DownloadItemJobReporter(_downloads, download, _dispatcher);
+        bool entered = false;
         try
         {
-            await RunUpdateAsync(item, ct, market, language).ConfigureAwait(false);
+            await lease.WaitAsync(itemCts.Token).ConfigureAwait(false);
+            await _slots.WaitAsync(itemCts.Token).ConfigureAwait(false);
+            entered = true;
+            var result = await Task.Run(() => _runner.RunAsync(request, reporter, itemCts.Token)).ConfigureAwait(false);
+            if (result.Unexpected)
+                _logger.LogError(result.Error, "Update failed | ProductId={ProductId}", item.ProductId);
+        }
+        catch (OperationCanceledException) when (itemCts.IsCancellationRequested)
+        {
+            reporter.Finished(new(PackageJobOutcome.Cancelled, PackageJobStage.Resolve));
         }
         catch (Exception ex)
         {
             // A fault in one item's bookkeeping must not cancel the rest of the batch.
             _logger.LogError(ex, "Update failed | ProductId={ProductId}", item.ProductId);
-            _dispatcher.RunOnUIThread(() => item.Status = DownloadStatus.Failed);
-        }
-
-        // Enqueue the completion callback on the UI thread so that item.Status is guaranteed
-        // to be current — all prior RunOnUIThread status updates are FIFO-queued before this one.
-        _dispatcher.RunOnUIThread(() => onItemCompleted(item));
-    }
-
-    private async Task RunUpdateAsync(
-        UpdateItem item,
-        CancellationToken ct,
-        Market market,
-        Lang language
-    )
-    {
-        var productData = new ProductData
-        {
-            ProductId = item.ProductId,
-            Title = item.Title,
-            Description = string.Empty,
-            PublisherName = item.PublisherName,
-            Logo = new Image(item.LogoUrl ?? string.Empty, "Transparent", 0, 0),
-            Screenshots = [],
-            Rating = 0,
-            RatingCount = 0,
-            InstallerType = InstallerType.Packaged,
-            RevisionId = item.RevisionId,
-            PackageFamilyName = item.PackageFamilyName,
-            IsBundle = item.IsBundle,
-        };
-
-        var downloadItem = _downloads.AddDownload(productData);
-        downloadItem.IsFromUpdateFlow = true;
-
-        Action unsubscribeDownloadItem = () => { };
-        _dispatcher.RunOnUIThread(() => unsubscribeDownloadItem = SubscribeToDownloadItem(item, downloadItem));
-
-        using var itemCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-
-        try
-        {
-            // Registering first means a cancel clicked before this item started cancels the token
-            // right away, so the runner ends it as Cancelled without showing Pending.
-            _downloads.RegisterCancellationToken(item.ProductId, itemCts);
-
-            var result = await _runner
-                .RunAsync(
-                    new PackageJobRequest(
-                        item.ProductId, InstallerType.Packaged, market, language,
-                        ArchRid: item.InstalledArchRid, Title: item.Title, PackageFamilyName: item.PackageFamilyName),
-                    new DownloadItemJobReporter(_downloads, downloadItem, _dispatcher),
-                    itemCts.Token
-                )
-                .ConfigureAwait(false);
-
-            if (result.Unexpected)
-                _logger.LogError(result.Error, "Update failed | ProductId={ProductId}", item.ProductId);
-
-            // Set the outcome directly as well: mirroring misses it when the download record was
-            // removed while the job ran (an install still completes after its record is deleted).
-            var status = result.Outcome switch
-            {
-                PackageJobOutcome.Completed when result.IsRegistrationDeferred => DownloadStatus.PendingRestart,
-                PackageJobOutcome.Completed => DownloadStatus.Completed,
-                PackageJobOutcome.Cancelled => DownloadStatus.Cancelled,
-                _ => DownloadStatus.Failed,
-            };
-            _dispatcher.RunOnUIThread(() => item.Status = status);
+            reporter.Finished(new(PackageJobOutcome.Failed, PackageJobStage.Resolve, Error: ex, Unexpected: true));
         }
         finally
         {
-            _downloads.UnregisterCancellationToken(item.ProductId);
-            // Keep mirroring until the reporter's queued terminal status has been applied.
-            _dispatcher.RunOnUIThread(() => unsubscribeDownloadItem());
+            if (entered) _slots.Release();
+            _downloads.EndJob(item.ProductId, itemCts);
+            itemCts.Dispose();
+            _dispatcher.RunOnUIThread(() => { unsubscribe(); onItemCompleted(item); });
         }
     }
 
     private static Action SubscribeToDownloadItem(UpdateItem updateItem, DownloadItem downloadItem)
     {
         updateItem.Job = downloadItem;
+        updateItem.Status = downloadItem.Status;
         PropertyChangedEventHandler handler = (_, args) =>
         {
             if (args.PropertyName == nameof(DownloadItem.Status))

@@ -24,6 +24,7 @@ internal sealed class LocalHttpServer : IDisposable
 
     /// <summary>When true, a <c>Range: bytes=a-b</c> request gets a 206 with that slice, and HEAD advertises ranges.</summary>
     public bool HonorRanges { get; set; }
+    public bool WrongContentRange { get; set; }
 
     /// <summary>Sent as a <c>Retry-After</c> header on every error response (status 400 and up) when set.</summary>
     public string? RetryAfter { get; set; }
@@ -103,7 +104,7 @@ internal sealed class LocalHttpServer : IDisposable
                     var bounds = range.Split('-');
                     var from = long.Parse(bounds[0], System.Globalization.CultureInfo.InvariantCulture);
                     var to = bounds[1].Length > 0 ? Math.Min(long.Parse(bounds[1], System.Globalization.CultureInfo.InvariantCulture), body.Length - 1) : body.Length - 1;
-                    extraHeaders += $"Content-Range: bytes {from}-{to}/{body.Length}\r\n";
+                    extraHeaders += $"Content-Range: bytes {(WrongContentRange ? from + 1 : from)}-{to}/{body.Length}\r\n";
                     body = body[(int)from..(int)(to + 1)];
                     status = 206;
                 }

@@ -9,6 +9,94 @@ namespace Raven.Tests.AppAdapters;
 
 public sealed class UpdatesViewModelTests : IDisposable
 {
+    [Fact]
+    public void RepeatedChecks_ReplacePendingRestartRows_AndKeepSessionCompletions()
+    {
+        var completed = new UpdateItem(TestLocalizer.Instance) { ProductId = "pending", Status = DownloadStatus.Completed };
+        var unrelated = new UpdateItem(TestLocalizer.Instance) { ProductId = "other", Status = DownloadStatus.PendingRestart };
+        _model.CompletedUpdates.Add(completed);
+        _model.CompletedUpdates.Add(unrelated);
+        var result = new UpdateCheckResult([new("pfn", "pending", "Pending", null, "Publisher",
+            "1.0.0.0", "2.0.0.0", null, false, IsRegistrationPending: true)], 0, 1);
+
+        _model.ApplyCheckResult(result);
+        _model.ApplyCheckResult(result with { Updates = [result.Updates[0] with { ProductId = "PENDING", StoreVersion = "3.0.0.0" }] });
+
+        Assert.Contains(completed, _model.CompletedUpdates);
+        Assert.Contains(unrelated, _model.CompletedUpdates);
+        var pending = Assert.Single(_model.CompletedUpdates, x =>
+            x.ProductId.Equals("pending", StringComparison.OrdinalIgnoreCase) && x.Status == DownloadStatus.PendingRestart);
+        Assert.Equal("3.0.0.0", pending.StoreVersion);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task InstalledQueryFailure_IsError_WhileUserCancellationIsNot(bool cancel)
+    {
+        var installed = new FailingInstalledPackages();
+        var detector = new UpdateDetector(new Raven.Tests.Updates.FakeVersionLookup(),
+            new Raven.Tests.Updates.FixedArchitecture("x64"), new Raven.Tests.Updates.FakeRegistrationState());
+        var model = new UpdatesViewModel(null!, new TestLocale(),
+            new UpdateChecker(detector, installed, NullLogger<UpdateChecker>.Instance), null!,
+            _downloads, _dispatcher, NullLogger<UpdatesViewModel>.Instance, TestLocalizer.Instance);
+        if (cancel)
+            installed.OnQuery = () => model.CancelCheckCommand.Execute(null);
+        await model.CheckForUpdatesCommand.ExecuteAsync(null);
+        _dispatcher.Drain();
+        Assert.Equal(!cancel, model.ShowCheckError);
+        Assert.Equal(cancel, model.ShowEmptyState);
+        Assert.False(model.ShowCheckWarning);
+    }
+
+    private sealed class FailingInstalledPackages : Raven.Core.Packages.IInstalledPackages
+    {
+        public Action? OnQuery { get; set; }
+        public Task<IReadOnlyList<Raven.Core.Packages.InstalledPackage>> GetStoreAppsAsync(CancellationToken cancellationToken = default)
+        {
+            OnQuery?.Invoke();
+            cancellationToken.ThrowIfCancellationRequested();
+            throw new IOException("Installed apps query failed");
+        }
+        public Task<Raven.Core.Packages.InstalledPackage?> FindAsync(string? packageFamilyName, CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+    }
+
+    [Theory]
+    [InlineData(1, 3, true, false)]
+    [InlineData(3, 3, false, true)]
+    [InlineData(0, 3, false, false)]
+    public void CheckCounts_ShowWarningOrError_InsteadOfFalseEmptyState(
+        int failed, int total, bool warning, bool error)
+    {
+        _model.ApplyCheckResult(new([], failed, total));
+        Assert.Equal(warning, _model.ShowCheckWarning);
+        Assert.Equal(error, _model.ShowCheckError);
+        Assert.Equal(failed == 0, _model.ShowEmptyState);
+    }
+
+    [Fact]
+    public void PartialCheck_KeepsFoundUpdatesAlongsideWarning()
+    {
+        _model.ApplyCheckResult(new([new("pfn", "found", "Found", null, "Publisher",
+            "1.0.0.0", "2.0.0.0", null, false)], 1, 2));
+        Assert.Equal("found", Assert.Single(_model.AvailableUpdates).ProductId);
+        Assert.True(_model.ShowCheckWarning);
+        Assert.False(_model.ShowCheckError);
+        Assert.False(_model.ShowEmptyState);
+    }
+
+    [Fact]
+    public void AllFailedCheck_ShowsErrorWithoutOverlappingEarlierCompletions()
+    {
+        var completed = new UpdateItem(TestLocalizer.Instance) { ProductId = "done", Status = DownloadStatus.Completed };
+        _model.CompletedUpdates.Add(completed);
+        _model.ApplyCheckResult(new([], 2, 2));
+        Assert.True(_model.ShowCheckError);
+        Assert.False(_model.ShowUpdatesList);
+        Assert.Contains(completed, _model.CompletedUpdates);
+    }
+
     private readonly TestUiDispatcher _dispatcher = new();
     private readonly DownloadManagerService _downloads;
     private readonly UpdatesViewModel _model;
@@ -127,7 +215,7 @@ public sealed class UpdatesViewModelTests : IDisposable
     [Theory]
     [InlineData(DownloadStatus.Completed)]
     [InlineData(DownloadStatus.Failed)]
-    public void CancellingAQueuedUpdate_KeepsTheEarlierRecord_AndCancelsTheJobWhenItStarts(DownloadStatus earlier)
+    public void CancellingAQueuedUpdate_CancelsItsClaim(DownloadStatus earlier)
     {
         using var downloads = new DownloadManagerService(_dispatcher, new MemoryDownloadListStore(
             new DownloadItem(TestLocalizer.Instance){ ProductId = "c", Title = "Fabrikam", Status = earlier }), MemoryDownloadListStore.DownloaderOptions, Microsoft.Extensions.Logging.Abstractions.NullLogger<DownloadManagerService>.Instance, TimeProvider.System, TestLocalizer.Instance);
@@ -135,12 +223,12 @@ public sealed class UpdatesViewModelTests : IDisposable
         var queued = new UpdateItem(TestLocalizer.Instance){ ProductId = "c", Title = "Fabrikam", Status = DownloadStatus.Pending };
         model.AvailableUpdates.Add(queued);
 
-        _dispatcher.Execute(() => model.CancelUpdateCommand.Execute("c"));
         using var cts = new CancellationTokenSource();
-        downloads.RegisterCancellationToken("c", cts);
+        downloads.TryBeginJob(new("c", InstallerType.Packaged, Market.US, Lang.en), cts, isFromUpdateFlow: true);
+        _dispatcher.Drain();
+        _dispatcher.Execute(() => model.CancelUpdateCommand.Execute("c"));
 
-        Assert.Equal(DownloadStatus.Cancelling, queued.Status);
-        Assert.Equal(earlier, downloads.GetDownload("c")!.Status);
+        Assert.Equal(DownloadStatus.Cancelling, downloads.GetDownload("c")!.Status);
         Assert.True(cts.IsCancellationRequested);
     }
 

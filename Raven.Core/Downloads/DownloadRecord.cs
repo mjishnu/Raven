@@ -10,7 +10,6 @@ namespace Raven.Core.Downloads;
 public sealed record DownloadRecord
 {
     public DateTime LastAccessedAt { get; init; } = DateTime.UtcNow;
-    public string? StoreVersion { get; init; }
     public string ProductId { get; init; } = string.Empty;
     public string? RevisionId { get; init; }
     public string Title { get; init; } = string.Empty;

@@ -1,9 +1,11 @@
-﻿using System.ComponentModel;
+using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
 using Raven.Contracts.Services;
 using Raven.Core.Jobs;
+using Raven.Core.Packages;
+using Raven.Core.Platform;
 using Raven.Helpers;
 using Raven.Models;
 using Raven.Services;
@@ -20,7 +22,6 @@ namespace Raven.ViewModels;
 public sealed partial class AppViewModel : ObservableObject
 {
     private readonly StoreCatalogService _catalog;
-    private readonly Fe3CatalogClient _fe3;
     private readonly IInstalledPackages _installed;
     private readonly IPackageRegistrationState _registration;
     private int _actionRefresh;
@@ -38,6 +39,7 @@ public sealed partial class AppViewModel : ObservableObject
     // Cancels product loads and update checks when the page goes away.
     private readonly CancellationTokenSource _pageCts = new();
     private bool _unloaded;
+    private bool _ownsJob;
 
     private AppActionState _actionState;
     private AppAction _naturalAction;
@@ -48,7 +50,6 @@ public sealed partial class AppViewModel : ObservableObject
 
     public AppViewModel(
         StoreCatalogService catalog,
-        Fe3CatalogClient fe3,
         IInstalledPackages installed,
         IPackageRegistrationState registration,
         Win32AppDiscovery win32,
@@ -63,7 +64,6 @@ public sealed partial class AppViewModel : ObservableObject
     )
     {
         _catalog = catalog;
-        _fe3 = fe3;
         _installed = installed;
         _registration = registration;
         _win32 = win32;
@@ -190,8 +190,8 @@ public sealed partial class AppViewModel : ObservableObject
         catch (Exception ex)
         {
             await _dialogs.ShowMessageAsync(
-                "AppPage_Error_LoadTitle".GetLocalized(),
-                "AppPage_Error_LoadMessage".GetLocalizedFormat(ex.Message)
+                _localizer.Get("AppPage_Error_LoadTitle"),
+                _localizer.Format("AppPage_Error_LoadMessage", ex.Message)
             );
         }
         finally
@@ -227,13 +227,11 @@ public sealed partial class AppViewModel : ObservableObject
             item.ProductInfo = product;
             if (product.RevisionId is not null)
                 _downloads.SetRevision(item, product.RevisionId);
-            if (product.InstallerType == InstallerType.Unpackaged)
-                _downloads.SetStoreVersion(item, product.Version);
         }
 
         await RefreshActionsAsync();
 
-        if (item?.LastInstallError is not null)
+        if (item?.PersistedError?.Stage == PackageJobStage.Install)
             _ = OfferInstallRetryAsync(item).RunAndLog(_logger, "Install retry prompt");
     }
 
@@ -303,7 +301,7 @@ public sealed partial class AppViewModel : ObservableObject
             LastAttemptFailed: item?.Status is DownloadStatus.Cancelled or DownloadStatus.Failed,
             WasDownloadOnly: item?.WasDownloadOnly == true,
             IsInstalled: installed,
-            HasUpdate: HasUpdate(product, item, installedVersion),
+            HasUpdate: HasUpdate(product, installedVersion),
             IsPendingRestart: pending
         );
         _naturalAction = AppActions.Natural(_actionState);
@@ -375,33 +373,32 @@ public sealed partial class AppViewModel : ObservableObject
         if (Product is not { } product)
             return;
 
-        var title = "AppPage_Error_CheckUpdatesTitle".GetLocalized();
+        var title = _localizer.Get("AppPage_Error_CheckUpdatesTitle");
         IsLoading = true;
         try
         {
-            var latestVersion = await _fe3.GetLatestVersionAsync(
+            var refreshed = await _catalog.ProductOrBundleAsync(
                 product.ProductId,
                 product.InstallerType,
-                new Fe3QueryOptions(_locale.Market, _locale.Language),
-                _pageCts.Token
+                _pageCts.Token,
+                _locale.Market,
+                _locale.Language
             );
-
-            if (latestVersion is null)
-            {
-                await _dialogs.ShowMessageAsync(title, "AppPage_Error_VersionCheckMsg".GetLocalized());
+            if (_unloaded)
                 return;
+            await ShowProductAsync(refreshed.ProductInfo);
+            if (refreshed.ProductInfo.Version is null)
+            {
+                await _dialogs.ShowMessageAsync(title, _localizer.Get("AppPage_Error_VersionCheckMsg"));
             }
-
-            AppData.Version = latestVersion;
-            product.Version = latestVersion;
-            if (_downloads.GetDownload(product.ProductId) is { } item)
-                _downloads.SetStoreVersion(item, latestVersion);
-            await RefreshActionsAsync();
         }
-        catch (OperationCanceledException) { }
+        catch (OperationCanceledException) when (_pageCts.IsCancellationRequested) { }
         catch (Exception ex)
         {
-            await _dialogs.ShowMessageAsync(title, "AppPage_Error_UpdateCheckFailed".GetLocalizedFormat(ex.Message));
+            product.Version = null;
+            AppData.Version = null;
+            await RefreshActionsAsync();
+            await _dialogs.ShowMessageAsync(title, _localizer.Format("AppPage_Error_UpdateCheckFailed", ex.Message));
         }
         finally
         {
@@ -414,12 +411,6 @@ public sealed partial class AppViewModel : ObservableObject
     private async Task StartJobAsync(bool downloadOnly)
     {
         var product = Product!;
-        var item = _downloads.AddDownload(product);
-        _downloads.SetRevision(item, product.RevisionId);
-        item.IsFromUpdateFlow = false; // failures belong to this page, not the Updates banner
-        item.WasDownloadOnly = downloadOnly; // so Retry repeats it, even after a restart
-        item.IgnoreDependencyFilter = IgnoreDependencyFilter;
-        item.InstallDependenciesSeparately = InstallDependenciesSeparately;
         _installOptions = new(InstallDependenciesSeparately);
 
         // Installing over an installed app (an update) keeps its architecture.
@@ -439,13 +430,13 @@ public sealed partial class AppViewModel : ObservableObject
             Title: product.Title,
             PackageFamilyName: product.PackageFamilyName
         );
-        var result = await RunJobAsync(item, request, _runner.RunAsync);
+        var result = await RunJobAsync(request, _runner.RunAsync);
 
         switch (result)
         {
             case { Outcome: PackageJobOutcome.Completed, Stage: PackageJobStage.Download }
                 when product.InstallerType == InstallerType.Unpackaged && !downloadOnly:
-                await LaunchUnpackagedInstallerAsync(item);
+                await LaunchUnpackagedInstallerAsync(_downloads.GetDownload(product.ProductId)!);
                 break;
 
             case { Unexpected: true }:
@@ -471,10 +462,15 @@ public sealed partial class AppViewModel : ObservableObject
     /// </summary>
     private async Task OfferInstallRetryAsync(DownloadItem item)
     {
-        if (_unloaded || item.LastInstallError is not { } error || item.ProductId != Product?.ProductId)
+        if (_unloaded || item.PersistedError?.Stage != PackageJobStage.Install
+            || item.LastInstallError is not { } error || item.ProductId != Product?.ProductId)
             return;
 
+        var failure = item.PersistedError;
         var retry = await _dialogs.AskInstallRetryAsync(error, _installOptions);
+        // Another page may have started a job while the dialog was open.
+        if (!ReferenceEquals(item.PersistedError, failure))
+            return;
         // A failed dialog retains the error, so the next visit can offer the retry again.
         _downloads.SetLastError(item.ProductId, null);
 
@@ -485,22 +481,46 @@ public sealed partial class AppViewModel : ObservableObject
         var request = new PackageJobRequest(
             item.ProductId, item.InstallerType, _locale.Market, _locale.Language,
             Install: options, Title: item.Title, PackageFamilyName: item.PackageFamilyName);
-        var result = await RunJobAsync(item, request, _runner.InstallDownloadedAsync);
+        var result = await RunJobAsync(request with
+        {
+            DownloadOnly = item.WasDownloadOnly,
+            IgnoreDependencyFilter = item.IgnoreDependencyFilter,
+        }, _runner.InstallDownloadedAsync);
 
         // The downloaded files are gone: fetch them again.
-        if (result.Error is PackageDownloadException { Failure: PackageDownloadFailure.MissingPackage })
-            await StartJobAsync(downloadOnly: false);
+        if (result?.Error is PackageDownloadException { Failure: PackageDownloadFailure.MissingPackage })
+            await StartJobAsync(item.WasDownloadOnly);
+    }
+
+    private async Task OfferFailureRetryAsync(DownloadItem item)
+    {
+        if (_unloaded || item.IsFromUpdateFlow || item.ProductId != Product?.ProductId)
+            return;
+        if (item.PersistedError?.Stage == PackageJobStage.Download && item.LastInstallError is { } error)
+        {
+            if (await _dialogs.AskDownloadRetryAsync(error) && !_unloaded)
+                await StartJobAsync(item.WasDownloadOnly);
+        }
+        else if (item.PersistedError?.Stage == PackageJobStage.Install)
+            await OfferInstallRetryAsync(item);
     }
 
     /// <summary>Runs a job for the item with a cancellation token the Stop button and Downloads page can reach.</summary>
-    private async Task<PackageJobResult> RunJobAsync(
-        DownloadItem item,
+    private async Task<PackageJobResult?> RunJobAsync(
         PackageJobRequest request,
         Func<PackageJobRequest, IPackageJobReporter, CancellationToken, Task<PackageJobResult>> run
     )
     {
         using var cts = new CancellationTokenSource();
-        _downloads.RegisterCancellationToken(item.ProductId, cts);
+        var item = _downloads.TryBeginJob(request, cts, product: Product);
+        if (item is null)
+        {
+            if (_downloads.GetDownload(request.ProductId) is { } claimed)
+                Follow(claimed);
+            return null;
+        }
+        _downloads.SetRevision(item, Product?.RevisionId);
+        _ownsJob = true;
         Follow(item);
         PackageJobResult result;
         try
@@ -509,7 +529,8 @@ public sealed partial class AppViewModel : ObservableObject
         }
         finally
         {
-            _downloads.UnregisterCancellationToken(item.ProductId);
+            _downloads.EndJob(item.ProductId, cts);
+            _ownsJob = false;
         }
 
         // The job's final status was applied before this continuation (both are queued on the UI
@@ -517,6 +538,8 @@ public sealed partial class AppViewModel : ObservableObject
         // an item cancelled before it started that was already Cancelled.
         if (ReferenceEquals(ActiveDownload, item))
             OnJobEnded(item);
+        else if (item.Status == DownloadStatus.Failed)
+            await OfferFailureRetryAsync(item);
 
         return result;
     }
@@ -573,8 +596,8 @@ public sealed partial class AppViewModel : ObservableObject
         _chosenAction = null;
         _ = RefreshActionsAsync().RunAndLog(_logger, "Refresh app actions");
 
-        if (item.Status == DownloadStatus.Failed)
-            _ = OfferInstallRetryAsync(item).RunAndLog(_logger, "Install retry prompt");
+        if (item.Status == DownloadStatus.Failed && !_ownsJob && !item.IsFromUpdateFlow)
+            _ = OfferFailureRetryAsync(item).RunAndLog(_logger, "Job retry prompt");
     }
 
     private void ShowProgress(DownloadItem item)
@@ -595,7 +618,7 @@ public sealed partial class AppViewModel : ObservableObject
     private async Task OpenAppAsync()
     {
         var product = Product!;
-        var title = "AppPage_Error_UnableToOpenTitle".GetLocalized();
+        var title = _localizer.Get("AppPage_Error_UnableToOpenTitle");
 
         if (product.InstallerType != InstallerType.Unpackaged)
         {
@@ -604,9 +627,9 @@ public sealed partial class AppViewModel : ObservableObject
             {
                 await _dialogs.ShowMessageAsync(title, launch.FailureReason switch
                 {
-                    PackagedLaunchFailure.NotInstalled => "AppPage_Error_NotInstalledPackaged".GetLocalized(),
-                    PackagedLaunchFailure.NoAppEntries => "AppPage_Error_NoAppEntries".GetLocalized(),
-                    _ => "AppPage_Error_CantOpen".GetLocalized(),
+                    PackagedLaunchFailure.NotInstalled => _localizer.Get("AppPage_Error_NotInstalledPackaged"),
+                    PackagedLaunchFailure.NoAppEntries => _localizer.Get("AppPage_Error_NoAppEntries"),
+                    _ => _localizer.Get("AppPage_Error_CantOpen"),
                 });
             }
             return;
@@ -618,13 +641,13 @@ public sealed partial class AppViewModel : ObservableObject
 
         var message = win32Launch.FailureReason switch
         {
-            Win32AppDiscovery.LaunchFailureReason.NotFoundInRegistry => "AppPage_Error_NotInstalledWin32".GetLocalized(),
-            Win32AppDiscovery.LaunchFailureReason.MissingLaunchTarget => "AppPage_Error_MissingLaunchTarget".GetLocalized(),
-            Win32AppDiscovery.LaunchFailureReason.LaunchTargetNotFoundOnDisk => "AppPage_Error_MissingLaunchFile".GetLocalized(),
-            _ => "AppPage_Error_CantOpen".GetLocalized(),
+            Win32AppDiscovery.LaunchFailureReason.NotFoundInRegistry => _localizer.Get("AppPage_Error_NotInstalledWin32"),
+            Win32AppDiscovery.LaunchFailureReason.MissingLaunchTarget => _localizer.Get("AppPage_Error_MissingLaunchTarget"),
+            Win32AppDiscovery.LaunchFailureReason.LaunchTargetNotFoundOnDisk => _localizer.Get("AppPage_Error_MissingLaunchFile"),
+            _ => _localizer.Get("AppPage_Error_CantOpen"),
         };
         if (!string.IsNullOrWhiteSpace(win32Launch.InstalledVersion))
-            message += "AppPage_Error_InstalledVersion".GetLocalizedFormat(win32Launch.InstalledVersion);
+            message += _localizer.Format("AppPage_Error_InstalledVersion", win32Launch.InstalledVersion);
 
         await _dialogs.ShowMessageAsync(title, message);
     }
@@ -635,10 +658,10 @@ public sealed partial class AppViewModel : ObservableObject
         if (installerPath is null || !File.Exists(installerPath))
         {
             if (await _dialogs.ConfirmAsync(
-                    "AppPage_Error_InstallerMissingTitle".GetLocalized(),
-                    "AppPage_Error_InstallerMissingMsg".GetLocalized(),
-                    "AppPage_Btn_Retry".GetLocalized(),
-                    "Common_Cancel".GetLocalized()))
+                    _localizer.Get("AppPage_Error_InstallerMissingTitle"),
+                    _localizer.Get("AppPage_Error_InstallerMissingMsg"),
+                    _localizer.Get("AppPage_Btn_Retry"),
+                    _localizer.Get("Common_Cancel")))
             {
                 await StartJobAsync(downloadOnly: false);
             }
@@ -646,10 +669,10 @@ public sealed partial class AppViewModel : ObservableObject
         }
 
         if (!await _dialogs.ConfirmAsync(
-                "AppPage_Manual_Install_Title".GetLocalized(),
-                "AppPage_Manual_Install_Msg".GetLocalized(),
-                "AppPage_Btn_OpenInstaller".GetLocalized(),
-                "Common_Cancel".GetLocalized()))
+                _localizer.Get("AppPage_Manual_Install_Title"),
+                _localizer.Get("AppPage_Manual_Install_Msg"),
+                _localizer.Get("AppPage_Btn_OpenInstaller"),
+                _localizer.Get("Common_Cancel")))
         {
             return;
         }
@@ -660,16 +683,16 @@ public sealed partial class AppViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            await _dialogs.ShowMessageAsync("AppPage_Error_UnableToOpenInstallerTitle".GetLocalized(), ex.Message);
+            await _dialogs.ShowMessageAsync(_localizer.Get("AppPage_Error_UnableToOpenInstallerTitle"), ex.Message);
         }
     }
 
     // ── Installed state ──────────────────────────────────────────
 
     /// <summary>Compares the verified Store version against one installed-state snapshot.</summary>
-    private bool HasUpdate(ProductData product, DownloadItem? item, string? installedVersion)
+    private static bool HasUpdate(ProductData product, string? installedVersion)
     {
-        var storeVersion = item?.StoreVersion ?? AppData.Version;
+        var storeVersion = product.Version;
         if (string.IsNullOrWhiteSpace(storeVersion) || string.IsNullOrWhiteSpace(installedVersion)
             || string.Equals(storeVersion, AppInfo.VersionUnavailable, StringComparison.OrdinalIgnoreCase))
             return false;
@@ -701,7 +724,7 @@ public sealed partial class AppViewModel : ObservableObject
     }
 
     /// <summary>A specific, actionable title and message for why the download URLs couldn't be found.</summary>
-    private static (string Title, string Message) ResolveFailureMessage(DownloadUrlFailureReason? reason)
+    private (string Title, string Message) ResolveFailureMessage(DownloadUrlFailureReason? reason)
     {
         var (title, message) = reason switch
         {
@@ -713,6 +736,6 @@ public sealed partial class AppViewModel : ObservableObject
             DownloadUrlFailureReason.UnsupportedInstallerType => ("AppPage_Error_UnsupportedTypeTitle", "AppPage_Error_UnsupportedTypeMsg"),
             _ => ("AppPage_Error_NotSupportedTitle", "AppPage_Error_NotSupportedMsg"),
         };
-        return (title.GetLocalized(), message.GetLocalized());
+        return (_localizer.Get(title), _localizer.Get(message));
     }
 }

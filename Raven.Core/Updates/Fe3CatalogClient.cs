@@ -35,12 +35,12 @@ public sealed partial class Fe3CatalogClient : IStoreVersionLookup
     );
 
     /// <summary>An FE3 query's outcome: the value, or why there isn't one.</summary>
-    internal sealed record Fe3Result<T>(T? Value, DownloadUrlFailureReason Failure)
+    public sealed record Fe3Result<T>(T? Value, DownloadUrlFailureReason Failure)
         where T : class
     {
-        public static Fe3Result<T> Ok(T value) => new(value, default);
+        internal static Fe3Result<T> Ok(T value) => new(value, default);
 
-        public static Fe3Result<T> Fail(DownloadUrlFailureReason failure) => new(null, failure);
+        internal static Fe3Result<T> Fail(DownloadUrlFailureReason failure) => new(null, failure);
     }
 
     internal sealed record UnpackagedSelectionContext(
@@ -347,59 +347,33 @@ public sealed partial class Fe3CatalogClient : IStoreVersionLookup
         return candidates;
     }
 
-    Task<string?> IStoreVersionLookup.GetLatestPackagedVersionAsync(
+    public async Task<Fe3Result<string>> GetLatestPackagedVersionAsync(
         string productId,
         IReadOnlyList<DCATPackage>? catalogPackages,
         Market market,
         Lang language,
         string? archRid,
         CancellationToken cancellationToken
-    ) =>
-        GetLatestVersionAsync(
-            productId,
-            InstallerType.Packaged,
-            new Fe3QueryOptions(market, language, archRid, catalogPackages),
-            cancellationToken
-        );
-
-    /// <summary>
-    /// Returns the latest available version string for the given product,
-    /// or <c>null</c> if the version could not be determined.
-    /// </summary>
-    public async Task<string?> GetLatestVersionAsync(
-        string productId,
-        InstallerType installerType,
-        Fe3QueryOptions options,
-        CancellationToken cancellationToken = default
     )
     {
-        switch (installerType)
-        {
-            case InstallerType.Packaged:
-                {
-                    var result = await GetPackagedSelectionContextAsync(productId, options, cancellationToken).ConfigureAwait(false);
-                    if (result.Value is not { } selectionContext)
-                        return null;
+        cancellationToken.ThrowIfCancellationRequested();
+        var result = await GetPackagedSelectionContextAsync(
+            productId, new Fe3QueryOptions(market, language, archRid, catalogPackages), cancellationToken
+        ).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (result.Value is not { } selectionContext)
+            return Fe3Result<string>.Fail(result.Failure);
 
-                    var bestMatch = ArchSelection.OrderCandidatesByVersionAndArch(
-                        selectionContext.Candidates,
-                        c => c.FileName ?? c.PackageIdentityName,
-                        c => c.Version,
-                        selectionContext.ArchRid,
-                        isPackaged: true
-                    ).FirstOrDefault();
-
-                    return bestMatch?.Version.ToString();
-                }
-
-            case InstallerType.Unpackaged:
-                {
-                    var result = await GetUnpackagedSelectionContextAsync(productId, options, cancellationToken).ConfigureAwait(false);
-                    return result.Value?.Version;
-                }
-
-            default:
-                return null;
-        }
+        var bestMatch = ArchSelection.OrderCandidatesByVersionAndArch(
+            selectionContext.Candidates,
+            c => c.FileName ?? c.PackageIdentityName,
+            c => c.Version,
+            selectionContext.ArchRid,
+            isPackaged: true
+        ).FirstOrDefault();
+        return bestMatch is null
+            ? Fe3Result<string>.Fail(DownloadUrlFailureReason.ArchitectureIncompatible)
+            : Fe3Result<string>.Ok(bestMatch.Version.ToString());
     }
+
 }

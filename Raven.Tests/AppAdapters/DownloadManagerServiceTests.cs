@@ -50,6 +50,33 @@ public sealed class DownloadManagerServiceTests : IDisposable
     public void Dispose() => _downloads.Dispose();
 
     [Fact]
+    public void SameTitleProducts_OwnSeparateFolders_AndRemoveKeepsTheOther()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "raven-folder-tests-" + Guid.NewGuid().ToString("N"));
+        var options = Options.Create(new PackageDownloaderOptions { DownloadsRoot = root });
+        using var downloads = new DownloadManagerService(_dispatcher, new MemoryDownloadListStore(), options,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<DownloadManagerService>.Instance, TimeProvider.System, TestLocalizer.Instance);
+        try
+        {
+            var planner = new DownloadPlanner(downloads, options);
+            var entry = new FileEntry("app.msix", "http://127.0.0.1:9/app", []);
+            var first = planner.Plan(entry, downloads.EnsureRecord("ONE", "Same title", InstallerType.Packaged, null));
+            var second = planner.Plan(entry, downloads.EnsureRecord("TWO", "Same title", InstallerType.Packaged, null));
+            Assert.NotEqual(first.DownloadDirectory, second.DownloadDirectory);
+            foreach (var plan in new[] { first, second })
+            {
+                Directory.CreateDirectory(plan.DownloadDirectory);
+                File.WriteAllText(plan.MainPackagePath, "package");
+            }
+            _dispatcher.Drain();
+            _dispatcher.Execute(() => downloads.RemoveDownload("ONE"));
+            Assert.False(Directory.Exists(first.DownloadDirectory));
+            Assert.Equal("package", File.ReadAllText(second.MainPackagePath));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
     public void DeferredResult_IsAPersistableInactivePendingRestart()
     {
         var item = _downloads.AddDownload(Product("pending"));
@@ -126,7 +153,7 @@ public sealed class DownloadManagerServiceTests : IDisposable
     {
         _downloads.AddDownload(Product("a"));
         using var cts = new CancellationTokenSource();
-        _downloads.RegisterCancellationToken("a", cts);
+        _downloads.TryBeginJob(new("a", InstallerType.Packaged, Market.US, Lang.en), cts);
 
         _dispatcher.Execute(() => _downloads.ResetAllDownloads(deleteFiles: false));
         _dispatcher.Drain();
@@ -136,15 +163,22 @@ public sealed class DownloadManagerServiceTests : IDisposable
     }
 
     [Fact]
-    public void ResetBeforeTokenRegistration_RemembersTheCancellation()
+    public void EndingAnEarlierJob_DoesNotReleaseTheNextJobsClaim()
     {
-        _downloads.AddDownload(Product("a"));
-        _dispatcher.Execute(() => _downloads.ResetAllDownloads(deleteFiles: false));
-        using var cts = new CancellationTokenSource();
-
-        _downloads.RegisterCancellationToken("a", cts);
-
-        Assert.True(cts.IsCancellationRequested);
+        using var first = new CancellationTokenSource();
+        using var second = new CancellationTokenSource();
+        using var third = new CancellationTokenSource();
+        var request = new PackageJobRequest("a", InstallerType.Packaged, Market.US, Lang.en);
+        Assert.NotNull(_downloads.TryBeginJob(request, first));
+        Assert.Null(_downloads.TryBeginJob(request, second));
+        _downloads.EndJob("a", first);
+        Assert.NotNull(_downloads.TryBeginJob(request, second));
+        _downloads.EndJob("a", first);
+        Assert.Null(_downloads.TryBeginJob(request, third));
+        _dispatcher.Drain();
+        _dispatcher.Execute(() => _downloads.CancelDownload("a"));
+        Assert.True(second.IsCancellationRequested);
+        Assert.False(first.IsCancellationRequested);
     }
 
     [Fact]
@@ -152,7 +186,7 @@ public sealed class DownloadManagerServiceTests : IDisposable
     {
         var item = _downloads.AddDownload(Product("a"));
         using var cts = new CancellationTokenSource();
-        _downloads.RegisterCancellationToken("a", cts);
+        _downloads.TryBeginJob(new("a", InstallerType.Packaged, Market.US, Lang.en), cts);
         using var registration = cts.Token.Register(() => _downloads.SetStatus(item, DownloadStatus.Cancelled));
         _dispatcher.Drain();
 
@@ -168,9 +202,11 @@ public sealed class DownloadManagerServiceTests : IDisposable
     public void CancelDuringInstall_LeavesTheOutcomeToTheRunner(DownloadStatus status, bool cancelled)
     {
         var item = _downloads.AddDownload(Product("a"));
-        _downloads.SetStatus(item, status);
         using var cts = new CancellationTokenSource();
-        _downloads.RegisterCancellationToken("a", cts);
+        _downloads.TryBeginJob(new("a", InstallerType.Packaged, Market.US, Lang.en), cts);
+        _downloads.SetStatus(item, status);
+        if (status == DownloadStatus.Completed)
+            _downloads.EndJob("a", cts);
         _dispatcher.Drain();
 
         _dispatcher.Execute(() => _downloads.CancelDownload("a"));
@@ -329,17 +365,22 @@ public sealed class DownloadManagerServiceTests : IDisposable
     [Theory]
     [InlineData(DownloadStatus.Completed)]
     [InlineData(DownloadStatus.Failed)]
-    public void RequestedCancellation_LeavesTheEarlierRecord_AndCancelsTheJobWhenItRegisters(DownloadStatus earlier)
+    public void ClaimingAnEarlierRecord_ReplacesItsIntentAndCancelsTheNewJob(DownloadStatus earlier)
     {
         var item = _downloads.AddDownload(Product("a"));
         _downloads.SetStatus(item, earlier);
         _dispatcher.Drain();
 
-        _downloads.RequestCancellation("a");
         using var cts = new CancellationTokenSource();
-        _downloads.RegisterCancellationToken("a", cts);
+        item.WasDownloadOnly = true;
+        _downloads.TryBeginJob(new("a", InstallerType.Packaged, Market.US, Lang.en), cts, isFromUpdateFlow: true);
+        _dispatcher.Drain();
+        Assert.False(item.WasDownloadOnly);
+        Assert.True(item.IsFromUpdateFlow);
+        Assert.Equal(DownloadStatus.Pending, item.Status);
+        _dispatcher.Execute(() => _downloads.CancelDownload("a"));
 
-        Assert.Equal(earlier, item.Status);
+        Assert.Equal(DownloadStatus.Cancelling, item.Status);
         Assert.True(cts.IsCancellationRequested);
     }
 }

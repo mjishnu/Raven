@@ -47,6 +47,7 @@
 		<Compile Include="..\Raven\Services\DownloadItemJobReporter.cs" Link="AppAdapters\DownloadItemJobReporter.cs" />
 		<Compile Include="..\Raven\Services\DownloadManagerService.cs" Link="AppAdapters\DownloadManagerService.cs" />
 		<Compile Include="..\Raven\ViewModels\AppActions.cs" Link="AppAdapters\AppActions.cs" />
+		<Compile Include="..\Raven\ViewModels\AppViewModel.cs" Link="AppAdapters\AppViewModel.cs" />
 		<Compile Include="..\Raven\ViewModels\CardListViewModel.cs" Link="AppAdapters\CardListViewModel.cs" />
 		<Compile Include="..\Raven\Contracts\Services\PageKeys.cs" Link="AppAdapters\PageKeys.cs" />
 		<Compile Include="..\Raven\Contracts\Services\IUiDispatcher.cs" Link="AppAdapters\IUiDispatcher.cs" />

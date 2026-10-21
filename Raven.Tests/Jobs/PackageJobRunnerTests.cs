@@ -188,7 +188,7 @@ public sealed class PackageJobRunnerTests : IDisposable
     }
 
     [Fact]
-    public async Task StaleDependency_IsDeletedFromDiskAndRecord_BeforeInstalling()
+    public async Task OlderDependency_RemainsOnDisk_OutsideTheCurrentRecord()
     {
         Directory.CreateDirectory(_h.Downloader.DependenciesDirectory);
         var stale = Path.Combine(_h.Downloader.DependenciesDirectory, "Old.Framework_1.0.0.0_x64__8wekyb3d8bbwe.appx");
@@ -197,7 +197,7 @@ public sealed class PackageJobRunnerTests : IDisposable
 
         await _h.RunAsync(cancellationToken: TestContext.Current.CancellationToken);
 
-        Assert.False(File.Exists(stale));
+        Assert.Equal("old", File.ReadAllText(stale));
         Assert.DoesNotContain(stale, _h.Records.PathsOf(Harness.ProductId));
         Assert.DoesNotContain(stale, _h.Installer.LastDependencies);
         Assert.Contains(Path.Combine(_h.Downloader.DependenciesDirectory, Harness.DependencyFileName), _h.Records.PathsOf(Harness.ProductId));

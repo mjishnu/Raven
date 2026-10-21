@@ -43,14 +43,25 @@ public partial class UpdatesViewModel : ObservableObject
     [ObservableProperty]
     public partial string CheckingProgressBase { get; set; } = string.Empty;
 
+    [ObservableProperty]
+    public partial int FailedCheckCount { get; set; }
+
+    [ObservableProperty]
+    public partial bool CheckFailed { get; set; }
+
+    public bool ShowCheckWarning => FailedCheckCount > 0 && !CheckFailed && !IsChecking;
+    public bool ShowCheckError => CheckFailed && !IsChecking;
+    public string CheckWarningText => _localizer.Format("Updates_CheckWarning", FailedCheckCount);
+
 
     public bool ShowFailedBanner => HasFailedUpdates && !IsChecking;
     public bool ShowSelectableUpdates => HasUpdates && !IsChecking;
     public bool HasUpdates => AvailableUpdates.Count > 0;
     public bool HasCompletedUpdates => CompletedUpdates.Count > 0;
     public bool HasFailedUpdates => FailedUpdates.Count > 0;
-    public bool ShowUpdatesList => (HasUpdates || HasCompletedUpdates || HasFailedUpdates) && !IsChecking;
-    public bool ShowEmptyState => !HasUpdates && !HasCompletedUpdates && !IsChecking && !IsUpdating;
+    public bool ShowUpdatesList => (HasUpdates || HasCompletedUpdates || HasFailedUpdates) && !IsChecking && !CheckFailed;
+    public bool ShowEmptyState => !HasUpdates && !HasCompletedUpdates && !IsChecking && !IsUpdating
+        && FailedCheckCount == 0 && !CheckFailed;
     public bool IsAllSelected
     {
         get
@@ -206,6 +217,7 @@ public partial class UpdatesViewModel : ObservableObject
 
     partial void OnIsCheckingChanged(bool value)
     {
+        NotifyCheckState();
         RefreshSections();
         OnPropertyChanged(nameof(ButtonText));
         OnPropertyChanged(nameof(ButtonEnabled));
@@ -213,6 +225,18 @@ public partial class UpdatesViewModel : ObservableObject
         OnPropertyChanged(nameof(ShowUpdatesList));
         OnPropertyChanged(nameof(ShowFailedBanner));
         OnPropertyChanged(nameof(ShowSelectableUpdates));
+    }
+
+    partial void OnFailedCheckCountChanged(int value) => NotifyCheckState();
+    partial void OnCheckFailedChanged(bool value) => NotifyCheckState();
+
+    private void NotifyCheckState()
+    {
+        OnPropertyChanged(nameof(ShowCheckWarning));
+        OnPropertyChanged(nameof(ShowCheckError));
+        OnPropertyChanged(nameof(CheckWarningText));
+        OnPropertyChanged(nameof(ShowEmptyState));
+        OnPropertyChanged(nameof(ShowUpdatesList));
     }
 
     partial void OnIsUpdatingChanged(bool value)
@@ -255,19 +279,7 @@ public partial class UpdatesViewModel : ObservableObject
     private void ClearFailedUpdate(string productId) => _downloads.SetLastError(productId, null);
 
     [RelayCommand]
-    private void CancelUpdate(string productId)
-    {
-        // Still queued: its job hasn't started, and any record is from an earlier download.
-        if (_downloads.GetDownload(productId)?.IsActive != true
-            && AvailableUpdates.FirstOrDefault(x => x.ProductId == productId) is { Status: DownloadStatus.Pending } queued)
-        {
-            _downloads.RequestCancellation(productId);
-            queued.Status = DownloadStatus.Cancelling;
-            return;
-        }
-
-        _downloads.CancelDownload(productId);
-    }
+    private void CancelUpdate(string productId) => _downloads.CancelDownload(productId);
 
     [RelayCommand]
     private void OpenUpdate(UpdateItem item) =>
@@ -289,8 +301,11 @@ public partial class UpdatesViewModel : ObservableObject
         RecalculateSelectedCount();
     }
 
+    [RelayCommand]
     private async Task CheckForUpdatesAsync()
     {
+        if (IsChecking || IsUpdating)
+            return;
         _logger.LogInformation("Checking for updates");
 
         foreach (var item in AvailableUpdates)
@@ -309,43 +324,42 @@ public partial class UpdatesViewModel : ObservableObject
         _checkCts?.Dispose();
         _checkCts = new CancellationTokenSource();
         IsChecking = true;
+        FailedCheckCount = 0;
+        CheckFailed = false;
 
         CheckingProgressBase = _localizer.Get("Updates_CheckingBase");
 
         // The dots keep animating while the base text updates.
-        var progress = new Progress<(int completed, int total)>(p =>
-            CheckingProgressBase = _localizer.Format("Updates_CheckingProgress", p.completed, p.total));
+        var progress = new Progress<(int completed, int total)>(p => _dispatcher.RunOnUIThread(() =>
+        {
+            if (IsChecking)
+                CheckingProgressBase = _localizer.Format("Updates_CheckingProgress", p.completed, p.total);
+        }));
 
-        List<UpdateItem> updates = [];
+        UpdateCheckResult? result = null;
+        bool failed = false;
 
         try
         {
-            var available = await _updateChecker.CheckForUpdatesAsync(progress, _checkCts.Token, _localeService.Market, _localeService.Language);
-            updates = available.Select(ToUpdateItem).ToList();
+            result = await _updateChecker.CheckForUpdatesAsync(progress, _checkCts.Token, _localeService.Market, _localeService.Language);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (_checkCts.IsCancellationRequested)
         {
             _logger.LogDebug("Update check cancelled");
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to check for updates");
+            failed = true;
         }
 
         _dispatcher.RunOnUIThread(() =>
         {
 
-            for (int i = 0; i < updates.Count; i++)
-            {
-                var item = updates[i];
-                if (item.Status == DownloadStatus.PendingRestart)
-                    CompletedUpdates.Add(item);
-                else
-                {
-                    AvailableUpdates.Add(item);
-                    item.PropertyChanged += OnUpdateItemPropertyChanged;
-                }
-            }
+            if (result is not null)
+                ApplyCheckResult(result);
+            else
+                CheckFailed = failed;
 
             IsChecking = false;
             CheckingProgressBase = string.Empty;
@@ -354,6 +368,28 @@ public partial class UpdatesViewModel : ObservableObject
             OnPropertyChanged(nameof(HasUpdates));
             OnPropertyChanged(nameof(ShowEmptyState));
         });
+    }
+
+    internal void ApplyCheckResult(UpdateCheckResult result)
+    {
+        FailedCheckCount = result.FailedCount;
+        CheckFailed = result.TotalCount > 0 && result.FailedCount == result.TotalCount;
+        foreach (var update in result.Updates)
+        {
+            var item = ToUpdateItem(update);
+            if (item.Status == DownloadStatus.PendingRestart)
+            {
+                foreach (var previous in CompletedUpdates.Where(x => x.Status == DownloadStatus.PendingRestart
+                    && string.Equals(x.ProductId, item.ProductId, StringComparison.OrdinalIgnoreCase)).ToList())
+                    CompletedUpdates.Remove(previous);
+                CompletedUpdates.Add(item);
+            }
+            else
+            {
+                AvailableUpdates.Add(item);
+                item.PropertyChanged += OnUpdateItemPropertyChanged;
+            }
+        }
     }
 
     private UpdateItem ToUpdateItem(AvailableUpdate update) =>

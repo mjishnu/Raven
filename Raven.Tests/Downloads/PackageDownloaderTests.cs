@@ -27,7 +27,7 @@ public sealed class PackageDownloaderTests : IDisposable
     private readonly LocalHttpServer _server = new();
     private readonly ListLogger<FileFetcher> _logger = new();
 
-    private string AppDir => Path.Combine(_root, Title);
+    private string AppDir => Path.Combine(_root, Title + " (" + ProductId + ")");
     private string DepsDir => Path.Combine(AppDir, "Dependencies");
     private string MainPath => Path.Combine(AppDir, MainName);
     private string DepPath => Path.Combine(DepsDir, DepName);
@@ -162,6 +162,38 @@ public sealed class PackageDownloaderTests : IDisposable
         Assert.Contains(_logger.Entries, e => e.Level == LogLevel.Error && e.Message.Contains("failed after 2 attempts"));
         Assert.NotNull(result.Error);
         Assert.Null(_records.GetFileHash(ProductId, MainPath));
+    }
+
+    [Theory]
+    [InlineData(400)]
+    [InlineData(401)]
+    [InlineData(403)]
+    [InlineData(404)]
+    [InlineData(410)]
+    public async Task PermanentHttpErrors_FailOnTheFirstRequest(int status)
+    {
+        _server.Respond = _ => (status, []);
+        var result = await CreateDownloader(maxRetries: 3).DownloadAsync(
+            new FileEntry(MainName, _server.Url("pkg"), []), _records.Snapshot(ProductId), _reporter, TestContext.Current.CancellationToken);
+        Assert.Equal(PackageDownloadOutcome.Failed, result.Outcome);
+        Assert.Equal((System.Net.HttpStatusCode)status, Assert.IsType<HttpStatusException>(result.Error).StatusCode);
+        Assert.Equal(1, _server.RequestCount);
+        Assert.Empty(_reporter.RetryAttempts);
+    }
+
+    [Theory]
+    [InlineData(408)]
+    [InlineData(429)]
+    [InlineData(503)]
+    public async Task TransientHttpErrors_ReportTheNextAttemptOnce(int status)
+    {
+        var calls = 0;
+        _server.Respond = _ => ++calls == 1 ? (status, []) : (200, Encoding.UTF8.GetBytes("package"));
+        var result = await CreateDownloader(maxRetries: 2).DownloadAsync(
+            new FileEntry(MainName, _server.Url("pkg"), []), _records.Snapshot(ProductId), _reporter, TestContext.Current.CancellationToken);
+        Assert.Equal(PackageDownloadOutcome.Completed, result.Outcome);
+        Assert.Equal(2, _server.RequestCount);
+        Assert.Equal([2], _reporter.RetryAttempts);
     }
 
     private static string Sha1Base64(byte[] body) => Convert.ToBase64String(System.Security.Cryptography.SHA1.HashData(body));
@@ -377,7 +409,38 @@ public sealed class PackageDownloaderTests : IDisposable
         Assert.True(Directory.Exists(Path.Combine(AppDir, ".blockmaps")));
     }
 
-    private static byte[] MakeBlockMapCab(byte[] remote, int blockSize)
+    [Fact]
+    public async Task FreshFileWithBlockmap_DoesNotRequestTheCab()
+    {
+        var body = Encoding.UTF8.GetBytes("fresh package");
+        _server.Respond = path => path == "pkg" ? (200, body) : (404, []);
+        var entry = new FileEntry(MainName, _server.Url("pkg"), [], Digest: Sha1Base64(body),
+            BlockmapUrl: _server.Url("map.cab"), BlockmapCabFileDigest: "digest");
+        var result = await CreateDownloader(maxRetries: 1).DownloadAsync(entry, _records.Snapshot(ProductId), _reporter, TestContext.Current.CancellationToken);
+        Assert.Equal(PackageDownloadOutcome.Completed, result.Outcome);
+        Assert.DoesNotContain(_server.Requests, r => r.Path == "map.cab");
+        Assert.Equal(body, File.ReadAllBytes(MainPath));
+    }
+
+    [Theory]
+    [InlineData("http")]
+    [InlineData("cab")]
+    [InlineData("xml")]
+    public async Task BlockmapFailure_FallsBackWithinTheSameAttempt(string failure)
+    {
+        SeedOnDisk(MainPath, "old");
+        var body = Encoding.UTF8.GetBytes("full package");
+        var cab = failure == "xml" ? MakeBlockMapCab(body, 4096, "<invalid>") : Encoding.UTF8.GetBytes("invalid cab");
+        _server.Respond = path => path == "pkg" ? (200, body) : (failure == "http" ? 404 : 200, cab);
+        var entry = new FileEntry(MainName, _server.Url("pkg"), [], Digest: Sha1Base64(body),
+            BlockmapUrl: _server.Url("map.cab"), BlockmapCabFileDigest: Sha1Base64(cab));
+        var result = await CreateDownloader(maxRetries: 1).DownloadAsync(entry, _records.Snapshot(ProductId), _reporter, TestContext.Current.CancellationToken);
+        Assert.Equal(PackageDownloadOutcome.Completed, result.Outcome);
+        Assert.Equal(body, File.ReadAllBytes(MainPath));
+        Assert.DoesNotContain("RetryScheduled", _reporter.Calls);
+    }
+
+    private static byte[] MakeBlockMapCab(byte[] remote, int blockSize, string? xmlOverride = null)
     {
         XNamespace ns = "http://schemas.microsoft.com/msus/2002/12/UpdateHandlers/AppxWUBlockTable";
         var blocks = remote.Chunk(blockSize).Select(b => new XElement(ns + "Block", new XAttribute("Hash", Convert.ToBase64String(SHA256.HashData(b)))));
@@ -386,7 +449,7 @@ public sealed class PackageDownloaderTests : IDisposable
         var dir = Directory.CreateTempSubdirectory("raven-makecab-").FullName;
         try
         {
-            File.WriteAllText(Path.Combine(dir, "BlockMap.xml"), xml.ToString());
+            File.WriteAllText(Path.Combine(dir, "BlockMap.xml"), xmlOverride ?? xml.ToString());
             var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "makecab.exe"), "BlockMap.xml blockmap.cab")
             {
                 WorkingDirectory = dir,

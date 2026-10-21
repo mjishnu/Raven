@@ -37,6 +37,46 @@ public sealed class DeltaDownloadHelperTests : IDisposable
         DeltaDownloadHelper.PatchFileAsync(
             s_http, _server.Url("pkg"), LocalPath, BlockMapOf(remote), remote.Length, TestContext.Current.CancellationToken);
 
+    [Fact]
+    public async Task UnknownRemoteLength_UsesAFullDownload()
+    {
+        var remote = Body(2 * BlockSize + 17, 4);
+        await File.WriteAllBytesAsync(LocalPath, remote, TestContext.Current.CancellationToken);
+        _server.Respond = _ => (200, remote);
+        await DeltaDownloadHelper.PatchFileAsync(s_http, _server.Url("pkg"), LocalPath, BlockMapOf(remote),
+            null, TestContext.Current.CancellationToken);
+        Assert.Null(Assert.Single(_server.Requests).Range);
+        Assert.Equal(remote, File.ReadAllBytes(LocalPath));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task InvalidRangeResponse_FallsBackToFullDownload(bool wrongContentRange)
+    {
+        var remote = Body(3 * BlockSize + 123, 5);
+        var local = remote.ToArray();
+        local[BlockSize + 7] ^= 0xFF;
+        await File.WriteAllBytesAsync(LocalPath, local, TestContext.Current.CancellationToken);
+        _server.HonorRanges = wrongContentRange;
+        _server.WrongContentRange = wrongContentRange;
+        _server.Respond = _ => (200, remote);
+        await PatchAsync(remote);
+        Assert.Equal(remote, File.ReadAllBytes(LocalPath));
+        Assert.Null(_server.Requests[^1].Range);
+    }
+
+    [Fact]
+    public async Task RejectedRange_FallsBackToFullDownload()
+    {
+        var remote = Body(2 * BlockSize + 17, 8);
+        await File.WriteAllBytesAsync(LocalPath, new byte[remote.Length], TestContext.Current.CancellationToken);
+        _server.Respond = _ => _server.Requests[^1].Range is not null ? (416, []) : (200, remote);
+        await PatchAsync(remote);
+        Assert.Equal(remote, File.ReadAllBytes(LocalPath));
+        Assert.Null(_server.Requests[^1].Range);
+    }
+
     // Bug 1: a merged range over 2 GiB overflowed the int length, so every retry failed.
     [Fact]
     public void MergedRangesOverTwoGiB_FitInOnePatch()

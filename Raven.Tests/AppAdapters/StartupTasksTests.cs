@@ -57,6 +57,7 @@ public class StartupTasksTests
         public Task ShowLicenseAsync() => Task.CompletedTask;
         public Task ShowMessageAsync(string title, string message) { Messages++; return Task.CompletedTask; }
         public Task ShowInstallErrorAsync(Exception error) => Task.CompletedTask;
+        public Task<bool> AskDownloadRetryAsync(Exception error) => Task.FromResult(false);
         public Task<PackageInstallOptions?> AskInstallRetryAsync(Exception error, PackageInstallOptions current) => Task.FromResult<PackageInstallOptions?>(null);
     }
 }

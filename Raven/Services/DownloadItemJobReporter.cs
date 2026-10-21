@@ -89,7 +89,7 @@ public sealed class DownloadItemJobReporter : IPackageJobReporter
     {
         // Apply the stored error before Failed so subscribers see it with the terminal status.
         if (ErrorToStore(result) is { } error)
-            _downloads.SetLastError(_item.ProductId, error);
+            _downloads.SetLastError(_item.ProductId, error, result.Stage);
 
         _item.IsResolving = false;
         if (result.Stage == PackageJobStage.Download && result.Outcome != PackageJobOutcome.Completed)

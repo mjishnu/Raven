@@ -83,9 +83,6 @@ internal sealed partial class FileFetcher
             var startTimestamp = _time.GetTimestamp();
             long ElapsedMs() => (long)_time.GetElapsedTime(startTimestamp).TotalMilliseconds;
 
-            if (attempt > 1)
-                reporter.RetryScheduled(attempt, _maxAttempts);
-
             var attemptNumber = attempt;
             using var stallTimer = _time.CreateTimer(
                 _ =>
@@ -130,7 +127,9 @@ internal sealed partial class FileFetcher
                 var progress = new SyncProgress<(long bytesDownloaded, long totalBytes)>(p =>
                     ReportProgress(p.bytesDownloaded, p.totalBytes));
 
-                if (file.Action == PlannedAction.Delta)
+                if (File.Exists(destinationPath)
+                    && !string.IsNullOrWhiteSpace(file.Entry.BlockmapUrl)
+                    && !string.IsNullOrWhiteSpace(file.Entry.BlockmapCabFileDigest))
                 {
                     await DeltaDownloadHelper
                         .ApplyDeltaUsingBlockmapAsync(
@@ -168,13 +167,15 @@ internal sealed partial class FileFetcher
             {
                 return new(PackageDownloadOutcome.Cancelled);
             }
-            catch (Exception ex) when (attempt < _maxAttempts)
+            catch (Exception ex) when (attempt < _maxAttempts
+                && ex is not HttpRequestException { StatusCode: >= System.Net.HttpStatusCode.BadRequest and < System.Net.HttpStatusCode.InternalServerError
+                    and not System.Net.HttpStatusCode.RequestTimeout and not System.Net.HttpStatusCode.TooManyRequests })
             {
                 // The attempt is over: its stall timer must not fire during the backoff.
                 stallTimer.Dispose();
                 var delay = RetryDelay(ex, attempt, _maxBackoff, _time.GetUtcNow());
                 LogRetrying(ex, productId, fileName, attempt, _maxAttempts, (int)delay.TotalMilliseconds);
-                reporter.RetryScheduled(attempt, _maxAttempts);
+                reporter.RetryScheduled(attempt + 1, _maxAttempts);
 
                 try
                 {

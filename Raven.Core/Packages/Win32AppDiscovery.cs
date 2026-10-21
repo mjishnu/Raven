@@ -233,7 +233,7 @@ public sealed class Win32AppDiscovery(ILogger<Win32AppDiscovery>? logger = null)
             if (string.IsNullOrWhiteSpace(displayName))
                 return false;
 
-            return IsFuzzyAppNameMatch(appName, displayName);
+            return IsAppNameMatch(appName, displayName);
         }
         catch
         {
@@ -249,7 +249,7 @@ public sealed class Win32AppDiscovery(ILogger<Win32AppDiscovery>? logger = null)
         {
             var launchedName = ShellInterop.OpenFirstKnownFolderItem(
                 ShellInterop.FOLDERID_AppsFolder,
-                name => IsFuzzyAppNameMatch(appName, name)
+                name => IsAppNameMatch(appName, name)
             );
 
             return new AppsFolderLaunchResult(launchedName is not null, launchedName);
@@ -282,12 +282,12 @@ public sealed class Win32AppDiscovery(ILogger<Win32AppDiscovery>? logger = null)
         return s.Trim().Trim('"');
     }
 
-    internal static bool IsFuzzyAppNameMatch(string expected, string actual)
+    internal static bool IsAppNameMatch(string expected, string actual)
     {
         if (string.IsNullOrWhiteSpace(expected) || string.IsNullOrWhiteSpace(actual))
             return false;
 
-        return actual.Contains(expected, StringComparison.OrdinalIgnoreCase)
-            || expected.Contains(actual, StringComparison.OrdinalIgnoreCase);
+        return actual.StartsWith(expected, StringComparison.OrdinalIgnoreCase)
+            && (actual.Length == expected.Length || !char.IsLetterOrDigit(actual[expected.Length]));
     }
 }

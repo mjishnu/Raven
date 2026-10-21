@@ -1,8 +1,8 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
 using Raven.Core.Downloads;
 using Raven.Core.Installation;
+using Raven.Core.Jobs;
 using Raven.Contracts.Services;
 using Raven.Helpers;
 using StoreListings.Library;
@@ -17,20 +17,6 @@ public partial class DownloadItem(ILocalizer localizer) : INotifyPropertyChanged
     internal ILocalizer Localizer { get; } = localizer;
 
     public DateTime LastAccessedAt { get; set; } = DateTime.UtcNow;
-
-    private string? _storeVersion;
-    public string? StoreVersion
-    {
-        get => _storeVersion;
-        set
-        {
-            if (_storeVersion != value)
-            {
-                _storeVersion = value;
-                OnPropertyChanged();
-            }
-        }
-    }
 
     private string _productId = string.Empty;
     public string ProductId
@@ -193,7 +179,7 @@ public partial class DownloadItem(ILocalizer localizer) : INotifyPropertyChanged
         LastInstallError is { } error ? InstallErrorMessages.GetFriendlyErrorMessage(error, Localizer) : string.Empty;
 
     /// <summary>
-    /// The last install error, restored once from <see cref="PersistedError"/>. The types
+    /// The last job error, restored once from <see cref="PersistedError"/>. The types
     /// and HRESULTs the install-failure dialog classifies by survive the round trip.
     /// </summary>
     public Exception? LastInstallError
@@ -203,19 +189,7 @@ public partial class DownloadItem(ILocalizer localizer) : INotifyPropertyChanged
         {
             PersistedError = value is null
                 ? null
-                : new InstallFailureInfo
-                {
-                    ExceptionType = value.GetType().Name,
-                    Message = value.Message,
-                    HResult = value.HResult,
-                    InnerHResult = value switch
-                    {
-                        PackageDeploymentException pde => pde.OuterHResult,
-                        InvalidOperationException { InnerException: COMException inner } => inner.HResult,
-                        _ => 0,
-                    },
-                    ExtendedHResult = (value as PackageDeploymentException)?.ExtendedHResult,
-                };
+                : InstallFailureInfo.FromException(value, PackageJobStage.Install);
             OnPropertyChanged(nameof(LastInstallError));
             OnPropertyChanged(nameof(FailureReason));
         }
@@ -223,7 +197,7 @@ public partial class DownloadItem(ILocalizer localizer) : INotifyPropertyChanged
 
     /// <summary>
     /// True when this download was initiated by the Updates page bulk-update flow.
-    /// Used to show the appropriate error dialog on failure (retry vs force-install).
+    /// Failures belong to the Updates banner rather than an AppPage popup.
     /// </summary>
     public bool IsFromUpdateFlow { get; set; }
 
@@ -295,7 +269,6 @@ public partial class DownloadItem(ILocalizer localizer) : INotifyPropertyChanged
     public DownloadRecord ToRecord() => new()
     {
         LastAccessedAt = LastAccessedAt,
-        StoreVersion = StoreVersion,
         ProductId = ProductId,
         RevisionId = RevisionId,
         Title = Title,
@@ -315,7 +288,6 @@ public partial class DownloadItem(ILocalizer localizer) : INotifyPropertyChanged
     public static DownloadItem FromRecord(DownloadRecord record, ILocalizer localizer) => new(localizer)
     {
         LastAccessedAt = record.LastAccessedAt,
-        StoreVersion = record.StoreVersion,
         ProductId = record.ProductId,
         RevisionId = record.RevisionId,
         Title = record.Title,

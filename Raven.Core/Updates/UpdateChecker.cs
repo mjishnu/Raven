@@ -5,6 +5,9 @@ using StoreListings.Library;
 
 namespace Raven.Core.Updates;
 
+/// <summary>Updates found and the number of installed apps whose lookup failed.</summary>
+public sealed record UpdateCheckResult(List<AvailableUpdate> Updates, int FailedCount, int TotalCount);
+
 /// <summary>
 /// Finds updates for the installed Store-signed packaged apps, batching the Store and DCAT lookups
 /// and applying <see cref="UpdateDetector"/> to each.
@@ -24,7 +27,7 @@ public sealed partial class UpdateChecker
         _logger = logger;
     }
 
-    public async Task<List<AvailableUpdate>> CheckForUpdatesAsync(
+    public async Task<UpdateCheckResult> CheckForUpdatesAsync(
         IProgress<(int completed, int total)>? progress,
         CancellationToken ct,
         Market market = Market.US,
@@ -40,6 +43,7 @@ public sealed partial class UpdateChecker
         var results = new List<AvailableUpdate>();
         int completed = 0;
         int total = pfns.Count;
+        int failed = 0;
 
         var batchList = pfns
             .Select((pfn, i) => (pfn, i))
@@ -103,8 +107,10 @@ public sealed partial class UpdateChecker
         {
             await foreach (var (batch, batchResult) in channel.Reader.ReadAllAsync(ct).ConfigureAwait(false))
             {
+                ct.ThrowIfCancellationRequested();
                 if (!batchResult.IsSuccess)
                 {
+                    failed += batch.Count;
                     completed += batch.Count;
                     progress?.Report((completed, total));
                     continue;
@@ -133,6 +139,7 @@ public sealed partial class UpdateChecker
                                 true,
                                 ct
                             ).ConfigureAwait(false);
+                        ct.ThrowIfCancellationRequested();
                         if (dcatResult.IsSuccess)
                         {
                             foreach (var dcatProduct in dcatResult.Value)
@@ -170,6 +177,9 @@ public sealed partial class UpdateChecker
                     {
                         var check = await _detector.CheckAsync(product.ProductId, installed, pkgs.ToList(), market, language, ct).ConfigureAwait(false);
 
+                        if (check.State == UpdateState.CheckFailed)
+                            failed++;
+
                         if (check.HasUpdate)
                         {
                             results.Add(
@@ -188,6 +198,11 @@ public sealed partial class UpdateChecker
                                 )
                             );
                         }
+                    }
+                    else
+                    {
+                        // A missing/failed DCAT result cannot establish that this app is current.
+                        failed++;
                     }
 
                     completed++;
@@ -219,7 +234,8 @@ public sealed partial class UpdateChecker
             }
         }
 
-        return results;
+        ct.ThrowIfCancellationRequested();
+        return new(results, failed, total);
     }
 
     [LoggerMessage(EventId = 1, Level = LogLevel.Warning, Message = "Update check: Store lookup failed for a batch of {Count} apps")]

@@ -40,9 +40,7 @@ public static class CabExtractor
 
         if (!string.Equals(found, destinationPath, StringComparison.OrdinalIgnoreCase))
         {
-            if (File.Exists(destinationPath))
-                File.Delete(destinationPath);
-            File.Move(found, destinationPath);
+            File.Move(found, destinationPath, overwrite: true);
         }
 
         return destinationPath;

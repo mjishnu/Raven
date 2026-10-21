@@ -59,69 +59,63 @@ public static class DeltaDownloadHelper
         Action? onLocalBlockHashed = null
     )
     {
-        Directory.CreateDirectory(cacheRoot);
-
-        var cabPath = Path.Combine(cacheRoot, "blockmap.cab");
-        var blockmapPath = Path.Combine(cacheRoot, "blockmap.xml");
-
-        async Task<bool> CabMatchesDigestAsync()
+        BlockMap blockMap;
+        try
         {
-            if (string.IsNullOrWhiteSpace(blockmapCabFileDigest))
-                return false;
-            if (!File.Exists(cabPath))
-                return false;
+            Directory.CreateDirectory(cacheRoot);
 
-            // FE3 gives the digest as base64 of raw SHA1 bytes.
-            byte[] serviceBytes;
-            try
+            var cabPath = Path.Combine(cacheRoot, "blockmap.cab");
+            var blockmapPath = Path.Combine(cacheRoot, "blockmap.xml");
+
+            async Task<bool> CabMatchesDigestAsync()
             {
-                serviceBytes = Convert.FromBase64String(blockmapCabFileDigest);
-            }
-            catch
-            {
-                return false;
+                if (string.IsNullOrWhiteSpace(blockmapCabFileDigest))
+                    return false;
+                if (!File.Exists(cabPath))
+                    return false;
+
+                // FE3 gives the digest as base64 of raw SHA1 bytes.
+                byte[] serviceBytes;
+                try
+                {
+                    serviceBytes = Convert.FromBase64String(blockmapCabFileDigest);
+                }
+                catch
+                {
+                    return false;
+                }
+
+                var stream = File.OpenRead(cabPath);
+                await using var streamScope = stream.ConfigureAwait(false);
+                var localSha1 = await SHA1.HashDataAsync(stream, token).ConfigureAwait(false);
+                return localSha1.AsSpan().SequenceEqual(serviceBytes);
             }
 
-            var stream = File.OpenRead(cabPath);
-            await using var streamScope = stream.ConfigureAwait(false);
-            var localSha1 = await SHA1.HashDataAsync(stream, token).ConfigureAwait(false);
-            return localSha1.AsSpan().SequenceEqual(serviceBytes);
+            var cabOk = await CabMatchesDigestAsync().ConfigureAwait(false);
+            if (!File.Exists(cabPath) || (!string.IsNullOrWhiteSpace(blockmapCabFileDigest) && !cabOk))
+            {
+                await DownloadToFileAsync(http, blockmapCabUrl, cabPath, token).ConfigureAwait(false);
+            }
+
+            // Extract BlockMap.xml from the CAB into the cache folder.
+            var xmlPath = await CabExtractor
+                    .ExtractFileToTempAsync(cabPath, "BlockMap.xml", blockmapPath, token)
+                    .ConfigureAwait(false);
+
+            var xml = await File.ReadAllTextAsync(xmlPath, token).ConfigureAwait(false);
+            blockMap = BlockMapReader.Parse(xml);
         }
-
-        var cabOk = await CabMatchesDigestAsync().ConfigureAwait(false);
-        if (!File.Exists(cabPath) || (!string.IsNullOrWhiteSpace(blockmapCabFileDigest) && !cabOk))
+        catch (Exception) when (!token.IsCancellationRequested)
         {
-            if (File.Exists(cabPath))
-            {
-                try { File.Delete(cabPath); } catch { }
-            }
-
-            await DownloadToFileAsync(http, blockmapCabUrl, cabPath, token).ConfigureAwait(false);
-        }
-
-        // Extract BlockMap.xml from the CAB into the cache folder.
-        var xmlPath = await CabExtractor
-                .ExtractFileToTempAsync(cabPath, "BlockMap.xml", blockmapPath, token)
-                .ConfigureAwait(false);
-
-        var xml = await File.ReadAllTextAsync(xmlPath, token).ConfigureAwait(false);
-        var blockMap = BlockMapReader.Parse(xml);
-
-        // Verify server supports range requests. If not, full download.
-        if (!await SupportsRangesAsync(http, packageUrl, token).ConfigureAwait(false))
-        {
-            await DownloadToFileAsync(http, packageUrl, destinationPath, token, progress)
-                .ConfigureAwait(false);
+            // Block maps are an optimization; a broken CAB/XML must not prevent a full fetch.
+            await DownloadToFileAsync(http, packageUrl, destinationPath, token, progress).ConfigureAwait(false);
             return;
         }
 
-        var remoteLength = await TryGetContentLengthAsync(http, packageUrl, token).ConfigureAwait(false);
-
-        // If local file doesn't exist at all, full download.
-        if (!File.Exists(destinationPath))
+        var (supportsRanges, remoteLength) = await ProbeAsync(http, packageUrl, token).ConfigureAwait(false);
+        if (!supportsRanges || remoteLength is null || !File.Exists(destinationPath))
         {
-            await DownloadToFileAsync(http, packageUrl, destinationPath, token, progress)
-                .ConfigureAwait(false);
+            await DownloadToFileAsync(http, packageUrl, destinationPath, token, progress).ConfigureAwait(false);
             return;
         }
 
@@ -147,6 +141,12 @@ public static class DeltaDownloadHelper
         Action? onLocalBlockHashed = null
     )
     {
+        if (remoteLength is null)
+        {
+            await DownloadToFileAsync(http, packageUrl, destinationPath, token, progress).ConfigureAwait(false);
+            return;
+        }
+
         var expectedBlocks = blockMap.BlockHashes.Count;
         var localFileLength = new FileInfo(destinationPath).Length;
 
@@ -204,24 +204,13 @@ public static class DeltaDownloadHelper
 
         var changedSet = new HashSet<int>(changed);
 
-        static int GetBlockLength(int blockIndex, int expectedBlocks, int blockSize, long? totalLength)
-        {
-            if (blockIndex != expectedBlocks - 1)
-                return blockSize;
-
-            if (totalLength is not long len || len <= 0)
-                return blockSize;
-
-            var tail = (int)(len % blockSize);
-            return tail == 0 ? blockSize : tail;
-        }
-
         var patches = BuildMergedPatches(changedSet, expectedBlocks, blockMap.BlockSize, remoteLength);
         long totalRangeBytes = patches.Sum(p => p.Length);
 
         long downloadedRangeBytes = 0;
         progress?.Report((0, totalRangeBytes));
 
+        var fullDownload = false;
         var patchedFile = new FileStream(
             destinationPath,
             FileMode.OpenOrCreate,
@@ -233,7 +222,6 @@ public static class DeltaDownloadHelper
         await using (patchedFile.ConfigureAwait(false))
         {
             var buffer = new byte[blockMap.BlockSize];
-            var blockScratch = new byte[blockMap.BlockSize];
 
             foreach (var patch in patches)
             {
@@ -244,7 +232,14 @@ public static class DeltaDownloadHelper
 
                 using var resp = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, token)
                     .ConfigureAwait(false);
-                HttpStatusException.ThrowIfNotSuccess(resp);
+                var range = resp.Content.Headers.ContentRange;
+                if (resp.StatusCode != System.Net.HttpStatusCode.PartialContent
+                    || range?.Unit != "bytes" || range.From != patch.Offset
+                    || range.To != patch.Offset + patch.Length - 1 || range.Length != remoteLength)
+                {
+                    fullDownload = true;
+                    break;
+                }
 
                 var src = await resp.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
                 await using var srcScope = src.ConfigureAwait(false);
@@ -273,50 +268,12 @@ public static class DeltaDownloadHelper
                     // but we avoid rewriting unchanged blocks.
                     if (changedSet.Contains(globalBlockIndex))
                     {
-                        // Blockmap hashes are per full block (except possibly the final block).
-                        // When using merged ranges we might be reading only a portion of a block at a time.
-                        // Reconstruct the full block bytes for hashing before validating/writing.
-                        var blockStart = (long)globalBlockIndex * blockMap.BlockSize;
-                        var expectedLen = GetBlockLength(globalBlockIndex, expectedBlocks, blockMap.BlockSize, remoteLength);
-
-                        if (blockOffsetInPatch == 0 && read >= expectedLen)
-                        {
-                            // Common case: we read an entire block in one go.
-                            var remoteHash = SHA256.HashData(buffer.AsSpan(0, expectedLen));
-                            var remoteB64 = Convert.ToBase64String(remoteHash);
-                            if (!string.Equals(remoteB64, blockMap.BlockHashes[globalBlockIndex], StringComparison.Ordinal))
-                                throw new InvalidDataException("Remote block hash does not match blockmap.");
-
-                            patchedFile.Position = blockStart;
-                            await patchedFile.WriteAsync(buffer.AsMemory(0, expectedLen), token).ConfigureAwait(false);
-                        }
-                        else
-                        {
-                            // Slow path: fill missing bytes by combining existing local data with newly downloaded bytes,
-                            // then verify the full reconstructed block.
-                            patchedFile.Position = blockStart;
-                            var gotLocal = await ReadExactlyOrLessAsync(
-                                    patchedFile,
-                                    blockScratch,
-                                    0,
-                                    expectedLen,
-                                    token
-                                )
-                                .ConfigureAwait(false);
-
-                            if (gotLocal != expectedLen)
-                                Array.Clear(blockScratch, gotLocal, expectedLen - gotLocal);
-
-                            buffer.AsSpan(0, read).CopyTo(blockScratch.AsSpan(blockOffsetInPatch, read));
-
-                            var remoteHash = SHA256.HashData(blockScratch.AsSpan(0, expectedLen));
-                            var remoteB64 = Convert.ToBase64String(remoteHash);
-                            if (!string.Equals(remoteB64, blockMap.BlockHashes[globalBlockIndex], StringComparison.Ordinal))
-                                throw new InvalidDataException("Remote block hash does not match blockmap.");
-
-                            patchedFile.Position = blockStart;
-                            await patchedFile.WriteAsync(blockScratch.AsMemory(0, expectedLen), token).ConfigureAwait(false);
-                        }
+                        // Merged ranges are block-aligned, including the clipped final block.
+                        var remoteHash = SHA256.HashData(buffer.AsSpan(0, read));
+                        if (!string.Equals(Convert.ToBase64String(remoteHash), blockMap.BlockHashes[globalBlockIndex], StringComparison.Ordinal))
+                            throw new InvalidDataException("Remote block hash does not match blockmap.");
+                        patchedFile.Position = (long)globalBlockIndex * blockMap.BlockSize;
+                        await patchedFile.WriteAsync(buffer.AsMemory(0, read), token).ConfigureAwait(false);
                     }
 
                     // Even when not writing (merged gap/unchanged block), advance within the range.
@@ -329,9 +286,11 @@ public static class DeltaDownloadHelper
                 }
             }
 
-            if (remoteLength is long length && patchedFile.Length > length)
+            if (!fullDownload && remoteLength is long length && patchedFile.Length > length)
                 patchedFile.SetLength(length);
         }
+        if (fullDownload)
+            await DownloadToFileAsync(http, packageUrl, destinationPath, token, progress).ConfigureAwait(false);
     }
 
     private static async Task TruncateToAsync(string path, long? remoteLength)
@@ -393,43 +352,29 @@ public static class DeltaDownloadHelper
         }
     }
 
-    private static async Task<long?> TryGetContentLengthAsync(HttpClient http, string url, CancellationToken token)
+    private static async Task<(bool SupportsRanges, long? Length)> ProbeAsync(HttpClient http, string url, CancellationToken token)
     {
         try
         {
             using var head = new HttpRequestMessage(HttpMethod.Head, url);
-            using var resp = await http.SendAsync(head, HttpCompletionOption.ResponseHeadersRead, token)
-                .ConfigureAwait(false);
-            if (resp.IsSuccessStatusCode && resp.Content.Headers.ContentLength is long len && len > 0)
-                return len;
+            using var response = await http.SendAsync(head, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
+            if (response.IsSuccessStatusCode && response.Content.Headers.ContentLength is > 0 and var length
+                && response.Headers.AcceptRanges.Contains("bytes", StringComparer.OrdinalIgnoreCase))
+                return (true, length);
         }
-        catch
-        {
-            // ignore
-        }
+        catch (Exception) when (!token.IsCancellationRequested) { }
 
         try
         {
-            using var req = new HttpRequestMessage(HttpMethod.Get, url);
-            req.Headers.Range = new RangeHeaderValue(0, 0);
-            using var resp = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, token)
-                .ConfigureAwait(false);
-            if (!resp.IsSuccessStatusCode)
-                return null;
-
-            // Prefer Content-Range total when available.
-            if (resp.Content.Headers.ContentRange?.Length is long total && total > 0)
-                return total;
-
-            if (resp.Content.Headers.ContentLength is long len && len > 0)
-                return len;
+            using var request = new HttpRequestMessage(HttpMethod.Get, url);
+            request.Headers.Range = new RangeHeaderValue(0, 0);
+            using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
+            var range = response.Content.Headers.ContentRange;
+            return response.StatusCode == System.Net.HttpStatusCode.PartialContent
+                && range is { Unit: "bytes", From: 0, To: 0, Length: > 0 }
+                ? (true, range.Length) : (false, null);
         }
-        catch
-        {
-            // ignore
-        }
-
-        return null;
+        catch (Exception) when (!token.IsCancellationRequested) { return (false, null); }
     }
 
     private static async Task<int> ReadExactlyOrLessAsync(
@@ -451,57 +396,6 @@ public static class DeltaDownloadHelper
         }
 
         return total;
-    }
-
-    private static async Task<bool> SupportsRangesAsync(
-        HttpClient http,
-        string url,
-        CancellationToken token
-    )
-    {
-        try
-        {
-            using var head = new HttpRequestMessage(HttpMethod.Head, url);
-            using var resp = await http.SendAsync(
-                    head,
-                    HttpCompletionOption.ResponseHeadersRead,
-                    token
-                )
-                .ConfigureAwait(false);
-
-            if (resp.IsSuccessStatusCode)
-            {
-                if (
-                    resp.Headers.AcceptRanges.Any(r =>
-                        string.Equals(r, "bytes", StringComparison.OrdinalIgnoreCase)
-                    )
-                )
-                    return true;
-
-                // Some servers don't return Accept-Ranges on HEAD. Probe with a small range GET.
-            }
-        }
-        catch
-        {
-            // ignore and fall back to probe
-        }
-
-        try
-        {
-            using var req = new HttpRequestMessage(HttpMethod.Get, url);
-            req.Headers.Range = new RangeHeaderValue(0, 0);
-            using var resp = await http.SendAsync(
-                    req,
-                    HttpCompletionOption.ResponseHeadersRead,
-                    token
-                )
-                .ConfigureAwait(false);
-            return resp.StatusCode == System.Net.HttpStatusCode.PartialContent;
-        }
-        catch
-        {
-            return false;
-        }
     }
 
 }

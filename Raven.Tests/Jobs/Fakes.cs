@@ -16,6 +16,10 @@ internal sealed class FakeResolver : IDownloadUrlResolver
     public Action? OnResolve { get; set; }
     public bool WasCalled { get; private set; }
     public string? LastArchRid { get; private set; }
+    public CancellationToken LastToken { get; private set; }
+    public bool LastIgnoreDependencyFilter { get; private set; }
+    public int Calls { get; private set; }
+    public System.Collections.Concurrent.ConcurrentBag<string> Products { get; } = [];
 
     public Task<DownloadUrlResolution> ResolveAsync(
         string productId,
@@ -28,6 +32,10 @@ internal sealed class FakeResolver : IDownloadUrlResolver
     )
     {
         WasCalled = true;
+        Calls++;
+        Products.Add(productId);
+        LastToken = cancellationToken;
+        LastIgnoreDependencyFilter = ignoreDependencyFilter;
         LastArchRid = archRid;
         OnResolve?.Invoke();
         if (productId == ThrowForProduct)
@@ -39,7 +47,7 @@ internal sealed class FakeResolver : IDownloadUrlResolver
 }
 
 /// <summary>Writes the main package and dependency files to disk and records them, like the real downloader.</summary>
-internal sealed class FakeDownloader(MemoryRecordStore records, string workDir) : IPackageDownloader
+internal sealed class FakeDownloader(IDownloadRecordStore records, string workDir) : IPackageDownloader
 {
     public PackageDownloadOutcome Outcome { get; set; } = PackageDownloadOutcome.Completed;
     public Exception? Error { get; set; }
@@ -199,7 +207,12 @@ internal sealed class RecordingReporter : IPackageJobReporter
     public void DownloadStarted(int fileCount) => Record(nameof(DownloadStarted));
     public void FileStarted(int fileIndex, int fileCount) => Record(nameof(FileStarted));
     public void DownloadProgress(int percent, long receivedBytes, long totalBytes) => Record(nameof(DownloadProgress));
-    public void RetryScheduled(int attempt, int maxAttempts) => Record(nameof(RetryScheduled));
+    public List<int> RetryAttempts { get; } = [];
+    public void RetryScheduled(int attempt, int maxAttempts)
+    {
+        RetryAttempts.Add(attempt);
+        Record(nameof(RetryScheduled));
+    }
     public void Stalled() => Record(nameof(Stalled));
     public void CancellationRequested() => Record(nameof(CancellationRequested));
     public void DownloadCompleted() => Record(nameof(DownloadCompleted));

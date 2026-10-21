@@ -161,8 +161,6 @@ public sealed class PackageJobRunner
         if (string.IsNullOrWhiteSpace(mainPackagePath) || !File.Exists(mainPackagePath))
             return MissingMainPackage();
 
-        PruneStaleDependencies(record, download);
-
         var dependencyPaths = download.CurrentDependencyPaths
             .Where(p => !string.Equals(p, mainPackagePath, StringComparison.OrdinalIgnoreCase))
             .ToList();
@@ -263,35 +261,6 @@ public sealed class PackageJobRunner
             request.InstallerType,
             request.PackageFamilyName
         );
-
-    /// <summary>
-    /// Deletes previously downloaded dependencies that are no longer part of this download, so a
-    /// force-install retry (which reuses the saved files) stays consistent and the Dependencies folder
-    /// doesn't accumulate unused packages. The record (as read before the download) names them; the
-    /// download has already dropped them from the record.
-    /// </summary>
-    private void PruneStaleDependencies(DownloadRecordSnapshot record, PackageDownloadResult download)
-    {
-        var current = new HashSet<string>(download.CurrentDependencyPaths, StringComparer.OrdinalIgnoreCase);
-
-        foreach (var stale in record.Files.Select(f => f.Path))
-        {
-            if (string.IsNullOrWhiteSpace(stale) || current.Contains(stale))
-                continue;
-            if (!string.Equals(Path.GetDirectoryName(stale), download.DependenciesDirectory, StringComparison.OrdinalIgnoreCase))
-                continue;
-
-            try
-            {
-                if (File.Exists(stale))
-                    File.Delete(stale);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Failed to delete stale dependency {Path}", stale);
-            }
-        }
-    }
 
     /// <summary>The stage a running job is in, so a fault can be attributed to it.</summary>
     private sealed class StageTracker

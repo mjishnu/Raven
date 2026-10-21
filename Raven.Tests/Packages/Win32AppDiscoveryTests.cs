@@ -20,11 +20,18 @@ public class Win32AppDiscoveryTests
 
     [Theory]
     [InlineData("Notepads", "Notepads App", true)]
-    [InlineData("Notepads App 2", "notepads", true)]
+    [InlineData("Notepads App 2", "notepads", false)]
+    [InlineData("Git", "Adobe Digital Editions", false)]
+    [InlineData("7-Zip", "7-Zip 23.01 (x64)", true)]
+    [InlineData("7-Zip", "7-zip", true)]
+    [InlineData("Git", "GitHub", false)]
+    [InlineData("Git", "GIT-2", true)]
+    [InlineData("Git", "Git２", false)]
+    [InlineData("Git", "Gitα", false)]
     [InlineData("Notepads", "Other", false)]
     [InlineData("", "Other", false)]
-    public void NamesMatchWhenEitherContainsTheOther(string expected, string actual, bool match) =>
-        Assert.Equal(match, Win32AppDiscovery.IsFuzzyAppNameMatch(expected, actual));
+    public void NamesMatchOnlyAtTheTitleBoundary(string expected, string actual, bool match) =>
+        Assert.Equal(match, Win32AppDiscovery.IsAppNameMatch(expected, actual));
 
     [Fact]
     public async Task ALaunchWithoutAName_FailsWithoutTouchingTheRegistry()
