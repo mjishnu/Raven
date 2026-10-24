@@ -44,6 +44,21 @@ public static class ArchSelection
 
         var lower = name.ToLowerInvariant();
 
+        // A package full name is identity_version_architecture_resource_publisher.
+        // Identity and publisher text can themselves contain architecture-like words.
+        if (isPackaged)
+        {
+            var components = Path.GetFileName(lower).Split('_');
+            if (components.Length >= 5 && Version.TryParse(components[1], out _))
+                return components[2] switch
+                {
+                    "amd64" => "x64",
+                    "aarch64" => "arm64",
+                    "x32" => "x86",
+                    var architecture => architecture,
+                };
+        }
+
         // arm64 must be checked before the bare "arm" token below, since "arm64" contains "arm".
         if (lower.Contains("arm64") || lower.Contains("aarch64"))
             return "arm64";

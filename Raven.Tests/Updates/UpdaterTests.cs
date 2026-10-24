@@ -214,6 +214,28 @@ public sealed class UpdaterTests
         Assert.Single(logs);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CopyOnlyChecksProcessesBeforeCopyOrRollback(bool rollback)
+    {
+        using var fixture = new UpdateFixture();
+        var runtime = new FakeRuntime { Exited = false };
+        Assert.Throws<TimeoutException>(() => new FileUpdater(fixture.Options with
+            { CopyOnly = true, RollbackOnly = rollback }, runtime, _ => { }).Run());
+        Assert.Equal("old", File.ReadAllText(fixture.Exe));
+        Assert.Equal(0, runtime.Relaunches);
+    }
+
+    [Theory]
+    [InlineData(@"C:\", @"C:\Raven.exe", false)]
+    [InlineData(@"C:\Apps\Raven\", @"C:\Apps\Raven\Raven.exe", false)]
+    [InlineData(@"C:\Apps\Raven", @"C:\Apps\RavenOther\Raven.exe", true)]
+    public void ProcessMatchingHonorsDirectoryBoundaries(string target, string path, bool exited)
+    {
+        Assert.Equal(exited, UpdaterRuntime.WaitForRavenExit(target, TimeSpan.Zero, () => [path], () => { }));
+    }
+
     private sealed class UpdateFixture : IDisposable
     {
         private readonly SelfUpdateFixture _fixture = new();

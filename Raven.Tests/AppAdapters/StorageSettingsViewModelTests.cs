@@ -14,6 +14,9 @@ public sealed class StorageSettingsViewModelTests : IDisposable
     private sealed class Preferences : IThemeSelectorService, ILocaleService, IArchitectureSelectorService, IAppLifetime
     {
         public List<string> Calls { get; } = [];
+        public string? ThrowAt { get; set; }
+        public TaskCompletionSource? Gate { get; set; }
+        public string GateAt { get; set; } = "theme";
         public AppTheme Theme => AppTheme.Default;
         public Market Market => Market.US;
         public Lang Language => Lang.en;
@@ -31,18 +34,19 @@ public sealed class StorageSettingsViewModelTests : IDisposable
         public Task SetSelectedArchitectureAsync(StoreEdgeFDArch architecture) => Task.CompletedTask;
         public Task ExitAsync() => Record("exit");
         public Task RestartAsync() => Record("restart");
-        private Task Record(string call) { Calls.Add(call); return Task.CompletedTask; }
+        private Task Record(string call) { Calls.Add(call); return ThrowAt == call ? Task.FromException(new IOException(call)) : call == GateAt && Gate is not null ? Gate.Task : Task.CompletedTask; }
     }
 
     private sealed class Dialogs : IDialogService
     {
         public List<string> Messages { get; } = [];
+        public TaskCompletionSource<bool>? DeveloperModeGate { get; set; }
         public Task ShowAppUpdatesAsync() => Task.CompletedTask;
         public Task CheckForAppUpdatesOnStartupAsync() => Task.CompletedTask;
         public Task ShowLicenseAsync() => Task.CompletedTask;
         public Task ShowMessageAsync(string title, string message) { Messages.Add($"{title}: {message}"); return Task.CompletedTask; }
         public Task<bool> ConfirmAsync(string title, string message, string primaryButtonText, string closeButtonText, bool isDestructive = false) =>
-            Task.FromResult(true);
+            title == "DeveloperMode_DisabledTitle" && DeveloperModeGate is not null ? DeveloperModeGate.Task : Task.FromResult(true);
         public Task<PackageInstallOptions?> AskInstallRetryAsync(Exception error, PackageInstallOptions current) =>
             Task.FromResult<PackageInstallOptions?>(null);
         public Task<bool> AskDownloadRetryAsync(Exception error) => Task.FromResult(false);
@@ -106,6 +110,85 @@ public sealed class StorageSettingsViewModelTests : IDisposable
         Assert.Equal(["Settings_ResetErrorTitle: Settings_ResetFailedContent"], _dialogs.Messages);
         Assert.Empty(_preferences.Calls);
         Assert.NotNull(_downloads.GetDownload("a"));
+    }
+
+    private sealed class SuspendedInstaller : IPackageInstaller
+    {
+        public TaskCompletionSource<InstallOutcome> Completion { get; } = new();
+        public Task<InstallOutcome> InstallAsync(string mainPackagePath, IReadOnlyList<string> dependencyPaths,
+            IProgress<int> progress, PackageInstallOptions options, CancellationToken cancellationToken) => Completion.Task;
+        public Task<System.Version?> GetInstalledVersionAsync(string? family, CancellationToken cancellationToken) => Task.FromResult<System.Version?>(null);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PendingLocalCommand_RefusesResetBeforePreferencesAndRestart(bool loose)
+    {
+        var installer = new SuspendedInstaller();
+        _dialogs.DeveloperModeGate = new TaskCompletionSource<bool>();
+        var model = new InstallationsViewModel(_downloads, installer, null!, _preferences,
+            new SideloadingCheckService(NullLogger<SideloadingCheckService>.Instance, (_, _) => 0, 19041),
+            new ShellLauncher(NullLogger<ShellLauncher>.Instance), _dialogs, NullLogger<InstallationsViewModel>.Instance);
+        model.SelectPackage("local.msix");
+        model.AdvancedInstallEnabled = loose;
+        var installation = model.InstallCommand.ExecuteAsync(null);
+        Assert.False(installation.IsCompleted);
+        await ResetAsync();
+        Assert.Equal(["Settings_ResetErrorTitle: Settings_ResetBusyContent"], _dialogs.Messages);
+        Assert.Empty(_preferences.Calls);
+        Assert.True(File.Exists(Path.Combine(_item.DownloadPath!, "package.msix")));
+        if (loose) _dialogs.DeveloperModeGate.SetResult(false);
+        else installer.Completion.SetResult(InstallOutcome.Registered);
+        await installation;
+        await ResetAsync();
+        Assert.Equal(["theme", "locale", "architecture", "restart"], _preferences.Calls);
+    }
+
+    [Fact]
+    public async Task StoreRelaunchFailure_ShowsManualRestartFeedback()
+    {
+        _preferences.ThrowAt = "restart";
+        var model = new StoreSettingsViewModel(_preferences, _preferences, _dialogs, NullLogger<StoreSettingsViewModel>.Instance);
+        await model.RelaunchCommand.ExecuteAsync(null);
+        Assert.Equal(["Settings_RestartErrorTitle: Settings_RestartFailedContent"], _dialogs.Messages);
+    }
+
+    [Theory]
+    [InlineData("theme")]
+    [InlineData("locale")]
+    [InlineData("architecture")]
+    [InlineData("restart")]
+    public async Task FailedPreferenceOrRestart_ReportsAndReleasesAdmission(string operation)
+    {
+        _preferences.ThrowAt = operation;
+        await ResetAsync();
+        Assert.Equal(["Settings_ResetErrorTitle: Settings_ResetFailedContent"], _dialogs.Messages);
+        if (operation != "restart") Assert.DoesNotContain("restart", _preferences.Calls);
+        using var local = _downloads.TryBeginLocalInstall();
+        Assert.NotNull(local);
+        using var cts = new CancellationTokenSource();
+        Assert.NotNull(_downloads.TryBeginJob(new("next", InstallerType.Packaged, Market.US, Lang.en), cts));
+        _downloads.EndJob("next", cts);
+    }
+
+    [Theory]
+    [InlineData("theme")]
+    [InlineData("locale")]
+    [InlineData("architecture")]
+    [InlineData("restart")]
+    public async Task PendingResetContinuation_RefusesLocalAdmissionAndConcurrentReset(string operation)
+    {
+        _preferences.Gate = new TaskCompletionSource();
+        _preferences.GateAt = operation;
+        var reset = ResetAsync();
+        Assert.False(reset.IsCompleted);
+        Assert.Null(_downloads.TryBeginLocalInstall());
+        Assert.Equal(ResetDownloadsResult.Busy, await _downloads.ResetAllDownloadsAsync());
+        _preferences.Gate.SetResult();
+        await reset;
+        using var admitted = _downloads.TryBeginLocalInstall();
+        Assert.NotNull(admitted);
     }
 
     [Fact]

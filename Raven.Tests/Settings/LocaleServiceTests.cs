@@ -67,6 +67,17 @@ public class LocaleServiceTests
     }
 
     [Fact]
+    public async Task UndefinedNumericSavedLocale_UsesDefaultsBeforeApplyingOverride()
+    {
+        _settings.Values["AppMarket"] = "999999";
+        _settings.Values["AppLanguage"] = "999999";
+        var service = CreateService();
+        await service.InitializeAsync();
+        Assert.Equal((Market.US, Lang.en), (service.Market, service.Language));
+        Assert.Equal([(Lang.en, Market.US)], _override.Applied);
+    }
+
+    [Fact]
     public async Task SetMarket_SavesIt_AppliesTheOverride_ThenRaisesLocaleChanged()
     {
         var service = CreateService();

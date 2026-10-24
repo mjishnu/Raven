@@ -50,7 +50,10 @@ public sealed class PackagedAppLauncher(ILogger<PackagedAppLauncher> logger)
     {
         try
         {
-            return new PackageManager().FindPackagesForUser(string.Empty, packageFamilyName).FirstOrDefault();
+            return MainPackagePolicy.Select(
+                new PackageManager().FindPackagesForUser(string.Empty, packageFamilyName),
+                p => MainPackagePolicy.IsMain(p.IsFramework, p.IsResourcePackage, p.IsBundle),
+                p => new Version(p.Id.Version.Major, p.Id.Version.Minor, p.Id.Version.Build, p.Id.Version.Revision));
         }
         catch
         {

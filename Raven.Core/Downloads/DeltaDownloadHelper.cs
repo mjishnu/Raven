@@ -80,7 +80,7 @@ public static class DeltaDownloadHelper
                 {
                     serviceBytes = Convert.FromBase64String(blockmapCabFileDigest);
                 }
-                catch
+                catch (FormatException)
                 {
                     return false;
                 }
@@ -95,6 +95,9 @@ public static class DeltaDownloadHelper
             if (!File.Exists(cabPath) || (!string.IsNullOrWhiteSpace(blockmapCabFileDigest) && !cabOk))
             {
                 await DownloadToFileAsync(http, blockmapCabUrl, cabPath, token).ConfigureAwait(false);
+                if (!string.IsNullOrWhiteSpace(blockmapCabFileDigest)
+                    && !await CabMatchesDigestAsync().ConfigureAwait(false))
+                    throw new InvalidDataException("Downloaded CAB does not match its published digest.");
             }
 
             // Extract BlockMap.xml from the CAB into the cache folder.
@@ -105,7 +108,9 @@ public static class DeltaDownloadHelper
             var xml = await File.ReadAllTextAsync(xmlPath, token).ConfigureAwait(false);
             blockMap = BlockMapReader.Parse(xml);
         }
-        catch (Exception) when (!token.IsCancellationRequested)
+        catch (Exception error) when (!token.IsCancellationRequested
+            && error is CabExtractionException or FormatException or System.Xml.XmlException
+                or InvalidDataException or HttpRequestException)
         {
             // Block maps are an optimization; a broken CAB/XML must not prevent a full fetch.
             await DownloadToFileAsync(http, packageUrl, destinationPath, token, progress).ConfigureAwait(false);
@@ -119,6 +124,7 @@ public static class DeltaDownloadHelper
             return;
         }
 
+        // FileFetcher verifies either result against the independent published package digest.
         await PatchFileAsync(http, packageUrl, destinationPath, blockMap, remoteLength, token, progress, onLocalBlockHashed)
             .ConfigureAwait(false);
     }
@@ -148,6 +154,11 @@ public static class DeltaDownloadHelper
         }
 
         var expectedBlocks = blockMap.BlockHashes.Count;
+        if (!IsUsableBlockMap(blockMap, remoteLength.Value))
+        {
+            await DownloadToFileAsync(http, packageUrl, destinationPath, token, progress).ConfigureAwait(false);
+            return;
+        }
         var localFileLength = new FileInfo(destinationPath).Length;
 
         // Compute local SHA256 per block and determine which blocks differ.
@@ -271,7 +282,10 @@ public static class DeltaDownloadHelper
                         // Merged ranges are block-aligned, including the clipped final block.
                         var remoteHash = SHA256.HashData(buffer.AsSpan(0, read));
                         if (!string.Equals(Convert.ToBase64String(remoteHash), blockMap.BlockHashes[globalBlockIndex], StringComparison.Ordinal))
-                            throw new InvalidDataException("Remote block hash does not match blockmap.");
+                        {
+                            fullDownload = true;
+                            break;
+                        }
                         patchedFile.Position = (long)globalBlockIndex * blockMap.BlockSize;
                         await patchedFile.WriteAsync(buffer.AsMemory(0, read), token).ConfigureAwait(false);
                     }
@@ -284,6 +298,7 @@ public static class DeltaDownloadHelper
                     downloadedRangeBytes += read;
                     progress?.Report((downloadedRangeBytes, totalRangeBytes));
                 }
+                if (fullDownload) break;
             }
 
             if (!fullDownload && remoteLength is long length && patchedFile.Length > length)
@@ -291,6 +306,18 @@ public static class DeltaDownloadHelper
         }
         if (fullDownload)
             await DownloadToFileAsync(http, packageUrl, destinationPath, token, progress).ConfigureAwait(false);
+    }
+
+    private static bool IsUsableBlockMap(BlockMap map, long length)
+    {
+        if (map.BlockSize <= 0 || length <= 0
+            || map.BlockHashes.Count != (length - 1) / map.BlockSize + 1)
+            return false;
+        Span<byte> digest = stackalloc byte[32];
+        foreach (var hash in map.BlockHashes)
+            if (hash is null || !Convert.TryFromBase64String(hash, digest, out var written) || written != digest.Length)
+                return false;
+        return true;
     }
 
     private static async Task TruncateToAsync(string path, long? remoteLength)

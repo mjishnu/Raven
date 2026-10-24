@@ -1045,4 +1045,10 @@ A Windows beállításokban a Fejlesztői mód bekapcsolásával engedélyezheti
   <data name="Settings_UpdaterReleasePage.Content" xml:space="preserve">
     <value>Kiadási oldal megnyitása</value>
   </data>
+  <data name="Settings_RestartErrorTitle" xml:space="preserve">
+    <value>Nem sikerült újraindítani</value>
+  </data>
+  <data name="Settings_RestartFailedContent" xml:space="preserve">
+    <value>A Raven nem tudott automatikusan újraindulni. A módosítások alkalmazásához zárja be, majd nyissa meg újra a Ravent.</value>
+  </data>
 </root>

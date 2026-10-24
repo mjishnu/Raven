@@ -109,6 +109,8 @@ public sealed class PackageDeployer(ILogger<PackageDeployer> logger)
 
             try
             {
+                // The installed-package lookup may have taken time since the loop's cancellation check.
+                cancellationToken.ThrowIfCancellationRequested();
                 var result = await packageManager
                     .AddPackageByUriAsync(depUri, options)
                     .AsTask(cancellationToken)

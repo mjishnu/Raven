@@ -22,9 +22,8 @@ public static class BlockMapReader
 
         var hashes = table
             .Elements(Ns + "Block")
-            .Select(e => e.Attribute("Hash")?.Value)
-            .Where(v => !string.IsNullOrWhiteSpace(v))
-            .Cast<string>()
+            .Select(e => e.Attribute("Hash")?.Value is { Length: > 0 } hash
+                ? hash : throw new FormatException("Invalid blockmap.xml: missing block hash."))
             .ToList();
 
         if (hashes.Count == 0)

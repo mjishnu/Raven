@@ -1,4 +1,5 @@
 using Microsoft.Windows.Management.Deployment;
+using Windows.Management.Deployment;
 
 namespace Raven.Services;
 
@@ -9,7 +10,11 @@ public sealed class PackageRegistrationState : IPackageRegistrationState
     {
         try
         {
-            return PackageDeploymentManager.GetDefault().IsPackageRegistrationPending(packageFamilyName);
+            // The SDK implementation requires a full name, despite the Learn page naming a family.
+            var packages = new PackageManager().FindPackagesForUser(string.Empty, packageFamilyName);
+            var deployment = PackageDeploymentManager.GetDefault();
+            return packages.Any(package => !package.IsFramework && !package.IsResourcePackage && !package.IsBundle
+                && deployment.IsPackageRegistrationPending(package.Id.FullName));
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {

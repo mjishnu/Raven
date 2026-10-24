@@ -26,12 +26,12 @@ public sealed class LocaleService(ISettingsStore settings, ILanguageOverride lan
 
         var hasExistingSettings = savedMarket != null || savedLang != null;
 
-        if (savedMarket != null && Enum.TryParse<Market>(savedMarket, out var market))
+        if (savedMarket != null && Enum.TryParse<Market>(savedMarket, out var market) && Enum.IsDefined(market))
             Market = market;
         else if (!hasExistingSettings)
             Market = DetectMarketFromSystem();
 
-        if (savedLang != null && Enum.TryParse<Lang>(savedLang, out var lang))
+        if (savedLang != null && Enum.TryParse<Lang>(savedLang, out var lang) && Enum.IsDefined(lang))
             Language = lang;
         else if (!hasExistingSettings)
             Language = DetectLanguageFromSystem();

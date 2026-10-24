@@ -14,10 +14,8 @@ public class MsixPackageInstallerTests
 
     // Bug 3: the DeploymentResult was dropped, so a deferred registration looked like a finished install.
     [Theory]
-    [InlineData(true, false, InstallOutcome.Registered)]
-    [InlineData(false, true, InstallOutcome.RegistrationDeferred)]
-    [InlineData(true, true, InstallOutcome.Registered)]
-    [InlineData(false, false, InstallOutcome.Registered)]
-    public void TheOutcome_ComesFromDeploymentResultIsRegistered(bool isRegistered, bool deferRegistration, InstallOutcome expected) =>
-        Assert.Equal(expected, MsixPackageInstaller.ToOutcome(isRegistered, deferRegistration));
+    [InlineData(true, InstallOutcome.Registered)]
+    [InlineData(false, InstallOutcome.RegistrationDeferred)]
+    public void TheOutcome_ComesFromDeploymentResultIsRegistered(bool isRegistered, InstallOutcome expected) =>
+        Assert.Equal(expected, MsixPackageInstaller.ToOutcome(isRegistered));
 }

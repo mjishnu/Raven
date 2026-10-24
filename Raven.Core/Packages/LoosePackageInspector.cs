@@ -10,6 +10,19 @@ public sealed record BundlePackageRef(string FileName, string Architecture, stri
 /// </summary>
 public static class LoosePackageInspector
 {
+    /// <summary>Resolves a manifest reference lexically within its extracted package root.</summary>
+    internal static string? ResolveFileReference(string root, string reference)
+    {
+        if (string.IsNullOrWhiteSpace(reference) || Path.IsPathRooted(reference) || reference.Contains(':'))
+            return null;
+
+        var fullRoot = Path.GetFullPath(root);
+        if (!Path.EndsInDirectorySeparator(fullRoot))
+            fullRoot += Path.DirectorySeparatorChar;
+        var path = Path.GetFullPath(Path.Combine(fullRoot, reference.Replace('/', Path.DirectorySeparatorChar)));
+        return path.StartsWith(fullRoot, StringComparison.OrdinalIgnoreCase) ? path : null;
+    }
+
     public static string SanitizeFolderName(string name)
     {
         if (string.IsNullOrWhiteSpace(name))

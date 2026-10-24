@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
 using Raven.Contracts.Services;
 using Raven.Helpers;
+using Raven.Services;
 
 namespace Raven.ViewModels;
 
@@ -22,6 +23,7 @@ public sealed partial class InstallationsViewModel : ObservableObject
 {
     private static readonly string[] PackageExtensions = [".appx", ".msix", ".appxbundle", ".msixbundle"];
 
+    private readonly DownloadManagerService _downloads;
     private readonly IPackageInstaller _installer;
     private readonly CustomAppPackageInstaller _customInstaller;
     private readonly IArchitectureSelectorService _architecture;
@@ -32,6 +34,7 @@ public sealed partial class InstallationsViewModel : ObservableObject
     private readonly List<string> _dependencyPaths = [];
 
     public InstallationsViewModel(
+        DownloadManagerService downloads,
         IPackageInstaller installer,
         CustomAppPackageInstaller customInstaller,
         IArchitectureSelectorService architecture,
@@ -41,6 +44,7 @@ public sealed partial class InstallationsViewModel : ObservableObject
         ILogger<InstallationsViewModel> logger
     )
     {
+        _downloads = downloads;
         _installer = installer;
         _customInstaller = customInstaller;
         _architecture = architecture;
@@ -159,8 +163,16 @@ public sealed partial class InstallationsViewModel : ObservableObject
     private bool CanInstall() => !IsInstalling && SelectedPackagePath is not null && InstallResult == InstallResultState.None;
 
     [RelayCommand(CanExecute = nameof(CanInstall))]
-    private Task InstallAsync() =>
-        AdvancedInstallEnabled ? InstallLooseAsync(SelectedPackagePath!) : InstallPackageAsync(SelectedPackagePath!);
+    private async Task InstallAsync()
+    {
+        using var claim = _downloads.TryBeginLocalInstall();
+        if (claim is null)
+            return;
+        if (AdvancedInstallEnabled)
+            await InstallLooseAsync(SelectedPackagePath!);
+        else
+            await InstallPackageAsync(SelectedPackagePath!);
+    }
 
     private async Task InstallPackageAsync(string path)
     {

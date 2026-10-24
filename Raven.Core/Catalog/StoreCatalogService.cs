@@ -17,6 +17,19 @@ public sealed class StoreCatalogService
     private readonly UpdateDetector _updates;
     private readonly DcatPrefetchCache _prefetch;
 
+    internal Func<string, Market, Lang, CancellationToken, Task<Result<IEnumerable<DCATPackage>>>> LoadPackages { get; init; } =
+        (id, market, language, ct) => DCATPackage.GetPackagesAsync(id, market, language, true, ct);
+    internal Func<string, StoreEdgeFDArch, Market, Lang, CancellationToken, Task<ProductData>> LoadPage { get; init; } = LoadPageAsync;
+    internal Func<string, DeviceFamily, Market, Lang, CancellationToken, Task<Result<StoreEdgeFDQuery>>> LoadBundles { get; init; } =
+        StoreEdgeFDQuery.GetBundles;
+
+    private static async Task<ProductData> LoadPageAsync(string id, StoreEdgeFDArch arch, Market market, Lang language, CancellationToken ct)
+    {
+        var result = await StoreEdgeFDPage.GetProductAsync(id, arch, market, language, ct).ConfigureAwait(false);
+        if (!result.IsSuccess) throw result.Exception;
+        return ProductData.FromStoreEdgeFDPage(result.Value);
+    }
+
     public StoreCatalogService(
         IArchitectureSelectorService architecture,
         IInstalledPackages installed,
@@ -37,13 +50,21 @@ public sealed class StoreCatalogService
         Lang language = Lang.en
     )
     {
+        if (installerType == InstallerType.Unknown)
+        {
+            var resolved = await LoadPage(productId, _architecture.SelectedStoreEdgeArchitecture, market, language, cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (resolved.InstallerType != InstallerType.Packaged)
+                return new Product(resolved, null);
+            installerType = InstallerType.Packaged;
+        }
+
         if (installerType == InstallerType.Packaged)
         {
-            var dcatResult = await DCATPackage.GetPackagesAsync(
+            var dcatResult = await LoadPackages(
                 productId,
                 market,
                 language,
-                includeNeutral: true,
                 cancellationToken
             ).ConfigureAwait(false);
 
@@ -80,7 +101,7 @@ public sealed class StoreCatalogService
 
             if (best.IsBundle)
             {
-                var bundlesResult = await StoreEdgeFDQuery.GetBundles(
+                var bundlesResult = await LoadBundles(
                     productId,
                     DeviceFamily.Desktop,
                     market,
@@ -112,7 +133,7 @@ public sealed class StoreCatalogService
         }
         else
         {
-            var pageResult = await StoreEdgeFDPage.GetProductAsync(
+            var productData = await LoadPage(
                 productId,
                 _architecture.SelectedStoreEdgeArchitecture,
                 market,
@@ -120,10 +141,6 @@ public sealed class StoreCatalogService
                 cancellationToken
             ).ConfigureAwait(false);
 
-            if (!pageResult.IsSuccess)
-                throw pageResult.Exception;
-
-            var productData = ProductData.FromStoreEdgeFDPage(pageResult.Value);
             return new Product(productData, null);
         }
     }

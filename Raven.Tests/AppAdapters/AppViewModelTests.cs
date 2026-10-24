@@ -14,6 +14,103 @@ namespace Raven.Tests.AppAdapters;
 
 public sealed class AppViewModelTests : IDisposable
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ProductFailureAfterUnload_DoesNotPublishStaleFeedback(bool networkError)
+    {
+        var response = new TaskCompletionSource<Product>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var model = CreateModel();
+        var loading = model.FetchProductAsync(Harness.ProductId, InstallerType.Packaged, _ => response.Task);
+        model.Unload();
+        response.SetException(networkError ? new HttpRequestException("Late network failure") : new IOException("Late lookup failure"));
+        await loading;
+        Assert.Null(_dialogs.LastTitle);
+        Assert.False(model.IsOffline);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task ManualUpdateCheckFailureHonorsPageLifetime(bool networkError, bool unload)
+    {
+        var architecture = new FixedArchitecture("x64");
+        var installed = new EmptyInstalledPackages();
+        var response = new TaskCompletionSource<Result<IEnumerable<DCATPackage>>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var catalog = new StoreCatalogService(architecture, installed,
+            new UpdateDetector(new FakeVersionLookup(), architecture, _h.Registration), new DcatPrefetchCache(TimeProvider.System))
+        {
+            LoadPackages = (_, _, _, _) => { entered.TrySetResult(); return response.Task; },
+        };
+        var model = CreateModel(installed, catalog: catalog);
+        _product.Version = "2.0.0.0";
+        try
+        {
+            await model.LoadAsync(_product);
+            var check = model.CheckForUpdatesCommand.ExecuteAsync(null);
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            if (unload) model.Unload();
+            response.SetException(networkError ? new HttpRequestException("Late network failure") : new IOException("Late catalog failure"));
+            await check.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+
+            Assert.False(model.IsLoading);
+            Assert.Equal(unload ? null : "AppPage_Error_CheckUpdatesTitle", _dialogs.LastTitle);
+            Assert.Equal(unload ? "2.0.0.0" : null, _product.Version);
+        }
+        finally { model.Unload(); }
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task ManualUpdateCheckFeedbackHonorsUnloadDuringActionRefresh(bool catalogFailure, bool unload)
+    {
+        var architecture = new FixedArchitecture("x64");
+        var installed = new EmptyInstalledPackages();
+        var package = UpdateDetectorTests.Catalog("2.0.0.0");
+        package.AppVersion = null;
+        var catalog = new StoreCatalogService(architecture, installed,
+            new UpdateDetector(new FakeVersionLookup(), architecture, _h.Registration), new DcatPrefetchCache(TimeProvider.System))
+        {
+            LoadPackages = (_, _, _, _) => catalogFailure
+                ? Task.FromException<Result<IEnumerable<DCATPackage>>>(new IOException("Catalog failure"))
+                : Task.FromResult(Result<IEnumerable<DCATPackage>>.Success([package])),
+        };
+        var model = CreateModel(installed, catalog: catalog);
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var released = new TaskCompletionSource<InstalledPackage?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task? check = null;
+        try
+        {
+            await model.LoadAsync(_product);
+            installed.OnFind = _ =>
+            {
+                if (!catalogFailure && ReferenceEquals(model.Product, _product))
+                    return Task.FromResult<InstalledPackage?>(null); // The catalog's pre-display installed check.
+                entered.TrySetResult();
+                return released.Task;
+            };
+            check = model.CheckForUpdatesCommand.ExecuteAsync(null);
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            if (unload) model.Unload();
+            released.SetResult(null);
+            await check.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            Assert.Equal(unload ? null : "AppPage_Error_CheckUpdatesTitle", _dialogs.LastTitle);
+            Assert.False(model.IsLoading);
+        }
+        finally
+        {
+            model.Unload();
+            released.TrySetResult(null);
+            if (check is not null) await check;
+        }
+    }
+
     private readonly Harness _h = new();
     private readonly TestUiDispatcher _dispatcher = new();
     private readonly DownloadManagerService _downloads;
@@ -36,12 +133,13 @@ public sealed class AppViewModelTests : IDisposable
             NullLogger<PackageJobRunner>.Instance, _h.Registration);
     }
 
-    private AppViewModel CreateModel(IInstalledPackages? installedPackages = null, DownloadManagerService? downloads = null)
+    private AppViewModel CreateModel(IInstalledPackages? installedPackages = null, DownloadManagerService? downloads = null,
+        StoreCatalogService? catalog = null)
     {
         var architecture = new FixedArchitecture("x64");
         var installed = installedPackages ?? new EmptyInstalledPackages();
         var fe3 = new Fe3CatalogClient(architecture, NullLogger<Fe3CatalogClient>.Instance, TimeProvider.System);
-        return new(new StoreCatalogService(architecture, installed,
+        return new(catalog ?? new StoreCatalogService(architecture, installed,
                 new UpdateDetector(fe3, architecture, _h.Registration), new DcatPrefetchCache(TimeProvider.System)),
             installed, _h.Registration, new Win32AppDiscovery(),
             new PackagedAppLauncher(NullLogger<PackagedAppLauncher>.Instance), new ShellLauncher(NullLogger<ShellLauncher>.Instance),
@@ -341,10 +439,11 @@ public sealed class AppViewModelTests : IDisposable
     private sealed class EmptyInstalledPackages : IInstalledPackages
     {
         public string? Version { get; set; }
+        public Func<CancellationToken, Task<InstalledPackage?>>? OnFind { get; set; }
         public Task<IReadOnlyList<InstalledPackage>> GetStoreAppsAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<InstalledPackage>>([]);
         public Task<InstalledPackage?> FindAsync(string? packageFamilyName, CancellationToken cancellationToken = default) =>
-            Task.FromResult(Version is null ? null : new InstalledPackage("Contoso_pfn", "Contoso", System.Version.Parse(Version), "x64"));
+            OnFind?.Invoke(cancellationToken) ?? Task.FromResult(Version is null ? null : new InstalledPackage("Contoso_pfn", "Contoso", System.Version.Parse(Version), "x64"));
     }
 
     private sealed class AppDialogs : IDialogService

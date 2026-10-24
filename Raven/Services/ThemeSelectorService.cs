@@ -4,14 +4,14 @@ using Raven.Contracts.Services;
 
 namespace Raven.Services;
 
-public sealed class ThemeSelectorService(ISettingsStore settings, IWindowProvider window) : IThemeSelectorService
+public sealed partial class ThemeSelectorService(ISettingsStore settings, IWindowProvider window) : IThemeSelectorService
 {
     public AppTheme Theme { get; private set; } = AppTheme.Default;
 
     public async Task InitializeAsync()
     {
         var name = await settings.GetAsync(RavenSettings.Theme);
-        Theme = Enum.TryParse<AppTheme>(name, out var theme) ? theme : AppTheme.Default;
+        Theme = ParseTheme(name);
     }
 
     public async Task SetThemeAsync(AppTheme theme)

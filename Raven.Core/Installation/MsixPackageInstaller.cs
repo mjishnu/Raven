@@ -97,7 +97,7 @@ public sealed class MsixPackageInstaller(ILogger<MsixPackageInstaller> logger, I
         }
 
         progress.Report(100);
-        return ToOutcome(result.IsRegistered, deferRegistration);
+        return ToOutcome(result.IsRegistered);
     }
 
     public async Task<Version?> GetInstalledVersionAsync(string? packageFamilyName, CancellationToken cancellationToken) =>
@@ -111,11 +111,10 @@ public sealed class MsixPackageInstaller(ILogger<MsixPackageInstaller> logger, I
         };
 
     /// <summary>
-    /// A successful deployment that asked to defer registration and wasn't registered is staged until
-    /// the app next starts. Without deferral a successful deployment is always registered.
+    /// Map the deployment engine's reported state. The job runner also reconciles pending registration.
     /// </summary>
-    internal static InstallOutcome ToOutcome(bool isRegistered, bool deferRegistration) =>
-        deferRegistration && !isRegistered ? InstallOutcome.RegistrationDeferred : InstallOutcome.Registered;
+    internal static InstallOutcome ToOutcome(bool isRegistered) =>
+        !isRegistered ? InstallOutcome.RegistrationDeferred : InstallOutcome.Registered;
 
     private static bool IsPackageFile(string path)
     {
@@ -129,12 +128,16 @@ public sealed class MsixPackageInstaller(ILogger<MsixPackageInstaller> logger, I
         IProgress<int> progress,
         AddPackageOptions addPackageOptions,
         CancellationToken cancellationToken
-    ) =>
-        PackageDeployer.RunAsync(
+    )
+    {
+        // Dependencies may have completed since the runner's pre-install cancellation check.
+        cancellationToken.ThrowIfCancellationRequested();
+        return PackageDeployer.RunAsync(
             packageManager.AddPackageByUriAsync(new Uri(Path.GetFullPath(packagePath)), addPackageOptions),
             progress.Report,
             cancellationToken
         );
+    }
 
     /// <summary>
     /// Installs each dependency as its own standalone package (best-effort), then installs the main

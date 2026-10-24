@@ -214,6 +214,23 @@ public sealed class PackageJobRunnerTests : IDisposable
         Assert.True(result.IsRegistrationDeferred);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SuccessfulDeployment_WithPendingRegistration_ReportsDeferred(bool recordedRetry)
+    {
+        if (recordedRetry)
+            await _h.RunAsync(cancellationToken: TestContext.Current.CancellationToken);
+        _h.Installer.OnInstall = () => _h.Registration.Pending = true;
+
+        var result = recordedRetry
+            ? await _h.InstallDownloadedAsync(_h.Request, TestContext.Current.CancellationToken)
+            : await _h.RunAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal(PackageJobOutcome.Completed, result.Outcome);
+        Assert.True(result.IsRegistrationDeferred);
+    }
+
     [Fact]
     public async Task CancelAfterDeferredUpdateWasStaged_ReportsPendingRegistration()
     {

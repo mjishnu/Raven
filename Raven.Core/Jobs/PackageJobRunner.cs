@@ -203,6 +203,10 @@ public sealed class PackageJobRunner
         var versionBefore = await _installer
             .GetInstalledVersionAsync(record.PackageFamilyName, CancellationToken.None)
             .ConfigureAwait(false);
+        // Cancellation already known before submission must not reach Windows. Once submitted,
+        // the cancellation reconciliation below still owns the actual deployment outcome.
+        if (cancellationToken.IsCancellationRequested)
+            return new(PackageJobOutcome.Cancelled, PackageJobStage.Install);
         try
         {
             var outcome = await _installer
@@ -214,6 +218,12 @@ public sealed class PackageJobRunner
                     cancellationToken
                 )
                 .ConfigureAwait(false);
+
+            // Windows can report IsRegistered=true while an in-use update is still pending.
+            if (outcome == InstallOutcome.Registered
+                && !string.IsNullOrWhiteSpace(record.PackageFamilyName)
+                && _registration.IsRegistrationPending(record.PackageFamilyName))
+                outcome = InstallOutcome.RegistrationDeferred;
 
             return new(PackageJobOutcome.Completed, PackageJobStage.Install, InstallOutcome: outcome);
         }

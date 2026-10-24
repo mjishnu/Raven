@@ -65,6 +65,14 @@ public sealed partial class InstallationsPage : Page
     {
         // The drop zone takes two thirds of what's left after the title, progress and path rows.
         DropZoneButton.MinHeight = Math.Max(120, (size.Height - 200) * 2.0 / 3.0);
+
+        // Match the original typography to this page's available width, not the shell window.
+        (DropZoneIcon.FontSize, DropZoneText.FontSize) = size.Width switch
+        {
+            < 500 => (28, 16),
+            < 900 => (36, 18),
+            _ => (44, 20),
+        };
     }
 
     // ── Pickers and drag-and-drop ────────────────────────────────

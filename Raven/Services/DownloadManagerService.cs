@@ -25,8 +25,9 @@ public sealed partial class DownloadManagerService : IDownloadRecordStore, IDisp
     private readonly ILogger<DownloadManagerService> _logger;
     private readonly TimeProvider _timeProvider;
     private readonly Dictionary<string, CancellationTokenSource> _claims = [];
-    // Set under _lock while Reset deletes files; no job may claim a product meanwhile.
+    // Set under _lock through Reset cleanup, preference writes and restart handoff.
     private bool _resetting;
+    private int _localInstalls;
     // Set when Downloads.json couldn't be read: saving the partial in-memory list would replace the
     // user's file, so this session doesn't save it.
     private volatile bool _loadFailed;
@@ -236,6 +237,29 @@ public sealed partial class DownloadManagerService : IDownloadRecordStore, IDisp
         return item;
     }
 
+    /// <summary>Protects local deployment, including retry prompts, from Reset's restart.</summary>
+    public IDisposable? TryBeginLocalInstall()
+    {
+        lock (_lock)
+        {
+            if (_resetting)
+                return null;
+            _localInstalls++;
+            return new LocalInstallClaim(this);
+        }
+    }
+
+    private sealed partial class LocalInstallClaim(DownloadManagerService owner) : IDisposable
+    {
+        private DownloadManagerService? _owner = owner;
+        public void Dispose()
+        {
+            var current = Interlocked.Exchange(ref _owner, null);
+            if (current is not null)
+                lock (current._lock) current._localInstalls--;
+        }
+    }
+
     public void EndJob(string productId, CancellationTokenSource cts)
     {
         lock (_lock)
@@ -264,7 +288,7 @@ public sealed partial class DownloadManagerService : IDownloadRecordStore, IDisp
         catch (ObjectDisposedException) { } // The job can dispose it between lookup and cancellation.
     }
 
-    // ── IDownloadRecordStore ─────────────────────────────────────
+    // â”€â”€ IDownloadRecordStore â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     // File entries are plain metadata, not observable UI state. Keep writes synchronous under
     // _lock so the pipeline can immediately read a newly recorded file/hash on a background thread.
 
@@ -417,7 +441,8 @@ public sealed partial class DownloadManagerService : IDownloadRecordStore, IDisp
         if (GetDownload(productId) is not { } item)
             return;
         CancelDownload(productId);
-        DeleteDownloadedFiles(item);
+        if (!DeleteDownloadedFiles(item))
+            return;
 
         lock (_lock)
         {
@@ -429,16 +454,19 @@ public sealed partial class DownloadManagerService : IDownloadRecordStore, IDisp
 
     /// <summary>
     /// Deletes every download and its record. Call on the UI thread. Refused while any job holds a
-    /// claim: a cancelled job can still have its files open. New jobs are refused until cleanup ends.
+    /// claim or local installation: a cancelled job can still have its files open. New activity is
+    /// refused until cleanup and the optional preference/restart continuation finish.
     /// A record whose files couldn't be deleted is kept, so the user can retry.
     /// </summary>
-    public async Task<ResetDownloadsResult> ResetAllDownloadsAsync()
+    public async Task<ResetDownloadsResult> ResetAllDownloadsAsync(Func<Task>? afterCleanup = null)
     {
         EnsureLoaded();
         List<DownloadItem> snapshot;
         lock (_lock)
         {
-            if (_resetting || _claims.Count > 0)
+            if (_loadFailed)
+                return ResetDownloadsResult.Failed;
+            if (_resetting || _claims.Count > 0 || _localInstalls > 0)
                 return ResetDownloadsResult.Busy;
             _resetting = true;
             snapshot = _items.Values.ToList();
@@ -461,7 +489,11 @@ public sealed partial class DownloadManagerService : IDownloadRecordStore, IDisp
                 _logger.LogError(ex, "Failed to save downloads after reset");
                 return ResetDownloadsResult.Failed;
             }
-            return cleaned ? ResetDownloadsResult.Reset : ResetDownloadsResult.Failed;
+            if (!cleaned)
+                return ResetDownloadsResult.Failed;
+            if (afterCleanup is not null)
+                await afterCleanup();
+            return ResetDownloadsResult.Reset;
         }
         finally
         {

@@ -70,6 +70,9 @@ public sealed class UpdateDetector(
         if (installed is null)
             return new(UpdateState.NotInstalled, null, catalogVersion, IsVerified: false);
 
+        if (!System.Version.TryParse(catalogVersion, out _))
+            return new(UpdateState.CheckFailed, installed, null, IsVerified: false);
+
         if (!VersionComparison.IsStoreNewer(catalogVersion, installed.Version))
             return new(UpdateState.UpToDate, installed, catalogVersion, IsVerified: false);
 

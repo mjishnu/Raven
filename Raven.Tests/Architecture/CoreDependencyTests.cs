@@ -32,6 +32,7 @@ public class CoreDependencyTests
         "System.Threading",
         "System.Threading.Channels",
         "System.Xml.XDocument",
+        "System.Xml.ReaderWriter", // XmlException distinguishes broken delta metadata from ordinary I/O.
         "WinRT.Runtime",
     };
 

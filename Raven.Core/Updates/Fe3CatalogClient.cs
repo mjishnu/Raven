@@ -263,9 +263,11 @@ public sealed partial class Fe3CatalogClient : IStoreVersionLookup
             cancellationToken
         ).ConfigureAwait(false);
 
-        if (!unpackagedResult.IsSuccess || unpackagedResult.Value == null || unpackagedResult.Value.Count == 0)
+        if (ClassifyUnpackagedLookup(unpackagedResult) is { } failure)
         {
-            return Fe3Result<UnpackagedSelectionContext>.Fail(DownloadUrlFailureReason.NoInstallerAvailable);
+            if (!unpackagedResult.IsSuccess)
+                LogStoreQueryFailed(unpackagedResult.Exception, "StoreEdge unpackaged installers", productId);
+            return Fe3Result<UnpackagedSelectionContext>.Fail(failure);
         }
 
         var bestCandidate = ArchSelection.OrderCandidatesByVersionAndArch(
@@ -291,6 +293,10 @@ public sealed partial class Fe3CatalogClient : IStoreVersionLookup
 
         return Fe3Result<UnpackagedSelectionContext>.Fail(DownloadUrlFailureReason.ArchitectureIncompatible);
     }
+
+    internal static DownloadUrlFailureReason? ClassifyUnpackagedLookup<T>(Result<List<T>> result) =>
+        !result.IsSuccess ? DownloadUrlFailureReason.StoreQueryFailed
+            : result.Value == null || result.Value.Count == 0 ? DownloadUrlFailureReason.NoInstallerAvailable : null;
 
     [LoggerMessage(EventId = 1, Level = LogLevel.Warning, Message = "Store query failed: {Query} for {ProductId}")]
     private partial void LogStoreQueryFailed(Exception? exception, string query, string productId);

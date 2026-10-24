@@ -28,6 +28,10 @@
 	</ItemGroup>
 	<!-- Exercise the UI adapters without loading WinUI or the Raven application. -->
 	<ItemGroup>
+		<Compile Include="..\Raven\ViewModels\StoreSettingsViewModel.cs" Link="AppAdapters\StoreSettingsViewModel.cs" />
+		<Compile Include="..\Raven\ViewModels\InstallationsViewModel.cs" Link="AppAdapters\InstallationsViewModel.cs" />
+		<Compile Include="..\Raven\Services\ThemeSelectorService.Settings.cs" Link="AppAdapters\ThemeSelectorService.Settings.cs" />
+		<Compile Include="..\Raven\Services\AppLifetime.Restart.cs" Link="AppAdapters\AppLifetime.Restart.cs" />
 		<Compile Include="..\Raven.Updater\Updater.cs" Link="Updater\Updater.cs" />
 		<Compile Include="..\Raven.Updater\UpdateOptions.cs" Link="Updater\UpdateOptions.cs" />
 		<Compile Include="..\Raven.Updater\IUpdaterRuntime.cs" Link="Updater\IUpdaterRuntime.cs" />

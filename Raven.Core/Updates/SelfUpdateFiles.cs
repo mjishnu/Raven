@@ -79,6 +79,9 @@ public sealed class SelfUpdateFiles
                 try
                 {
                     using var lease = new FileStream(Path.Combine(workspace, "lease"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Delete);
+                    // The updater can create recovery protection while this acquisition waits.
+                    // Check under the lease, before deleting any backup or marker.
+                    if (File.Exists(Path.Combine(workspace, "recovery-required"))) break;
                     if (TryDeleteWorkspace(workspace)) break;
                 }
                 catch (IOException) { }

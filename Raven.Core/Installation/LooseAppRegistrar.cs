@@ -1,4 +1,5 @@
 using System.Xml.Linq;
+using Raven.Core.Packages;
 using Windows.Management.Deployment;
 
 namespace Raven.Core.Installation;
@@ -9,6 +10,14 @@ namespace Raven.Core.Installation;
 /// </summary>
 public sealed class LooseAppRegistrar(PackageDeployer deployer)
 {
+    private readonly Func<string, Action<int>, CancellationToken, Task> _register = RegisterAsync;
+
+    internal LooseAppRegistrar(PackageDeployer deployer, Func<string, Action<int>, CancellationToken, Task> register)
+        : this(deployer) => _register = register;
+
+    internal Task RegisterAppAsync(string folder, Action<int> progress, CancellationToken token) =>
+        _register(folder, progress, token);
+
     /// <summary>Installs the dependency packages that exist and aren't installed yet; failures are skipped.</summary>
     public async Task InstallDependenciesAsync(IEnumerable<string>? dependencyPaths, CancellationToken cancellationToken)
     {
@@ -57,7 +66,7 @@ public sealed class LooseAppRegistrar(PackageDeployer deployer)
         if (string.IsNullOrEmpty(exeName))
             return null;
 
-        var exePath = Path.GetFullPath(Path.Combine(appFolder, exeName.TrimStart('\\', '/').Replace('/', Path.DirectorySeparatorChar)));
-        return File.Exists(exePath) ? exePath : null;
+        var exePath = LoosePackageInspector.ResolveFileReference(appFolder, exeName);
+        return exePath is not null && File.Exists(exePath) ? exePath : null;
     }
 }

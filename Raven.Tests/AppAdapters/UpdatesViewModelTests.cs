@@ -10,6 +10,25 @@ namespace Raven.Tests.AppAdapters;
 public sealed class UpdatesViewModelTests : IDisposable
 {
     [Fact]
+    public void SuccessfulRemoval_RecountsSelectionWhilePeerIsStillRunning()
+    {
+        _model.ApplyCheckResult(new([
+            new("pfn", "fast", "Fast", null, "Publisher", "1.0.0.0", "2.0.0.0", null, false),
+            new("peer", "blocked", "Blocked", null, "Publisher", "1.0.0.0", "2.0.0.0", null, false)], 0, 2));
+        var fast = _model.AvailableUpdates[0];
+        var peer = _model.AvailableUpdates[1];
+        fast.IsSelected = peer.IsSelected = true;
+        fast.Status = peer.Status = DownloadStatus.Pending;
+        _model.IsUpdating = true;
+        fast.Status = DownloadStatus.Completed;
+        typeof(UpdatesViewModel).GetMethod("OnUpdateItemCompleted", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .CreateDelegate<Action<UpdateItem>>(_model)(fast);
+        Assert.Same(peer, Assert.Single(_model.AvailableUpdates));
+        Assert.Equal(0, _model.SelectedCount);
+        Assert.False(_model.ButtonEnabled);
+    }
+
+    [Fact]
     public void RepeatedChecks_ReplacePendingRestartRows_AndKeepSessionCompletions()
     {
         var completed = new UpdateItem(TestLocalizer.Instance) { ProductId = "pending", Status = DownloadStatus.Completed };

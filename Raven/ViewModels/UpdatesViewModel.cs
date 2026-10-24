@@ -106,6 +106,7 @@ public partial class UpdatesViewModel : ObservableObject
 
         AvailableUpdates.CollectionChanged += (_, _) =>
         {
+            RecalculateSelectedCount();
             RefreshSections();
             OnPropertyChanged(nameof(HasUpdates));
             OnPropertyChanged(nameof(ShowEmptyState));
@@ -437,17 +438,8 @@ public partial class UpdatesViewModel : ObservableObject
         }
         finally
         {
-            // Reset any items stuck as Pending.
-            foreach (var item in toUpdate.Where(x => x.Status == DownloadStatus.Pending))
-            {
-                item.Status = null;
-                item.Progress = 0;
-                item.IsSelected = false;
-            }
-
-            RecalculateSelectedCount();
-
-
+            // Per-item completion owns row cleanup. These rows may already belong to a retry.
+            _dispatcher.RunOnUIThread(RecalculateSelectedCount);
         }
     }
 

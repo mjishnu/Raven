@@ -107,7 +107,8 @@ public partial class AdvancedSearchViewModel : ObservableObject
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception ex)
         {
-            ShowError(ex.Message);
+            if (!token.IsCancellationRequested)
+                ShowError(ex.Message);
         }
         finally
         {
@@ -134,13 +135,15 @@ public partial class AdvancedSearchViewModel : ObservableObject
                 {
                     var productId = await _store.FindProductIdByPackageFamilyNameAsync(
                         query, _localeService.Market, _localeService.Language, token);
+                    token.ThrowIfCancellationRequested();
                     if (productId is not null)
                         return productId;
                     ShowError(_localizer.Get("AdvancedSearch_Error_NoPfnResult"));
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
-                    ShowError(_localizer.Format("AdvancedSearch_Error_FailedLookup", ex.Message));
+                    if (!token.IsCancellationRequested)
+                        ShowError(_localizer.Format("AdvancedSearch_Error_FailedLookup", ex.Message));
                 }
                 return null;
 

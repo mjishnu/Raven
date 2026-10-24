@@ -38,7 +38,8 @@ public sealed class PackageExtractor(ILogger<PackageExtractor> logger)
             selected.Architecture,
             archRid);
 
-        var innerPackagePath = Path.Combine(outerDir, selected.FileName);
+        var innerPackagePath = LoosePackageInspector.ResolveFileReference(outerDir, selected.FileName)
+            ?? throw new CustomInstallException(CustomInstallError.Generic, "Inner package reference escapes the bundle.");
         if (!File.Exists(innerPackagePath))
             throw new CustomInstallException(
                 CustomInstallError.Generic,
@@ -50,7 +51,8 @@ public sealed class PackageExtractor(ILogger<PackageExtractor> logger)
 
         foreach (var resourceFile in LoosePackageInspector.ParseBundleResourcePackageFiles(bundleXml))
         {
-            var resourcePackagePath = Path.Combine(outerDir, resourceFile);
+            var resourcePackagePath = LoosePackageInspector.ResolveFileReference(outerDir, resourceFile)
+                ?? throw new CustomInstallException(CustomInstallError.Generic, "Resource package reference escapes the bundle.");
             if (!File.Exists(resourcePackagePath))
                 continue;
 

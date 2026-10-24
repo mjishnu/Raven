@@ -10,6 +10,55 @@ namespace Raven.Tests.AppAdapters;
 
 public sealed class BatchUpdateServiceTests : IDisposable
 {
+    [Fact]
+    public async Task SynchronousLeaseAcquisitionFailure_FinalizesSession()
+    {
+        using var service = new BatchUpdateService(_h.Runner, _downloads,
+            NullLogger<BatchUpdateService>.Instance, _dispatcher, _ => throw new IOException("Lease setup failed"));
+        var states = new List<bool>();
+        service.SessionChanged += (_, _) => states.Add(service.IsUpdating);
+        Task batch = Task.CompletedTask;
+        _dispatcher.Execute(() => batch = service.UpdateAppsAsync([_update],
+            TestContext.Current.CancellationToken, _ => { }, Market.US, Lang.en));
+        await Assert.ThrowsAsync<IOException>(() => batch);
+        _dispatcher.Drain();
+        Assert.False(service.IsUpdating);
+        Assert.Equal([true, false], states);
+    }
+
+    [Fact]
+    public async Task LeaseDisposalFailure_PublishesFinalStateAndAllowsAnotherSession()
+    {
+        var lease = new FailingLease();
+        using var service = new BatchUpdateService(_h.Runner, _downloads,
+            NullLogger<BatchUpdateService>.Instance, _dispatcher, _ => Task.FromResult<IAsyncDisposable>(lease));
+        var states = new List<bool>();
+        service.SessionChanged += (_, _) => states.Add(service.IsUpdating);
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            Task batch = Task.CompletedTask;
+            _dispatcher.Execute(() => batch = service.UpdateAppsAsync([_update],
+                TestContext.Current.CancellationToken, _ => { }, Market.US, Lang.en));
+            var error = await Assert.ThrowsAsync<IOException>(() => batch);
+            Assert.Equal("Lease disposal failed", error.Message);
+            _dispatcher.Drain();
+            Assert.False(service.IsUpdating);
+            Assert.Equal((attempt + 1) * 2, states.Count);
+            Assert.Equal([true, false], states.TakeLast(2));
+            Assert.Equal(attempt + 1, lease.Disposals);
+        }
+    }
+
+    private sealed class FailingLease : IAsyncDisposable
+    {
+        public int Disposals { get; private set; }
+        public ValueTask DisposeAsync()
+        {
+            Disposals++;
+            return ValueTask.FromException(new IOException("Lease disposal failed"));
+        }
+    }
+
     private readonly Harness _h = new();
     private readonly TestUiDispatcher _dispatcher = new();
     private readonly DownloadManagerService _downloads;

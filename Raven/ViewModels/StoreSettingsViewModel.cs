@@ -12,15 +12,17 @@ public sealed partial class StoreSettingsViewModel : ObservableObject
 {
     private readonly ILocaleService _localeService;
     private readonly IAppLifetime _lifetime;
+    private readonly IDialogService _dialogs;
     private readonly ILogger<StoreSettingsViewModel> _logger;
     private readonly List<(string DisplayName, Market Value)> _marketItems;
     private readonly List<(string DisplayName, Lang Value)> _languageItems;
     private bool _ready;
 
-    public StoreSettingsViewModel(ILocaleService localeService, IAppLifetime lifetime, ILogger<StoreSettingsViewModel> logger)
+    public StoreSettingsViewModel(ILocaleService localeService, IAppLifetime lifetime, IDialogService dialogs, ILogger<StoreSettingsViewModel> logger)
     {
         _localeService = localeService;
         _lifetime = lifetime;
+        _dialogs = dialogs;
         _logger = logger;
         _marketItems = Enum.GetValues<Market>()
             .Select(m => (GetMarketDisplayName(m), m))
@@ -79,7 +81,11 @@ public sealed partial class StoreSettingsViewModel : ObservableObject
         {
             await _lifetime.RestartAsync();
         }
-        catch (Exception error) { _logger.LogError(error, "Failed to relaunch Raven"); }
+        catch (Exception error)
+        {
+            _logger.LogError(error, "Failed to relaunch Raven");
+            await _dialogs.ShowMessageAsync("Settings_RestartErrorTitle".GetLocalized(), "Settings_RestartFailedContent".GetLocalized());
+        }
     }
 
     private static string GetMarketDisplayName(Market market)

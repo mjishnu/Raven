@@ -29,7 +29,7 @@ public sealed class SettingsStore : PersistentJsonStoreBase<Dictionary<string, s
             return setting.Default;
         }
 
-        if (!values.TryGetValue(setting.Key, out var json))
+        if (!values.TryGetValue(setting.Key, out var json) || json is null)
             return setting.Default;
 
         try

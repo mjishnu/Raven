@@ -186,10 +186,12 @@ public sealed partial class AppViewModel : ObservableObject
         catch (OperationCanceledException) when (_pageCts.IsCancellationRequested) { }
         catch (Exception ex) when (NetworkErrors.IsNetworkError(ex))
         {
-            IsOffline = true;
+            if (!_unloaded)
+                IsOffline = true;
         }
         catch (Exception ex)
         {
+            if (_unloaded) return;
             await _dialogs.ShowMessageAsync(
                 _localizer.Get("AppPage_Error_LoadTitle"),
                 _localizer.Format("AppPage_Error_LoadMessage", ex.Message)
@@ -388,7 +390,7 @@ public sealed partial class AppViewModel : ObservableObject
             if (_unloaded)
                 return;
             await ShowProductAsync(refreshed.ProductInfo);
-            if (refreshed.ProductInfo.Version is null)
+            if (!_unloaded && refreshed.ProductInfo.Version is null)
             {
                 await _dialogs.ShowMessageAsync(title, _localizer.Get("AppPage_Error_VersionCheckMsg"));
             }
@@ -396,10 +398,13 @@ public sealed partial class AppViewModel : ObservableObject
         catch (OperationCanceledException) when (_pageCts.IsCancellationRequested) { }
         catch (Exception ex)
         {
+            if (_unloaded)
+                return;
             product.Version = null;
             AppData.Version = null;
             await RefreshActionsAsync();
-            await _dialogs.ShowMessageAsync(title, _localizer.Format("AppPage_Error_UpdateCheckFailed", ex.Message));
+            if (!_unloaded)
+                await _dialogs.ShowMessageAsync(title, _localizer.Format("AppPage_Error_UpdateCheckFailed", ex.Message));
         }
         finally
         {

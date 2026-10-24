@@ -23,14 +23,14 @@ internal sealed class UpdaterRuntime : IUpdaterRuntime
     internal static bool WaitForRavenExit(string targetDirectory, TimeSpan timeout, Func<IEnumerable<string?>> getPaths, Action wait)
     {
         var clock = Stopwatch.StartNew();
-        var target = Path.GetFullPath(targetDirectory).TrimEnd(Path.DirectorySeparatorChar);
+        var target = Path.TrimEndingDirectorySeparator(Path.GetFullPath(targetDirectory));
         do
         {
             var running = false;
             foreach (var path in getPaths())
             {
                 if (path is null) return false;
-                if (string.Equals(Path.GetDirectoryName(Path.GetFullPath(path)), target, StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(Path.TrimEndingDirectorySeparator(Path.GetDirectoryName(Path.GetFullPath(path))!), target, StringComparison.OrdinalIgnoreCase))
                     running = true;
             }
             if (!running) return true;

@@ -62,7 +62,7 @@ internal sealed class DownloadPlanner
             : $"{appFolderName} ({record.ProductId})";
 
         var appDirectory = Path.Combine(_downloadsRoot, appFolderName);
-        var packageDirectory = Path.Combine(appDirectory, Path.GetFileNameWithoutExtension(Path.GetFileName(entry.FileName)));
+        var packageDirectory = Path.Combine(appDirectory, Path.GetFileNameWithoutExtension(NormalizeFileName(entry.FileName)));
         var dependenciesDirectory = Path.Combine(packageDirectory, "Dependencies");
 
         var flattened = new List<FileEntry>();
@@ -80,7 +80,7 @@ internal sealed class DownloadPlanner
 
         bool IsMain(FileEntry file) => file.Url.Equals(entry.Url, StringComparison.OrdinalIgnoreCase);
         string TargetPath(FileEntry file) =>
-            Path.Combine(IsMain(file) ? packageDirectory : dependenciesDirectory, Path.GetFileName(file.FileName));
+            Path.Combine(IsMain(file) ? packageDirectory : dependenciesDirectory, NormalizeFileName(file.FileName));
 
         _records.DownloadStarted(
             record.ProductId,
@@ -114,6 +114,14 @@ internal sealed class DownloadPlanner
         }).ToList();
 
         return new DownloadPlan(packageDirectory, dependenciesDirectory, files);
+    }
+
+    private static string NormalizeFileName(string name)
+    {
+        var invalid = Path.GetInvalidFileNameChars();
+        var leaf = Path.GetFileName(name);
+        var cleaned = new string(leaf.Select(c => invalid.Contains(c) ? '_' : c).ToArray()).TrimEnd(' ', '.');
+        return string.IsNullOrWhiteSpace(cleaned) ? "installer" : cleaned;
     }
 
     private static string SanitizeFolderName(string? name)

@@ -11,22 +11,6 @@
         VerticalScrollBarVisibility="Auto"
         VerticalScrollMode="Auto">
         <Grid Margin="{StaticResource NavigationViewPageContentMargin}" RowSpacing="{StaticResource PageSectionSpacing}">
-            <VisualStateManager.VisualStateGroups>
-                <VisualStateGroup>
-                    <VisualState x:Name="Compact">
-                        <VisualState.StateTriggers><AdaptiveTrigger MinWindowWidth="0" /></VisualState.StateTriggers>
-                        <VisualState.Setters><Setter Target="DropZoneIcon.FontSize" Value="28" /><Setter Target="DropZoneText.FontSize" Value="16" /></VisualState.Setters>
-                    </VisualState>
-                    <VisualState x:Name="Medium">
-                        <VisualState.StateTriggers><AdaptiveTrigger MinWindowWidth="500" /></VisualState.StateTriggers>
-                        <VisualState.Setters><Setter Target="DropZoneIcon.FontSize" Value="36" /><Setter Target="DropZoneText.FontSize" Value="18" /></VisualState.Setters>
-                    </VisualState>
-                    <VisualState x:Name="Wide">
-                        <VisualState.StateTriggers><AdaptiveTrigger MinWindowWidth="900" /></VisualState.StateTriggers>
-                        <VisualState.Setters><Setter Target="DropZoneIcon.FontSize" Value="44" /><Setter Target="DropZoneText.FontSize" Value="20" /></VisualState.Setters>
-                    </VisualState>
-                </VisualStateGroup>
-            </VisualStateManager.VisualStateGroups>
             <!--  Rows: 0=title, 1=drop zone (fills), 2=progress, 3=file window + Install, 4=advanced + dependencies  -->
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
@@ -109,7 +93,8 @@
                         x:Uid="InstallationsPage_DropZone"
                         HorizontalAlignment="Center"
                         TextAlignment="Center"
-                        TextWrapping="Wrap" />
+                        TextWrapping="Wrap"
+                        FontSize="18" />
                 </StackPanel>
             </Button>
             <!--  Progress: below the drop zone, just above the Install row; shown only while installing.  -->

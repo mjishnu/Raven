@@ -31,22 +31,27 @@ public sealed partial class StorageSettingsViewModel(
         if (!confirmed)
             return;
 
-        // Preferences and the restart follow only a complete cleanup, so a refused or partial
-        // reset can be retried without losing anything else.
-        var result = await downloads.ResetAllDownloadsAsync();
-        if (result != ResetDownloadsResult.Reset)
+        try
         {
+            // Keep admission closed until preference writes and the restart handoff finish.
+            var result = await downloads.ResetAllDownloadsAsync(async () =>
+            {
+                await themeSelectorService.SetThemeAsync(AppTheme.Default);
+                await localeService.ResetToDefaultAsync();
+                await architectureSelectorService.ResetToDefaultAsync();
+                await lifetime.RestartAsync();
+            });
+            if (result == ResetDownloadsResult.Reset)
+                return;
             await dialogs.ShowMessageAsync(
                 localizer.Get("Settings_ResetErrorTitle"),
                 localizer.Get(result == ResetDownloadsResult.Busy ? "Settings_ResetBusyContent" : "Settings_ResetFailedContent"));
-            return;
         }
-
-        await themeSelectorService.SetThemeAsync(AppTheme.Default);
-        await localeService.ResetToDefaultAsync();
-        await architectureSelectorService.ResetToDefaultAsync();
-
-        await lifetime.RestartAsync();
+        catch (Exception error)
+        {
+            logger.LogError(error, "Failed to reset the application");
+            await dialogs.ShowMessageAsync(localizer.Get("Settings_ResetErrorTitle"), localizer.Get("Settings_ResetFailedContent"));
+        }
     }
 
     [RelayCommand]

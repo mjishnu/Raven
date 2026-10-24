@@ -7,6 +7,20 @@ namespace Raven.Tests.AppAdapters;
 public sealed class AdvancedSearchViewModelTests
 {
     [Fact]
+    public async Task FailureAfterReset_DoesNotReplaceHelpWithStaleError()
+    {
+        var response = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var model = Create(new Navigation(_ => response.Task));
+        var searching = model.SearchCommand.ExecuteAsync(null);
+        model.Reset();
+        response.SetException(new IOException("Late lookup failure"));
+        await searching;
+        Assert.False(model.HasError);
+        Assert.True(model.ShowInfoCards);
+        Assert.Empty(model.ErrorMessage);
+    }
+
+    [Fact]
     public async Task Timeout_IsShownAsAnError()
     {
         var model = Create(new Navigation(_ => Task.FromException(new OperationCanceledException("server timeout"))));

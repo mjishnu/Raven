@@ -43,10 +43,10 @@ public sealed class InstalledPackages : IInstalledPackages
 
             // A family's resource packages (and its bundle) share its name; the main package carries
             // the app's version and architecture.
-            var main = packages.Where(p => !p.IsResourcePackage && !p.IsBundle && !p.IsFramework).ToList();
-            return (main.Count > 0 ? main : packages)
-                .Select(p => ToInstalledPackage(p, packageFamilyName))
-                .MaxBy(p => p.Version);
+            var main = MainPackagePolicy.Select(packages,
+                p => MainPackagePolicy.IsMain(p.IsFramework, p.IsResourcePackage, p.IsBundle),
+                p => new Version(p.Id.Version.Major, p.Id.Version.Minor, p.Id.Version.Build, p.Id.Version.Revision));
+            return main is null ? null : ToInstalledPackage(main, packageFamilyName);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -79,7 +79,8 @@ public sealed class InstalledPackages : IInstalledPackages
         {
             try
             {
-                if (package.IsFramework || package.IsResourcePackage || package.SignatureKind != PackageSignatureKind.Store)
+                if (!MainPackagePolicy.IsMain(package.IsFramework, package.IsResourcePackage, package.IsBundle)
+                    || package.SignatureKind != PackageSignatureKind.Store)
                     continue;
 
                 var pfn = package.Id?.FamilyName;

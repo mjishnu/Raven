@@ -180,6 +180,92 @@ public sealed class CustomAppPackageInstallerTests : IDisposable
     }
 
     [Fact]
+    public async Task FailedValidationPreservesExistingEmptyFolderAndAllowsCorrectedRetry()
+    {
+        var target = Directory.CreateDirectory(Path.Combine(Target, "Contoso_App")).FullName;
+        var bad = Zip("bad.msix", ("AppxManifest.xml", Manifest()), ("Other.exe", "other"));
+        var good = Zip("good.msix", ("AppxManifest.xml", Manifest()), ("App.exe", "exe"));
+        await Assert.ThrowsAsync<CustomInstallException>(() => InstallAsync(bad));
+        Assert.True(Directory.Exists(target));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(target));
+        await InstallAsync(good);
+        Assert.Equal("exe", File.ReadAllText(Path.Combine(target, "App.exe")));
+    }
+
+    [Fact]
+    public async Task FailureAfterPlacementBeforeRegistrationRemovesOnlyAttemptFiles()
+    {
+        var package = Zip("app.msix", ("AppxManifest.xml", Manifest()), ("App.exe", "exe"));
+        var deployer = new PackageDeployer(NullLogger<PackageDeployer>.Instance);
+        var installer = new CustomAppPackageInstaller(new PackageExtractor(NullLogger<PackageExtractor>.Instance),
+            new LooseAppRegistrar(deployer), new ShortcutService(NullLogger<ShortcutService>.Instance),
+            new RavenPaths(Work + "-data", Path.GetDirectoryName(Work)!), NullLogger<CustomAppPackageInstaller>.Instance);
+        await Assert.ThrowsAsync<OperationCanceledException>(() => installer.InstallAsync(
+            new(package, Target, "x64", SkipRegistration: true),
+            new Sync<int>(p => { if (p == 65) throw new OperationCanceledException(); }),
+            TestContext.Current.CancellationToken));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(Target));
+        await InstallAsync(package);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RegistrationFailureOrCancellationRetainsPotentiallyRegisteredFiles(bool cancelled)
+    {
+        var package = Zip("registered.msix", ("AppxManifest.xml", Manifest()), ("App.exe", "exe"));
+        var deployer = new PackageDeployer(NullLogger<PackageDeployer>.Instance);
+        Exception expected = cancelled ? new OperationCanceledException() : new IOException("uncertain registration");
+        var submitted = false;
+        var registrar = new LooseAppRegistrar(deployer, (folder, _, _) =>
+        {
+            submitted = true;
+            Assert.True(File.Exists(Path.Combine(folder, "AppxManifest.xml")));
+            return Task.FromException(expected);
+        });
+        var installer = new CustomAppPackageInstaller(new PackageExtractor(NullLogger<PackageExtractor>.Instance),
+            registrar, new ShortcutService(NullLogger<ShortcutService>.Instance),
+            new RavenPaths(Work + "-data", Path.GetDirectoryName(Work)!), NullLogger<CustomAppPackageInstaller>.Instance);
+        Assert.Same(expected, await Record.ExceptionAsync(() => installer.InstallAsync(new(package, Target, "x64"),
+            new Sync<int>(_ => { }), TestContext.Current.CancellationToken)));
+        Assert.True(submitted);
+        Assert.Equal("exe", File.ReadAllText(Path.Combine(Target, "Contoso_App", "App.exe")));
+        var error = await Assert.ThrowsAsync<CustomInstallException>(() => InstallAsync(package));
+        Assert.Equal(CustomInstallError.FolderExists, error.Reason);
+    }
+
+    [Fact]
+    public void CrossVolumeCopyFailureLeavesFinalFolderUntouchedAndCanRetry()
+    {
+        var source = Directory.CreateDirectory(Path.Combine(_dir, "source")).FullName;
+        File.WriteAllText(Path.Combine(source, "a.txt"), "first");
+        var locked = Path.Combine(source, "b.txt");
+        File.WriteAllText(locked, "second");
+        var staging = Path.Combine(Target, ".raven-install-test");
+        using (new FileStream(locked, FileMode.Open, FileAccess.Read, FileShare.None))
+            Assert.Throws<IOException>(() => CustomAppPackageInstaller.PlaceStaging(source, staging,
+                TestContext.Current.CancellationToken, copyAcrossVolumes: true));
+        Assert.False(Directory.Exists(staging));
+        Assert.True(File.Exists(Path.Combine(source, "a.txt")));
+        Assert.True(File.Exists(locked));
+        CustomAppPackageInstaller.PlaceStaging(source, staging, TestContext.Current.CancellationToken, copyAcrossVolumes: true);
+        Assert.Equal("first", File.ReadAllText(Path.Combine(staging, "a.txt")));
+        Assert.Equal("second", File.ReadAllText(Path.Combine(staging, "b.txt")));
+        Assert.False(Directory.Exists(Path.Combine(Target, "Contoso_App")));
+    }
+
+    [Fact]
+    public void CopyStagingNeverOverwritesAnExistingDirectory()
+    {
+        var source = Directory.CreateDirectory(Path.Combine(_dir, "source")).FullName;
+        var staging = Directory.CreateDirectory(Path.Combine(Target, "owned-by-someone-else")).FullName;
+        File.WriteAllText(Path.Combine(staging, "keep"), "mine");
+        Assert.Throws<IOException>(() => CustomAppPackageInstaller.PlaceStaging(source, staging,
+            TestContext.Current.CancellationToken, copyAcrossVolumes: true));
+        Assert.Equal("mine", File.ReadAllText(Path.Combine(staging, "keep")));
+    }
+
+    [Fact]
     public async Task AMissingPackageFile_FailsBeforeTouchingAnything()
     {
         await Assert.ThrowsAsync<FileNotFoundException>(() => InstallAsync(Path.Combine(_dir, "nope.msix")));

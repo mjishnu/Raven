@@ -271,7 +271,7 @@ public sealed class Win32AppDiscovery(ILogger<Win32AppDiscovery>? logger = null)
             var endQuote = s.IndexOf('"', 1);
             if (endQuote > 1)
             {
-                s = s.Substring(1, endQuote - 1);
+                return s.Substring(1, endQuote - 1);
             }
         }
 

@@ -49,6 +49,10 @@ internal sealed class Updater(UpdateOptions options, IUpdaterRuntime runtime, Ac
     {
         if (options.CopyOnly)
         {
+            // The elevated child may start long after the parent's check (for example at UAC).
+            // Its parent already owns the interlock; recheck processes without reacquiring it.
+            if (!runtime.WaitForRavenExit(options, TimeSpan.FromMinutes(2)))
+                throw new TimeoutException("Raven is still running; no files were replaced.");
             if (options.RollbackOnly) RestoreCompletedReplacement();
             else ReplaceFiles();
             return;

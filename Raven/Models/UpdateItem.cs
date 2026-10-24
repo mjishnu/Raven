@@ -7,6 +7,9 @@ namespace Raven.Models;
 [WinRT.GeneratedBindableCustomProperty]
 public partial class UpdateItem(ILocalizer localizer) : ObservableObject
 {
+    // A record can be reused for a retry before an older UI completion is dispatched.
+    internal object? BatchAttempt { get; set; }
+
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsQueued), nameof(IsJobProgressVisible))]
     public partial DownloadItem? Job { get; set; }
 

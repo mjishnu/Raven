@@ -84,16 +84,25 @@ internal sealed partial class FileFetcher
             long ElapsedMs() => (long)_time.GetElapsedTime(startTimestamp).TotalMilliseconds;
 
             var attemptNumber = attempt;
+            var attemptGate = new object();
+            var attemptActive = true;
+            void EndAttempt()
+            {
+                lock (attemptGate) attemptActive = false;
+            }
             using var stallTimer = _time.CreateTimer(
                 _ =>
                 {
                     try
                     {
-                        if (ElapsedMs() - Interlocked.Read(ref lastProgressMs) >= _stallTimeout.TotalMilliseconds)
+                        lock (attemptGate)
                         {
-                            LogStalled(productId, fileName, attemptNumber, (int)_stallTimeout.TotalMilliseconds);
-                            reporter.Stalled();
-                            attemptCts.Cancel();
+                            if (attemptActive && ElapsedMs() - Interlocked.Read(ref lastProgressMs) >= _stallTimeout.TotalMilliseconds)
+                            {
+                                LogStalled(productId, fileName, attemptNumber, (int)_stallTimeout.TotalMilliseconds);
+                                reporter.Stalled();
+                                attemptCts.Cancel();
+                            }
                         }
                     }
                     catch
@@ -127,9 +136,10 @@ internal sealed partial class FileFetcher
                 var progress = new SyncProgress<(long bytesDownloaded, long totalBytes)>(p =>
                     ReportProgress(p.bytesDownloaded, p.totalBytes));
 
-                if (File.Exists(destinationPath)
+                var usedDelta = File.Exists(destinationPath)
                     && !string.IsNullOrWhiteSpace(file.Entry.BlockmapUrl)
-                    && !string.IsNullOrWhiteSpace(file.Entry.BlockmapCabFileDigest))
+                    && !string.IsNullOrWhiteSpace(file.Entry.BlockmapCabFileDigest);
+                if (usedDelta)
                 {
                     await DeltaDownloadHelper
                         .ApplyDeltaUsingBlockmapAsync(
@@ -155,8 +165,18 @@ internal sealed partial class FileFetcher
                 if (cancellationToken.IsCancellationRequested)
                     return new(PackageDownloadOutcome.Cancelled);
 
-                // A file that doesn't match its published digest is retried, never reported as fetched.
-                if (!await FileHash.MatchesAsync(destinationPath, file.ExpectedHash, KeepAlive, attemptToken).ConfigureAwait(false))
+                var verified = await FileHash.MatchesAsync(destinationPath, file.ExpectedHash, KeepAlive, attemptToken).ConfigureAwait(false);
+                if (!verified && usedDelta)
+                {
+                    // A valid-looking map can match stale local bytes, including every block.
+                    // Reusing it on every retry would never fetch the independent package payload.
+                    await DeltaDownloadHelper.DownloadToFileAsync(s_http, file.Entry.Url, destinationPath, attemptToken, progress)
+                        .ConfigureAwait(false);
+                    verified = await FileHash.MatchesAsync(destinationPath, file.ExpectedHash, KeepAlive, attemptToken).ConfigureAwait(false);
+                }
+
+                // A full payload that doesn't match its published digest is retried, never accepted.
+                if (!verified)
                     throw new PackageDownloadException(
                         PackageDownloadFailure.HashMismatch,
                         $"'{fileName}' doesn't match its published hash.");
@@ -172,6 +192,7 @@ internal sealed partial class FileFetcher
                     and not System.Net.HttpStatusCode.RequestTimeout and not System.Net.HttpStatusCode.TooManyRequests })
             {
                 // The attempt is over: its stall timer must not fire during the backoff.
+                EndAttempt();
                 stallTimer.Dispose();
                 var delay = RetryDelay(ex, attempt, _maxBackoff, _time.GetUtcNow());
                 LogRetrying(ex, productId, fileName, attempt, _maxAttempts, (int)delay.TotalMilliseconds);
@@ -194,6 +215,11 @@ internal sealed partial class FileFetcher
                     ex is OperationCanceledException
                         ? new PackageDownloadException(PackageDownloadFailure.Stalled, "The download stalled.")
                         : ex);
+            }
+            finally
+            {
+                // Dispose alone does not wait for an already queued timer callback.
+                EndAttempt();
             }
         }
 

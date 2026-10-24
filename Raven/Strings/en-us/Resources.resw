@@ -1047,4 +1047,10 @@ You can enable it by turning on Developer Mode in Windows Settings.</value>
   <data name="Settings_UpdaterReleasePage.Content" xml:space="preserve">
     <value>Open release page</value>
   </data>
+  <data name="Settings_RestartErrorTitle" xml:space="preserve">
+    <value>Unable to restart</value>
+  </data>
+  <data name="Settings_RestartFailedContent" xml:space="preserve">
+    <value>Raven could not restart automatically. Close and reopen Raven to apply your changes.</value>
+  </data>
 </root>
