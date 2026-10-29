@@ -223,6 +223,7 @@ public sealed partial class DownloadManagerService : IDownloadRecordStore, IDisp
                 _items.Add(item.ProductId, item);
             }
             item.WasDownloadOnly = request.DownloadOnly;
+            item.VersionTarget = request.VersionTarget;
             item.IsFromUpdateFlow = isFromUpdateFlow;
             item.IgnoreDependencyFilter = request.IgnoreDependencyFilter;
             item.InstallDependenciesSeparately = request.Install.InstallDependenciesSeparately;

@@ -1,3 +1,5 @@
+using Raven.Models;
+
 namespace Raven.Contracts.Services;
 
 /// <summary>Shows dialogs over the main window, so view models never touch a XamlRoot.</summary>
@@ -8,6 +10,9 @@ public interface IDialogService
     Task ShowLicenseAsync();
 
     Task ShowMessageAsync(string title, string message);
+
+    /// <summary>Chooses a Store build; null means the dialog was cancelled.</summary>
+    Task<PackageVersionTarget?> SelectVersionAsync(string appTitle, IReadOnlyList<VersionChoice> choices, PackageVersionTarget? selected);
 
     /// <param name="isDestructive">Make Close the default button, so Enter doesn't confirm.</param>
     /// <returns>True when the user chose the primary button.</returns>

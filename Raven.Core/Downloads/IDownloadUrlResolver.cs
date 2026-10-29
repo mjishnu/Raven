@@ -8,9 +8,20 @@ public sealed record DownloadUrlResolution(FileEntry? Entry, DownloadUrlFailureR
     public static DownloadUrlResolution Fail(DownloadUrlFailureReason failure) => new(null, failure);
 }
 
+/// <summary>Available versions with an automatically chosen compatible build each; the automatic Latest is first.</summary>
+public sealed record VersionListResult(IReadOnlyList<PackageVersionTarget> Versions, DownloadUrlFailureReason? Failure = null);
+
 /// <summary>Resolves the download URLs for a Store product.</summary>
 public interface IDownloadUrlResolver
 {
+    Task<VersionListResult> GetVersionsAsync(
+        string productId,
+        InstallerType installerType,
+        Market market,
+        Lang language,
+        CancellationToken cancellationToken = default
+    );
+
     /// <param name="archRid">The architecture to resolve; null means the user's preferred one.</param>
     Task<DownloadUrlResolution> ResolveAsync(
         string productId,
@@ -19,6 +30,7 @@ public interface IDownloadUrlResolver
         Lang language,
         bool ignoreDependencyFilter = false,
         string? archRid = null,
+        PackageVersionTarget? versionTarget = null,
         CancellationToken cancellationToken = default
     );
 }

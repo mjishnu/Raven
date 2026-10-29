@@ -16,6 +16,17 @@ internal sealed class FakeResolver : IDownloadUrlResolver
     public Action? OnResolve { get; set; }
     public bool WasCalled { get; private set; }
     public string? LastArchRid { get; private set; }
+    public PackageVersionTarget? LastVersionTarget { get; private set; }
+    public VersionListResult VersionsResult { get; set; } = new([]);
+    public Func<Task<VersionListResult>>? OnGetVersions { get; set; }
+
+    public Task<VersionListResult> GetVersionsAsync(
+        string productId,
+        InstallerType installerType,
+        Market market,
+        Lang language,
+        CancellationToken cancellationToken = default
+    ) => OnGetVersions?.Invoke() ?? Task.FromResult(VersionsResult);
     public CancellationToken LastToken { get; private set; }
     public bool LastIgnoreDependencyFilter { get; private set; }
     public int Calls { get; private set; }
@@ -28,6 +39,7 @@ internal sealed class FakeResolver : IDownloadUrlResolver
         Lang language,
         bool ignoreDependencyFilter = false,
         string? archRid = null,
+        PackageVersionTarget? versionTarget = null,
         CancellationToken cancellationToken = default
     )
     {
@@ -37,6 +49,7 @@ internal sealed class FakeResolver : IDownloadUrlResolver
         LastToken = cancellationToken;
         LastIgnoreDependencyFilter = ignoreDependencyFilter;
         LastArchRid = archRid;
+        LastVersionTarget = versionTarget;
         OnResolve?.Invoke();
         if (productId == ThrowForProduct)
             throw new IOException("Product lookup failed");

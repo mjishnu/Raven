@@ -116,9 +116,11 @@ public sealed class PersistentListStoreTests : IDisposable
 
         var expected = JsonNode.Parse(TodaysDownloadsJson)!;
         expected[0]!.AsObject().Remove("StoreVersion"); // R2.3 removes this obsolete field.
-        Assert.Equal(
-            expected.ToJsonString(),
-            JsonNode.Parse(await File.ReadAllTextAsync(FilePath, TestContext.Current.CancellationToken))!.ToJsonString());
+        var actual = JsonNode.Parse(await File.ReadAllTextAsync(FilePath, TestContext.Current.CancellationToken))!;
+        Assert.True(actual[0]!.AsObject().TryGetPropertyValue("VersionTarget", out var target));
+        Assert.Null(target); // Legacy jobs stay automatic; this is the one newly persisted field.
+        actual[0]!.AsObject().Remove("VersionTarget");
+        Assert.Equal(expected.ToJsonString(), actual.ToJsonString());
     }
 
     [Fact]

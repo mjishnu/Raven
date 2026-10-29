@@ -77,6 +77,8 @@ public class StartupTasksTests
         public Task CheckForAppUpdatesOnStartupAsync() { UpdateChecks++; return Task.CompletedTask; }
         public Task ShowAppUpdatesAsync() => Task.CompletedTask;
         public Task ShowLicenseAsync() => Task.CompletedTask;
+        public Task<PackageVersionTarget?> SelectVersionAsync(string appTitle, IReadOnlyList<Raven.Models.VersionChoice> choices, PackageVersionTarget? selected) =>
+            Task.FromResult<PackageVersionTarget?>(null);
         public Task ShowMessageAsync(string title, string message) { Messages++; return Task.CompletedTask; }
         public Task ShowInstallErrorAsync(Exception error) => Task.CompletedTask;
         public Task<bool> AskDownloadRetryAsync(Exception error) => Task.FromResult(false);

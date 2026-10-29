@@ -4,6 +4,7 @@ using Raven.Core.Packages;
 using Raven.Core.Platform;
 using Raven.Core.Settings;
 using StoreListings.Library;
+using UnpackagedInstaller = (string InstallerUrl, string FileName, string InstallerSwitches, string Version, string InstallerSha256, string architecture, string locale);
 
 namespace Raven.Core.Updates;
 
@@ -44,11 +45,8 @@ public sealed partial class Fe3CatalogClient : IStoreVersionLookup
     }
 
     internal sealed record UnpackagedSelectionContext(
-        string InstallerUrl,
-        string FileName,
-        string Version,
-        string InstallerSha256,
-        string Architecture
+        IReadOnlyList<UnpackagedInstaller> Candidates,
+        IReadOnlyList<UnpackagedInstaller> Installers
     );
 
     private static FE3OSArch GetOsArch(string archRid) =>
@@ -270,28 +268,29 @@ public sealed partial class Fe3CatalogClient : IStoreVersionLookup
             return Fe3Result<UnpackagedSelectionContext>.Fail(failure);
         }
 
-        var bestCandidate = ArchSelection.OrderCandidatesByVersionAndArch(
-            FilterByLocale(unpackagedResult.Value, language, market),
+        return CreateUnpackagedSelectionContext(unpackagedResult.Value, resolvedArchRid, language, market);
+    }
+
+    internal static Fe3Result<UnpackagedSelectionContext> CreateUnpackagedSelectionContext(
+        IReadOnlyList<UnpackagedInstaller> installers,
+        string archRid,
+        Lang language,
+        Market market
+    )
+    {
+        // Locale preferences must only compete among compatible installers.
+        var compatible = ArchSelection.OrderCandidatesByVersionAndArch(
+            installers,
             i => i.architecture,
             i => StoreListings.Library.Version.TryParse(i.Version, null, out var v) ? v : default,
-            resolvedArchRid,
+            archRid,
             isPackaged: false
-        ).FirstOrDefault();
+        ).ToList();
+        var candidates = FilterByLocale(compatible, language, market).ToList();
 
-        if (!string.IsNullOrEmpty(bestCandidate.InstallerUrl))
-        {
-            return Fe3Result<UnpackagedSelectionContext>.Ok(
-                new UnpackagedSelectionContext(
-                    bestCandidate.InstallerUrl,
-                    bestCandidate.FileName,
-                    bestCandidate.Version,
-                    bestCandidate.InstallerSha256,
-                    bestCandidate.architecture
-                )
-            );
-        }
-
-        return Fe3Result<UnpackagedSelectionContext>.Fail(DownloadUrlFailureReason.ArchitectureIncompatible);
+        // An exact target may still exist outside today's locale-filtered candidates.
+        // Leave empty-list handling to the automatic resolver and version listing.
+        return Fe3Result<UnpackagedSelectionContext>.Ok(new(candidates, installers));
     }
 
     internal static DownloadUrlFailureReason? ClassifyUnpackagedLookup<T>(Result<List<T>> result) =>

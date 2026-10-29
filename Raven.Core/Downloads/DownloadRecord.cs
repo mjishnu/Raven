@@ -19,6 +19,7 @@ public sealed record DownloadRecord
     public List<DownloadedFile> DownloadedFiles { get; init; } = [];
     public InstallerType InstallerType { get; init; }
     public bool WasDownloadOnly { get; init; }
+    public PackageVersionTarget? VersionTarget { get; init; }
     public bool IgnoreDependencyFilter { get; init; }
     public bool InstallDependenciesSeparately { get; init; }
     public string? PackageFamilyName { get; init; }

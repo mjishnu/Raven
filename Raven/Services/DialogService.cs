@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Raven.Contracts.Services;
 using Raven.Helpers;
+using Raven.Models;
 using Raven.ViewModels;
 using Raven.Views.Dialogs;
 
@@ -58,6 +59,26 @@ public sealed class DialogService(AppUpdateService appUpdates, UpdateDialogViewM
         dialog.DefaultButton = isDestructive ? ContentDialogButton.Close : ContentDialogButton.Primary;
         return await ShowAsync(dialog) == ContentDialogResult.Primary;
     }
+
+    public Task<PackageVersionTarget?> SelectVersionAsync(
+        string appTitle,
+        IReadOnlyList<VersionChoice> choices,
+        PackageVersionTarget? selected) => dialogs.RunAsync<PackageVersionTarget?>(async () =>
+    {
+        if (choices.Count == 0)
+            return null;
+
+        var content = new VersionSelectionContent(choices, selected, localizer);
+        var dialog = CreateDialog(
+            localizer.Format("AppPage_Version_DialogTitle", appTitle),
+            content,
+            localizer.Get("AppPage_Version_Cancel"));
+        dialog.PrimaryButtonText = localizer.Get("AppPage_Version_Select");
+        dialog.DefaultButton = ContentDialogButton.Primary;
+        if (window.Window.Content is FrameworkElement root)
+            dialog.RequestedTheme = root.ActualTheme;
+        return await dialog.ShowAsync() == ContentDialogResult.Primary ? content.SelectedVersion : null;
+    });
 
     public Task<bool> AskDownloadRetryAsync(Exception error) => ConfirmAsync(
         localizer.Get("AppPage_Error_DownloadFailedTitle"),

@@ -1051,4 +1051,49 @@ A Windows beállításokban a Fejlesztői mód bekapcsolásával engedélyezheti
   <data name="Settings_RestartFailedContent" xml:space="preserve">
     <value>A Raven nem tudott automatikusan újraindulni. A módosítások alkalmazásához zárja be, majd nyissa meg újra a Ravent.</value>
   </data>
+  <data name="AppPage_Version_SelectMenu.Text" xml:space="preserve">
+    <value>Verzió kiválasztása</value>
+  </data>
+  <data name="AppPage_Version_DialogTitle" xml:space="preserve">
+    <value>{0} verziójának kiválasztása</value>
+  </data>
+  <data name="AppPage_Version_Subtitle" xml:space="preserve">
+    <value>Válasszon verziót a következő telepítéshez vagy letöltéshez.</value>
+  </data>
+  <data name="AppPage_Version_Footnote" xml:space="preserve">
+    <value>Csak az Áruházban jelenleg elérhető verziók láthatók. A választás az oldal elhagyásakor visszaáll.</value>
+  </data>
+  <data name="AppPage_Version_Select" xml:space="preserve">
+    <value>Verzió használata</value>
+  </data>
+  <data name="AppPage_Version_Cancel" xml:space="preserve">
+    <value>Mégse</value>
+  </data>
+  <data name="AppPage_Version_Latest" xml:space="preserve">
+    <value>Legújabb</value>
+  </data>
+  <data name="AppPage_Version_Native" xml:space="preserve">
+    <value>Natív</value>
+  </data>
+  <data name="AppPage_Version_Compatible" xml:space="preserve">
+    <value>Kompatibilis</value>
+  </data>
+  <data name="AppPage_Version_Universal" xml:space="preserve">
+    <value>Univerzális</value>
+  </data>
+  <data name="AppPage_Version_SummaryFormat" xml:space="preserve">
+    <value>Kiválasztott verzió: {0}</value>
+  </data>
+  <data name="AppPage_Version_Change.Content" xml:space="preserve">
+    <value>Módosítás</value>
+  </data>
+  <data name="AppPage_Version_UseLatest.Content" xml:space="preserve">
+    <value>Legújabb használata</value>
+  </data>
+  <data name="AppPage_Version_Unavailable" xml:space="preserve">
+    <value>A kiválasztott verzió már nem érhető el az Áruházban. Válasszon másik verziót, vagy használja a legújabbat.</value>
+  </data>
+  <data name="AppPage_Version_ListName" xml:space="preserve">
+    <value>Elérhető verziók</value>
+  </data>
 </root>

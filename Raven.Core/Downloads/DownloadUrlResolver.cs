@@ -5,6 +5,7 @@ using Raven.Core.Platform;
 using Raven.Core.Settings;
 using Raven.Core.Updates;
 using StoreListings.Library;
+using UnpackagedInstaller = (string InstallerUrl, string FileName, string InstallerSwitches, string Version, string InstallerSha256, string architecture, string locale);
 
 namespace Raven.Core.Downloads;
 
@@ -32,6 +33,9 @@ public enum DownloadUrlFailureReason
 
     /// <summary>The product uses an installer type Raven does not support.</summary>
     UnsupportedInstallerType,
+
+    /// <summary>The explicitly chosen build is no longer offered by the Store.</summary>
+    SelectedVersionUnavailable,
 }
 
 /// <summary>
@@ -170,6 +174,41 @@ public sealed class DownloadUrlResolver : IDownloadUrlResolver
             .Distinct()
             .ToList();
 
+    public async Task<VersionListResult> GetVersionsAsync(
+        string productId,
+        InstallerType installerType,
+        Market market,
+        Lang language,
+        CancellationToken cancellationToken = default
+    )
+    {
+        switch (installerType)
+        {
+            case InstallerType.Packaged:
+                var packaged = await _fe3.GetPackagedSelectionContextAsync(
+                    productId,
+                    new Fe3QueryOptions(market, language, _architecture.SelectedArchRid, _prefetch.TryGet(productId, market, language)),
+                    cancellationToken
+                ).ConfigureAwait(false);
+                return packaged.Value is { } packagedContext
+                    ? GetPackagedVersions(packagedContext)
+                    : new([], packaged.Failure);
+
+            case InstallerType.Unpackaged:
+                var unpackaged = await _fe3.GetUnpackagedSelectionContextAsync(
+                    productId,
+                    new Fe3QueryOptions(market, language, _architecture.SelectedArchRid),
+                    cancellationToken
+                ).ConfigureAwait(false);
+                return unpackaged.Value is { } unpackagedContext
+                    ? GetUnpackagedVersions(unpackagedContext)
+                    : new([], unpackaged.Failure);
+
+            default:
+                return new([], DownloadUrlFailureReason.UnsupportedInstallerType);
+        }
+    }
+
     public async Task<DownloadUrlResolution> ResolveAsync(
         string productId,
         InstallerType installerType,
@@ -177,6 +216,7 @@ public sealed class DownloadUrlResolver : IDownloadUrlResolver
         Lang language,
         bool ignoreDependencyFilter = false,
         string? archRid = null,
+        PackageVersionTarget? versionTarget = null,
         CancellationToken cancellationToken = default
     )
     {
@@ -253,68 +293,19 @@ public sealed class DownloadUrlResolver : IDownloadUrlResolver
                         );
                     }
 
-                    var orderedCandidates = ArchSelection.OrderCandidatesByVersionAndArch(
-                        selectionContext.Candidates,
-                        c => c.FileName ?? c.PackageIdentityName,
-                        c => c.Version,
-                        selectionContext.ArchRid,
-                        isPackaged: true
-                    ).ToList();
-
-                    if (orderedCandidates.Count == 0)
-                    {
-                        return Fail(DownloadUrlFailureReason.ArchitectureIncompatible);
-                    }
-
-                    foreach (var main in orderedCandidates)
-                    {
-                        var arch = ArchSelection.ParseArchString(main.FileName ?? main.PackageIdentityName, isPackaged: true);
-                        var depArch = arch == "neutral" ? selectionContext.ArchRid : arch;
-
-                        // Walk the FE3 bundle tree for this build's framework leaves (every
-                        // architecture variant Microsoft bundled with it).
-                        var bundledDeps = selectionContext.SyncResponse.ResolveDependencies(main);
-
-                        if (bundledDeps.Count == 0)
-                        {
-                            _logger.LogWarning(
-                                "FE3 bundle tree returned no dependencies | ProductId={ProductId} | Main={FileName} | Version={Version}",
-                                productId,
-                                main.FileName,
-                                main.Version
-                            );
-                        }
-
-                        var requiredDepUpdates = SelectDependencyUpdates(
-                            bundledDeps,
-                            depArch,
-                            includeAllSupportedArchs: ignoreDependencyFilter
-                        );
-
-                        // Get url for all dependencies of this build. Each ResolveDownloadEntry
-                        // is an independent FE3 POST (no shared mutable state), so run them
-                        // concurrently — saves one round trip per dependency beyond the first.
-                        var depResults = await Task.WhenAll(
-                            requiredDepUpdates.Select(depUpdate =>
-                                ResolveDownloadEntry(depUpdate, Array.Empty<FileEntry>())
-                            )
-                        ).ConfigureAwait(false);
-
-                        if (depResults.Any(r => r is null))
-                            continue; // A dependency URL failed; try the next candidate.
-
-                        var depEntries = depResults.Select(r => r!).ToList();
-
-                        // Get url for the main file.
-                        var mainEntry = await ResolveDownloadEntry(main, depEntries).ConfigureAwait(false);
-
-                        if (mainEntry is null)
-                            continue; // Main URL failed; try the next candidate.
-
-                        return new DownloadUrlResolution(mainEntry);
-                    }
-
-                    return Fail(DownloadUrlFailureReason.DownloadInfoUnavailable);
+                    var resolution = await ResolvePackagedAsync(
+                        selectionContext,
+                        ignoreDependencyFilter,
+                        versionTarget,
+                        ResolveDownloadEntry,
+                        main => _logger.LogWarning(
+                            "FE3 bundle tree returned no dependencies | ProductId={ProductId} | Main={FileName} | Version={Version}",
+                            productId,
+                            main.FileName,
+                            main.Version
+                        )
+                    ).ConfigureAwait(false);
+                    return resolution.Failure is { } failure ? Fail(failure) : resolution;
                 }
             case InstallerType.Unpackaged:
                 {
@@ -326,19 +317,146 @@ public sealed class DownloadUrlResolver : IDownloadUrlResolver
 
                     if (context.Value is not { } selectionContext)
                     {
-                        return Fail(context.Failure);
+                        return Fail(versionTarget is not null && context.Failure == DownloadUrlFailureReason.NoInstallerAvailable
+                            ? DownloadUrlFailureReason.SelectedVersionUnavailable : context.Failure);
                     }
 
-                    return new DownloadUrlResolution(new FileEntry(
-                        FileName: selectionContext.FileName,
-                        Url: selectionContext.InstallerUrl,
-                        Dependencies: Array.Empty<FileEntry>(),
-                        Sha256: selectionContext.InstallerSha256
-                    ));
+                    return ResolveUnpackaged(selectionContext, versionTarget);
                 }
 
             default:
                 return Fail(DownloadUrlFailureReason.UnsupportedInstallerType);
         }
+    }
+
+    private static IReadOnlyList<FE3Handler.SyncUpdatesResponse.Update> GetPackagedCandidates(
+        Fe3CatalogClient.PackagedSelectionContext context,
+        IEnumerable<FE3Handler.SyncUpdatesResponse.Update>? candidates = null
+    ) => ArchSelection.OrderCandidatesByVersionAndArch(
+        candidates ?? context.Candidates,
+        c => c.FileName ?? c.PackageIdentityName,
+        c => c.Version,
+        context.ArchRid,
+        isPackaged: true
+    ).ToList();
+
+    private static IReadOnlyList<UnpackagedInstaller> GetUnpackagedCandidates(
+        Fe3CatalogClient.UnpackagedSelectionContext context
+    ) => context.Candidates;
+
+    internal static VersionListResult GetPackagedVersions(Fe3CatalogClient.PackagedSelectionContext context)
+    {
+        var versions = GetPackagedCandidates(context)
+            .GroupBy(candidate => candidate.Version)
+            // Keep Latest identical to automatic resolution; older versions choose their own best architecture.
+            .Select((group, index) => index == 0 ? group.First() : GetPackagedCandidates(context, group)[0])
+            .Select(c => new PackageVersionTarget(
+                c.UpdateID,
+                c.Version.ToString(),
+                ArchSelection.ParseArchString(c.FileName ?? c.PackageIdentityName, isPackaged: true),
+                c.FileName ?? c.PackageIdentityName
+            ))
+            .DistinctBy(v => v.Id, StringComparer.Ordinal)
+            .ToList();
+        return new(versions, versions.Count == 0 ? DownloadUrlFailureReason.ArchitectureIncompatible : null);
+    }
+
+    internal static VersionListResult GetUnpackagedVersions(Fe3CatalogClient.UnpackagedSelectionContext context)
+    {
+        var versions = GetUnpackagedCandidates(context)
+            .Select(ToVersionTarget)
+            .DistinctBy(v => v.Version, StringComparer.Ordinal)
+            .ToList();
+        return new(versions, versions.Count == 0 ? DownloadUrlFailureReason.ArchitectureIncompatible : null);
+    }
+
+    private static PackageVersionTarget ToVersionTarget(UnpackagedInstaller installer) =>
+        new(
+            $"{installer.Version}|{installer.architecture}|{installer.locale}|{installer.FileName}",
+            installer.Version,
+            string.Equals(installer.architecture, "neutral", StringComparison.OrdinalIgnoreCase)
+                ? "neutral"
+                : ArchSelection.ParseArchString(installer.architecture, isPackaged: false),
+            installer.FileName
+        );
+
+    internal static async Task<DownloadUrlResolution> ResolvePackagedAsync(
+        Fe3CatalogClient.PackagedSelectionContext context,
+        bool ignoreDependencyFilter,
+        PackageVersionTarget? versionTarget,
+        Func<FE3Handler.SyncUpdatesResponse.Update, IReadOnlyList<FileEntry>, Task<FileEntry?>> resolveEntry,
+        Action<FE3Handler.SyncUpdatesResponse.Update>? missingDependencies = null
+    )
+    {
+        var candidates = GetPackagedCandidates(context);
+        if (versionTarget is not null)
+        {
+            var selected = candidates.FirstOrDefault(c => c.UpdateID == versionTarget.Id);
+            if (selected is null)
+                return DownloadUrlResolution.Fail(DownloadUrlFailureReason.SelectedVersionUnavailable);
+            candidates = [selected];
+        }
+
+        if (candidates.Count == 0)
+            return DownloadUrlResolution.Fail(DownloadUrlFailureReason.ArchitectureIncompatible);
+
+        foreach (var main in candidates)
+        {
+            var arch = ArchSelection.ParseArchString(main.FileName ?? main.PackageIdentityName, isPackaged: true);
+            var depArch = arch == "neutral" ? context.ArchRid : arch;
+            var bundledDeps = context.SyncResponse.ResolveDependencies(main);
+            if (bundledDeps.Count == 0)
+                missingDependencies?.Invoke(main);
+
+            var requiredDepUpdates = SelectDependencyUpdates(bundledDeps, depArch, ignoreDependencyFilter);
+            var depResults = await Task.WhenAll(
+                requiredDepUpdates.Select(dep => resolveEntry(dep, Array.Empty<FileEntry>()))
+            ).ConfigureAwait(false);
+            if (depResults.Any(r => r is null))
+            {
+                if (versionTarget is not null)
+                    return DownloadUrlResolution.Fail(DownloadUrlFailureReason.DownloadInfoUnavailable);
+                continue;
+            }
+
+            var mainEntry = await resolveEntry(main, depResults.Select(r => r!).ToList()).ConfigureAwait(false);
+            if (mainEntry is not null)
+                return new DownloadUrlResolution(mainEntry);
+        }
+
+        return DownloadUrlResolution.Fail(DownloadUrlFailureReason.DownloadInfoUnavailable);
+    }
+
+    internal static DownloadUrlResolution ResolveUnpackaged(
+        Fe3CatalogClient.UnpackagedSelectionContext context,
+        PackageVersionTarget? versionTarget
+    )
+    {
+        UnpackagedInstaller installer;
+        if (versionTarget is null)
+        {
+            var candidates = GetUnpackagedCandidates(context);
+            if (candidates.Count == 0 || string.IsNullOrEmpty(candidates[0].InstallerUrl))
+                return DownloadUrlResolution.Fail(DownloadUrlFailureReason.ArchitectureIncompatible);
+            installer = candidates[0];
+        }
+        else
+        {
+            var selected = context.Installers
+                .Where(i => ToVersionTarget(i).Id == versionTarget.Id)
+                .Select(i => (UnpackagedInstaller?)i)
+                .FirstOrDefault();
+            if (selected is null)
+                return DownloadUrlResolution.Fail(DownloadUrlFailureReason.SelectedVersionUnavailable);
+            installer = selected.Value;
+            if (string.IsNullOrEmpty(installer.InstallerUrl))
+                return DownloadUrlResolution.Fail(DownloadUrlFailureReason.DownloadInfoUnavailable);
+        }
+        return new(new FileEntry(
+            FileName: installer.FileName,
+            Url: installer.InstallerUrl,
+            Dependencies: Array.Empty<FileEntry>(),
+            Sha256: installer.InstallerSha256
+        ));
     }
 }

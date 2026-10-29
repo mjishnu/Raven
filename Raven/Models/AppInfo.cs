@@ -21,13 +21,18 @@ public partial class AppInfo : ObservableObject
     {
         Logo = logo;
         Screenshots = screenshots;
-        LastUpdated = lastUpdated;
-        Version = version;
+        SetVersionDetails(version, lastUpdated, size);
         Title = title;
         PublisherName = publisherName;
         Description = description;
         Rating = rating;
         RatingCount = FormatRatingCount(ratingCount);
+    }
+
+    public void SetVersionDetails(string? version, string? lastUpdated, long? size)
+    {
+        Version = version;
+        LastUpdated = lastUpdated;
         Size = FormatSize(size);
     }
 

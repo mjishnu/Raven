@@ -196,9 +196,15 @@
                                             Style="{StaticResource CheckBoxToggleMenuFlyoutItemStyle}" />
                                         <MenuFlyoutSeparator />
                                         <!--  Button-style item: custom template removes icon column, centers text  -->
+                                        <MenuFlyoutItem
+                                            x:Uid="AppPage_Version_SelectMenu"
+                                            AutomationProperties.AutomationId="SelectVersion"
+                                            Command="{x:Bind ViewModel.SelectVersionCommand}"
+                                            Style="{StaticResource CenteredMenuFlyoutItemStyle}" />
                                         <MenuFlyoutItem x:Name="CheckUpdates"
                                             x:Uid="AppPage_CheckUpdates"
                                             Command="{x:Bind ViewModel.CheckForUpdatesCommand}"
+                                            Visibility="{x:Bind ViewModel.HasSelectedVersion, Mode=OneWay, Converter={StaticResource InverseBoolToVisibilityConverter}}"
                                             Style="{StaticResource CenteredMenuFlyoutItemStyle}" />
                                     </MenuFlyout>
                                 </Button.Flyout>
@@ -221,84 +227,92 @@
                                 TextWrapping="Wrap" />
                         </Grid>
                     </StackPanel>
-                    <!--  install/open/update button + share button  -->
-                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource ControlContentSpacing}">
-                        <SplitButton
-                            x:Name="InstallButton"
-                            Height="40"
-                            MinWidth="120"
-                            Background="{ThemeResource AccentFillColorDefaultBrush}"
-                            Command="{x:Bind ViewModel.PrimaryActionCommand}"
-                            Content="{x:Bind ViewModel.PrimaryActionText, Mode=OneWay}"
-                            FontSize="16"
-                            Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"
-                            Visibility="{x:Bind ViewModel.IsIdle, Mode=OneWay}">
-                            <SplitButton.Flyout>
-                                <MenuFlyout
-                                    x:Name="InstallButtonFlyout"
-                                    FlyoutBase.ShouldConstrainToRootBounds="True"
-                                    Opening="InstallButtonFlyout_Opening" />
-                            </SplitButton.Flyout>
-                        </SplitButton>
-                        <Button x:Name="ShareBtn"
-                            x:Uid="AppPage_ShareBtn"
-                            Width="32"
-                            Height="32"
-                            MinWidth="32"
-                            MinHeight="32"
-                            Padding="0"
-                            HorizontalContentAlignment="Center"
-                            VerticalContentAlignment="Center"
-                            Background="Transparent"
-                            BorderThickness="0"
-                            PointerEntered="ShareButton_PointerEntered"
-                            Visibility="{x:Bind ViewModel.IsIdle, Mode=OneWay}">
-                            <FontIcon
-                                x:Name="ShareButtonIcon"
-                                FontFamily="{StaticResource SymbolThemeFontFamily}"
+                    <!--  Idle actions and selected-version caption  -->
+                    <StackPanel Visibility="{x:Bind ViewModel.IsIdle, Mode=OneWay}">
+                        <StackPanel Orientation="Horizontal" Spacing="{StaticResource ControlContentSpacing}">
+                            <SplitButton
+                                x:Name="InstallButton"
+                                Height="40"
+                                MinWidth="120"
+                                Background="{ThemeResource AccentFillColorDefaultBrush}"
+                                Command="{x:Bind ViewModel.PrimaryActionCommand}"
+                                Content="{x:Bind ViewModel.PrimaryActionText, Mode=OneWay}"
                                 FontSize="16"
-                                Glyph="&#xE72D;" />
-                            <Button.Flyout>
-                                <MenuFlyout
-                                    x:Name="ShareMenuFlyout"
-                                    FlyoutBase.ShouldConstrainToRootBounds="True"
-                                    Opening="ShareMenuFlyout_Opening"
-                                    Placement="BottomEdgeAlignedLeft">
-                                    <MenuFlyout.MenuFlyoutPresenterStyle>
-                                        <Style TargetType="MenuFlyoutPresenter">
-                                            <Setter Property="Background" Value="{ThemeResource AcrylicBackgroundFillColorDefaultBrush}" />
-                                        </Style>
-                                    </MenuFlyout.MenuFlyoutPresenterStyle>
-                                    <MenuFlyoutItem
-                                        x:Name="CopyStoreLinkMenuItem"
-                                        x:Uid="AppPage_Share_CopyLink"
-                                        MinHeight="36"
-                                        Click="CopyStoreLinkMenuItem_Click">
-                                        <MenuFlyoutItem.Icon>
-                                            <FontIcon FontFamily="{StaticResource SymbolThemeFontFamily}" Glyph="&#xE71B;" />
-                                        </MenuFlyoutItem.Icon>
-                                    </MenuFlyoutItem>
-                                    <MenuFlyoutItem
-                                        x:Name="CopyProductIdMenuItem"
-                                        x:Uid="AppPage_Share_CopyProductId"
-                                        MinHeight="36"
-                                        Click="CopyProductIdMenuItem_Click">
-                                        <MenuFlyoutItem.Icon>
-                                            <FontIcon FontFamily="{StaticResource SymbolThemeFontFamily}" Glyph="&#xE8EC;" />
-                                        </MenuFlyoutItem.Icon>
-                                    </MenuFlyoutItem>
-                                    <MenuFlyoutItem
-                                        x:Name="CopyPackageFamilyNameMenuItem"
-                                        x:Uid="AppPage_Share_CopyPackageFamilyName"
-                                        MinHeight="36"
-                                        Click="CopyPackageFamilyNameMenuItem_Click">
-                                        <MenuFlyoutItem.Icon>
-                                            <FontIcon FontFamily="{StaticResource SymbolThemeFontFamily}" Glyph="&#xECAA;" />
-                                        </MenuFlyoutItem.Icon>
-                                    </MenuFlyoutItem>
-                                </MenuFlyout>
-                            </Button.Flyout>
-                        </Button>
+                                Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}">
+                                <SplitButton.Flyout>
+                                    <MenuFlyout
+                                        x:Name="InstallButtonFlyout"
+                                        FlyoutBase.ShouldConstrainToRootBounds="True"
+                                        Opening="InstallButtonFlyout_Opening" />
+                                </SplitButton.Flyout>
+                            </SplitButton>
+                            <Button x:Name="ShareBtn"
+                                x:Uid="AppPage_ShareBtn"
+                                Width="32"
+                                Height="32"
+                                MinWidth="32"
+                                MinHeight="32"
+                                Padding="0"
+                                HorizontalContentAlignment="Center"
+                                VerticalContentAlignment="Center"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                PointerEntered="ShareButton_PointerEntered">
+                                <FontIcon
+                                    x:Name="ShareButtonIcon"
+                                    FontFamily="{StaticResource SymbolThemeFontFamily}"
+                                    FontSize="16"
+                                    Glyph="&#xE72D;" />
+                                <Button.Flyout>
+                                    <MenuFlyout
+                                        x:Name="ShareMenuFlyout"
+                                        FlyoutBase.ShouldConstrainToRootBounds="True"
+                                        Opening="ShareMenuFlyout_Opening"
+                                        Placement="BottomEdgeAlignedLeft">
+                                        <MenuFlyout.MenuFlyoutPresenterStyle>
+                                            <Style TargetType="MenuFlyoutPresenter">
+                                                <Setter Property="Background" Value="{ThemeResource AcrylicBackgroundFillColorDefaultBrush}" />
+                                            </Style>
+                                        </MenuFlyout.MenuFlyoutPresenterStyle>
+                                        <MenuFlyoutItem
+                                            x:Name="CopyStoreLinkMenuItem"
+                                            x:Uid="AppPage_Share_CopyLink"
+                                            MinHeight="36"
+                                            Click="CopyStoreLinkMenuItem_Click">
+                                            <MenuFlyoutItem.Icon>
+                                                <FontIcon FontFamily="{StaticResource SymbolThemeFontFamily}" Glyph="&#xE71B;" />
+                                            </MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                        <MenuFlyoutItem
+                                            x:Name="CopyProductIdMenuItem"
+                                            x:Uid="AppPage_Share_CopyProductId"
+                                            MinHeight="36"
+                                            Click="CopyProductIdMenuItem_Click">
+                                            <MenuFlyoutItem.Icon>
+                                                <FontIcon FontFamily="{StaticResource SymbolThemeFontFamily}" Glyph="&#xE8EC;" />
+                                            </MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                        <MenuFlyoutItem
+                                            x:Name="CopyPackageFamilyNameMenuItem"
+                                            x:Uid="AppPage_Share_CopyPackageFamilyName"
+                                            MinHeight="36"
+                                            Click="CopyPackageFamilyNameMenuItem_Click">
+                                            <MenuFlyoutItem.Icon>
+                                                <FontIcon FontFamily="{StaticResource SymbolThemeFontFamily}" Glyph="&#xECAA;" />
+                                            </MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                    </MenuFlyout>
+                                </Button.Flyout>
+                            </Button>
+                        </StackPanel>
+                        <TextBlock
+                            Margin="0,8,0,0"
+                            AutomationProperties.AutomationId="SelectedVersionCue"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Style="{StaticResource CaptionTextBlockStyle}"
+                            Text="{x:Bind ViewModel.VersionTargetText, Mode=OneWay}"
+                            TextWrapping="Wrap"
+                            Visibility="{x:Bind ViewModel.HasVersionTarget, Mode=OneWay}" />
                     </StackPanel>
                     <!--  Progress button Section  -->
                     <Grid

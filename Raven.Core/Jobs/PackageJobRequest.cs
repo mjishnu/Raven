@@ -1,3 +1,4 @@
+using Raven.Core.Downloads;
 using Raven.Core.Installation;
 using StoreListings.Library;
 
@@ -18,5 +19,6 @@ public sealed record PackageJobRequest(
     PackageInstallOptions Install = default,
     string? ArchRid = null,
     string? Title = null,
-    string? PackageFamilyName = null
+    string? PackageFamilyName = null,
+    PackageVersionTarget? VersionTarget = null
 );

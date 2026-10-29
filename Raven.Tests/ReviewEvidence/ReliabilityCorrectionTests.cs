@@ -364,6 +364,8 @@ public sealed class ReliabilityCorrectionTests : IDisposable
         public Task ShowAppUpdatesAsync() => Task.CompletedTask;
         public Task CheckForAppUpdatesOnStartupAsync() => Task.CompletedTask;
         public Task ShowLicenseAsync() => Task.CompletedTask;
+        public Task<PackageVersionTarget?> SelectVersionAsync(string appTitle, IReadOnlyList<Raven.Models.VersionChoice> choices, PackageVersionTarget? selected) =>
+            Task.FromResult<PackageVersionTarget?>(null);
         public Task ShowMessageAsync(string title, string message) { Messages.Add(title + ": " + message); return Task.CompletedTask; }
         public Task<bool> ConfirmAsync(string title, string message, string primaryButtonText, string closeButtonText, bool isDestructive = false) => Task.FromResult(true);
         public Task<PackageInstallOptions?> AskInstallRetryAsync(Exception error, PackageInstallOptions current) => Task.FromResult<PackageInstallOptions?>(null);

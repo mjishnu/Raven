@@ -35,6 +35,7 @@ public sealed partial class AppViewModel : ObservableObject
     private readonly ILogger<AppViewModel> _logger;
     private readonly IUiDispatcher _dispatcher;
     private readonly ILocalizer _localizer;
+    private readonly IDownloadUrlResolver _resolver;
 
     // Cancels product loads and update checks when the page goes away.
     private readonly CancellationTokenSource _pageCts = new();
@@ -44,6 +45,7 @@ public sealed partial class AppViewModel : ObservableObject
     private AppActionState _actionState;
     private AppAction _naturalAction;
     private AppAction? _chosenAction;
+    private IReadOnlyList<PackageVersionTarget>? _availableVersions;
 
     // Carried from one install retry to the next, so each retry builds on the last choice.
     private PackageInstallOptions _installOptions;
@@ -60,7 +62,7 @@ public sealed partial class AppViewModel : ObservableObject
         ILocaleService locale,
         IDialogService dialogs,
         ILogger<AppViewModel> logger,
-        IUiDispatcher dispatcher, ILocalizer localizer
+        IUiDispatcher dispatcher, ILocalizer localizer, IDownloadUrlResolver resolver
     )
     {
         _catalog = catalog;
@@ -76,14 +78,16 @@ public sealed partial class AppViewModel : ObservableObject
         _logger = logger;
         _dispatcher = dispatcher;
         _localizer = localizer;
+        _resolver = resolver;
     }
 
     public AppInfo AppData { get; } = new();
 
-    [ObservableProperty]
+    [ObservableProperty, NotifyCanExecuteChangedFor(nameof(SelectVersionCommand))]
     public partial ProductData? Product { get; private set; }
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsContentVisible))]
+    [NotifyCanExecuteChangedFor(nameof(SelectVersionCommand))]
     public partial bool IsLoading { get; private set; }
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsContentVisible))]
@@ -104,7 +108,7 @@ public sealed partial class AppViewModel : ObservableObject
 
     /// <summary>The running job's item; while set, the progress line replaces the install button.</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsBusy), nameof(IsIdle))]
-    [NotifyCanExecuteChangedFor(nameof(StopCommand))]
+    [NotifyCanExecuteChangedFor(nameof(StopCommand), nameof(SelectVersionCommand))]
     public partial DownloadItem? ActiveDownload { get; private set; }
 
     public bool IsBusy => ActiveDownload is not null;
@@ -130,12 +134,97 @@ public sealed partial class AppViewModel : ObservableObject
     [ObservableProperty]
     public partial bool InstallDependenciesSeparately { get; set; }
 
+    /// <summary>A non-latest page choice; null keeps automatic Latest behavior.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSelectedVersion))]
+    [NotifyCanExecuteChangedFor(nameof(CheckForUpdatesCommand))]
+    public partial PackageVersionTarget? SelectedVersion { get; set; }
+
+    public bool HasSelectedVersion => SelectedVersion is not null;
+
+    private PackageVersionTarget? ActionVersionTarget =>
+        PrimaryAction == AppAction.Retry ? ProductDownload?.VersionTarget : SelectedVersion;
+
+    public bool HasVersionTarget => ActionVersionTarget is not null;
+
+    public string VersionTargetText => ActionVersionTarget is { } target
+        ? _localizer.Format("AppPage_Version_SummaryFormat", target.Version)
+        : string.Empty;
+
+    partial void OnSelectedVersionChanged(PackageVersionTarget? value)
+    {
+        _chosenAction = null;
+        _actionState = _actionState with { HasSelectedVersion = value is not null };
+        _naturalAction = AppActions.Natural(_actionState);
+        UpdateActionPresentation();
+        _ = RefreshActionsAsync().RunAndLog(_logger, "Refresh selected version actions");
+    }
+
+    private bool CanSelectVersion() =>
+        !_unloaded && Product is not null && !IsBusy && !IsLoading && ProductDownload?.IsActive != true;
+
+    [RelayCommand(CanExecute = nameof(CanSelectVersion))]
+    private async Task SelectVersionAsync()
+    {
+        if (!CanSelectVersion() || Product is not { } product)
+            return;
+
+        try
+        {
+            if (_availableVersions is null)
+            {
+                IsLoading = true;
+                var result = await _resolver.GetVersionsAsync(product.ProductId, product.InstallerType,
+                    _locale.Market, _locale.Language, _pageCts.Token);
+                if (_unloaded)
+                    return;
+                IsLoading = false;
+                if (result.Failure is not null || result.Versions.Count == 0)
+                {
+                    var (title, message) = ResolveFailureMessage(result.Failure ?? DownloadUrlFailureReason.NoInstallerAvailable);
+                    await _dialogs.ShowMessageAsync(title, message);
+                    return;
+                }
+                _availableVersions = result.Versions;
+            }
+
+            var choices = VersionChoice.From(_availableVersions, SystemInfo.GetSystemArchRid(), _localizer);
+            var selected = await _dialogs.SelectVersionAsync(product.Title, choices, ActionVersionTarget);
+            if (!_unloaded && ProductDownload?.IsActive != true && selected is not null)
+            {
+                var failedAttempt = _actionState.LastAttemptFailed && !_actionState.IsPendingRestart;
+                var action = PrimaryAction == AppAction.Download
+                    || (PrimaryAction == AppAction.Retry && ProductDownload?.WasDownloadOnly == true)
+                    ? AppAction.Download : AppAction.Install;
+                SelectedVersion = selected.Id == choices[0].Target.Id ? null : selected;
+                // Keep the install/download mode for a new attempt, including an explicit Latest choice.
+                if (failedAttempt)
+                    SetChosenAction(action);
+            }
+        }
+        catch (OperationCanceledException) when (_pageCts.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Version lookup failed | ProductId={ProductId}", product.ProductId);
+            IsLoading = false;
+            if (!_unloaded)
+            {
+                var (title, message) = ResolveFailureMessage(DownloadUrlFailureReason.StoreQueryFailed);
+                await _dialogs.ShowMessageAsync(title, message);
+            }
+        }
+        finally
+        {
+            IsLoading = false;
+        }
+    }
+
     private DownloadItem? ProductDownload => Product is null ? null : _downloads.GetDownload(Product.ProductId);
 
     // ── Navigation ───────────────────────────────────────────────
 
     public async Task LoadAsync(object? parameter)
     {
+        _availableVersions = null;
         AppData.SetQuickLogo(parameter is DownloadItem { LogoUrl: { } logoUrl } ? logoUrl : null);
 
         var (product, productId, installerType) = parameter switch
@@ -157,6 +246,9 @@ public sealed partial class AppViewModel : ObservableObject
     {
         _unloaded = true;
         _pageCts.Cancel();
+        _availableVersions = null;
+        SelectedVersion = null;
+        SelectVersionCommand.NotifyCanExecuteChanged();
         // Drop the subscription on the singleton-held item, or it would keep this page alive.
         ActiveDownload = null;
     }
@@ -305,25 +397,40 @@ public sealed partial class AppViewModel : ObservableObject
             WasDownloadOnly: item?.WasDownloadOnly == true,
             IsInstalled: installed,
             HasUpdate: HasUpdate(product, installedVersion),
-            IsPendingRestart: pending
+            IsPendingRestart: pending,
+            HasSelectedVersion: HasSelectedVersion
         );
         _naturalAction = AppActions.Natural(_actionState);
         if (pending && _chosenAction is not (AppAction.Open or AppAction.Download))
             _chosenAction = null;
-        ShowActions();
+        UpdateActionPresentation();
     }
 
-    private void ShowActions()
+    private void UpdateActionPresentation()
     {
         PrimaryAction = _chosenAction ?? _naturalAction;
         MenuActions = AppActions.Menu(_naturalAction, _chosenAction, _actionState);
+        var target = ActionVersionTarget;
+        AppData.SetVersionDetails(
+            target?.Version ?? Product?.Version,
+            target is null ? Product?.RevisionId : null,
+            target is null ? Product?.Size : null);
+        OnPropertyChanged(nameof(HasVersionTarget));
+        OnPropertyChanged(nameof(VersionTargetText));
     }
 
     [RelayCommand]
     private void SelectAction(AppAction action)
     {
+        if (PrimaryAction == AppAction.Retry)
+            SelectedVersion = ActionVersionTarget;
+        SetChosenAction(action);
+    }
+
+    private void SetChosenAction(AppAction action)
+    {
         _chosenAction = action == _naturalAction ? null : action;
-        ShowActions();
+        UpdateActionPresentation();
     }
 
     [RelayCommand]
@@ -335,6 +442,7 @@ public sealed partial class AppViewModel : ObservableObject
         // The app may have been installed or removed, or a download finished, while the page was
         // open. If that changed the action, the click only refreshes the button.
         var clicked = PrimaryAction;
+        var target = ActionVersionTarget;
         await RefreshActionsAsync();
         if (_unloaded || PrimaryAction != clicked || IsBusy || clicked == AppAction.PendingRestart)
             return;
@@ -348,7 +456,7 @@ public sealed partial class AppViewModel : ObservableObject
         try
         {
             await StartJobAsync(downloadOnly: clicked == AppAction.Download
-                || (clicked == AppAction.Retry && ProductDownload?.WasDownloadOnly == true));
+                || (clicked == AppAction.Retry && ProductDownload?.WasDownloadOnly == true), target);
         }
         catch (Exception ex)
         {
@@ -370,13 +478,16 @@ public sealed partial class AppViewModel : ObservableObject
 
     private bool CanStop() => ActiveDownload is { Status: not DownloadStatus.Cancelling };
 
-    [RelayCommand]
+    private bool CanCheckForUpdates() => !HasSelectedVersion;
+
+    [RelayCommand(CanExecute = nameof(CanCheckForUpdates))]
     private async Task CheckForUpdatesAsync()
     {
-        if (Product is not { } product)
+        if (!CanCheckForUpdates() || Product is not { } product)
             return;
 
         var title = _localizer.Get("AppPage_Error_CheckUpdatesTitle");
+        _availableVersions = null;
         IsLoading = true;
         try
         {
@@ -414,15 +525,18 @@ public sealed partial class AppViewModel : ObservableObject
 
     // ── Jobs ─────────────────────────────────────────────────────
 
-    private async Task StartJobAsync(bool downloadOnly)
+    private async Task StartJobAsync(bool downloadOnly, PackageVersionTarget? target)
     {
         var product = Product!;
         _installOptions = new(InstallDependenciesSeparately);
 
-        // Installing over an installed app (an update) keeps its architecture.
-        var installedArchRid = !downloadOnly && product.InstallerType == InstallerType.Packaged
-            ? (await _installed.FindAsync(product.PackageFamilyName))?.ArchRid
-            : null;
+        // Automatic installs keep the installed architecture; a selected build uses its own.
+        var archRid = target is not null ? target.ArchRid
+            : !downloadOnly && product.InstallerType == InstallerType.Packaged
+                ? (await _installed.FindAsync(product.PackageFamilyName))?.ArchRid
+                : null;
+        if (_unloaded)
+            return;
 
         var request = new PackageJobRequest(
             product.ProductId,
@@ -432,9 +546,10 @@ public sealed partial class AppViewModel : ObservableObject
             DownloadOnly: downloadOnly,
             IgnoreDependencyFilter: IgnoreDependencyFilter,
             Install: _installOptions,
-            ArchRid: installedArchRid,
+            ArchRid: archRid,
             Title: product.Title,
-            PackageFamilyName: product.PackageFamilyName
+            PackageFamilyName: product.PackageFamilyName,
+            VersionTarget: target
         );
         var result = await RunJobAsync(request, _runner.RunAsync);
 
@@ -491,11 +606,12 @@ public sealed partial class AppViewModel : ObservableObject
         {
             DownloadOnly = item.WasDownloadOnly,
             IgnoreDependencyFilter = item.IgnoreDependencyFilter,
+            VersionTarget = item.VersionTarget,
         }, _runner.InstallDownloadedAsync);
 
         // The downloaded files are gone: fetch them again.
         if (result?.Error is PackageDownloadException { Failure: PackageDownloadFailure.MissingPackage })
-            await StartJobAsync(item.WasDownloadOnly);
+            await StartJobAsync(item.WasDownloadOnly, item.VersionTarget);
     }
 
     private async Task OfferFailureRetryAsync(DownloadItem item)
@@ -504,8 +620,12 @@ public sealed partial class AppViewModel : ObservableObject
             return;
         if (item.PersistedError?.Stage == PackageJobStage.Download && item.LastInstallError is { } error)
         {
-            if (await _dialogs.AskDownloadRetryAsync(error) && !_unloaded)
-                await StartJobAsync(item.WasDownloadOnly);
+            var failure = item.PersistedError;
+            var downloadOnly = item.WasDownloadOnly;
+            var target = item.VersionTarget;
+            if (await _dialogs.AskDownloadRetryAsync(error) && !_unloaded
+                && ReferenceEquals(item.PersistedError, failure))
+                await StartJobAsync(downloadOnly, target);
         }
         else if (item.PersistedError?.Stage == PackageJobStage.Install)
             await OfferInstallRetryAsync(item);
@@ -663,13 +783,14 @@ public sealed partial class AppViewModel : ObservableObject
         var installerPath = item.DownloadedFiles.FirstOrDefault(f => f.IsMainPackage)?.Path;
         if (installerPath is null || !File.Exists(installerPath))
         {
+            var target = item.VersionTarget;
             if (await _dialogs.ConfirmAsync(
                     _localizer.Get("AppPage_Error_InstallerMissingTitle"),
                     _localizer.Get("AppPage_Error_InstallerMissingMsg"),
                     _localizer.Get("AppPage_Btn_Retry"),
                     _localizer.Get("Common_Cancel")))
             {
-                await StartJobAsync(downloadOnly: false);
+                await StartJobAsync(downloadOnly: false, target);
             }
             return;
         }
@@ -739,6 +860,7 @@ public sealed partial class AppViewModel : ObservableObject
             DownloadUrlFailureReason.ArchitectureIncompatible => ("AppPage_Error_ArchIncompatibleTitle", "AppPage_Error_ArchIncompatibleMsg"),
             DownloadUrlFailureReason.NoInstallerAvailable => ("AppPage_Error_NoInstallerTitle", "AppPage_Error_NoInstallerMsg"),
             DownloadUrlFailureReason.DownloadInfoUnavailable => ("AppPage_Error_DownloadInfoTitle", "AppPage_Error_DownloadInfoMsg"),
+            DownloadUrlFailureReason.SelectedVersionUnavailable => ("AppPage_Error_DownloadInfoTitle", "AppPage_Version_Unavailable"),
             DownloadUrlFailureReason.UnsupportedInstallerType => ("AppPage_Error_UnsupportedTypeTitle", "AppPage_Error_UnsupportedTypeMsg"),
             _ => ("AppPage_Error_NotSupportedTitle", "AppPage_Error_NotSupportedMsg"),
         };

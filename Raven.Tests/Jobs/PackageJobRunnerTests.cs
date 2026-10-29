@@ -35,6 +35,16 @@ public sealed class PackageJobRunnerTests : IDisposable
     }
 
     [Fact]
+    public async Task TheRequestedVersionTarget_IsResolved()
+    {
+        var target = new PackageVersionTarget("update-id", "1.2.3.0", "x86", "App_x86.msix");
+
+        await _h.RunAsync(_h.Request with { VersionTarget = target }, TestContext.Current.CancellationToken);
+
+        Assert.Same(target, _h.Resolver.LastVersionTarget);
+    }
+
+    [Fact]
     public async Task ResolveFailure_FinishesFailedWithReason_AndNeverDownloads()
     {
         _h.Resolver.Reason = DownloadUrlFailureReason.ArchitectureIncompatible;

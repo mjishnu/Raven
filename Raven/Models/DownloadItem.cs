@@ -140,6 +140,9 @@ public partial class DownloadItem(ILocalizer localizer) : INotifyPropertyChanged
     /// </summary>
     public bool WasDownloadOnly { get; set; }
 
+    /// <summary>The build chosen for this job, retained so Retry uses the same target after restart.</summary>
+    public PackageVersionTarget? VersionTarget { get; set; }
+
     /// <summary>
     /// True when this item was started with the "bypass dependency filter" option.
     /// </summary>
@@ -278,6 +281,7 @@ public partial class DownloadItem(ILocalizer localizer) : INotifyPropertyChanged
         DownloadedFiles = DownloadedFiles.Select(file => new DownloadedFile { Path = file.Path, Hash = file.Hash, IsMainPackage = file.IsMainPackage }).ToList(),
         InstallerType = InstallerType,
         WasDownloadOnly = WasDownloadOnly,
+        VersionTarget = VersionTarget,
         IgnoreDependencyFilter = IgnoreDependencyFilter,
         InstallDependenciesSeparately = InstallDependenciesSeparately,
         PackageFamilyName = PackageFamilyName,
@@ -297,6 +301,7 @@ public partial class DownloadItem(ILocalizer localizer) : INotifyPropertyChanged
         DownloadedFiles = record.DownloadedFiles.Select(file => new DownloadedFile { Path = file.Path, Hash = file.Hash, IsMainPackage = file.IsMainPackage }).ToList(),
         InstallerType = record.InstallerType,
         WasDownloadOnly = record.WasDownloadOnly,
+        VersionTarget = record.VersionTarget,
         IgnoreDependencyFilter = record.IgnoreDependencyFilter,
         InstallDependenciesSeparately = record.InstallDependenciesSeparately,
         PackageFamilyName = record.PackageFamilyName,

@@ -49,6 +49,39 @@ public sealed class DownloadManagerServiceTests : IDisposable
 
     public void Dispose() => _downloads.Dispose();
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void StartingAJob_StoresItsVersionTargetBeforeUiDispatch(bool existingRecord)
+    {
+        if (existingRecord)
+            _downloads.AddDownload(Product("a"));
+        var target = new PackageVersionTarget("selected-update", "2.3.0.0", "x86", "Contoso_2.3.0.0_x86.msix");
+        using var cts = new CancellationTokenSource();
+
+        var item = _downloads.TryBeginJob(
+            new("a", InstallerType.Packaged, Market.US, Lang.en, VersionTarget: target), cts);
+
+        Assert.NotNull(item);
+        Assert.Equal(target, item.VersionTarget);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void StartingAnAutomaticOrBatchJob_ClearsTheEarlierVersionTarget(bool isFromUpdateFlow)
+    {
+        var item = _downloads.AddDownload(Product("a"));
+        item.VersionTarget = new("selected-update", "2.3.0.0", "x86", "Contoso_2.3.0.0_x86.msix");
+        using var cts = new CancellationTokenSource();
+
+        var claimed = _downloads.TryBeginJob(
+            new("a", InstallerType.Packaged, Market.US, Lang.en), cts, isFromUpdateFlow);
+
+        Assert.Same(item, claimed);
+        Assert.Null(item.VersionTarget);
+    }
+
     [Fact]
     public void PackageVersions_OwnSeparateFolders_AndRemoveDeletesAllVersions()
     {

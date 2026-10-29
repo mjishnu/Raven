@@ -119,6 +119,7 @@ public sealed class PackageJobRunner
                     request.Language,
                     request.IgnoreDependencyFilter,
                     request.ArchRid,
+                    request.VersionTarget,
                     cancellationToken
                 )
                 .ConfigureAwait(false);

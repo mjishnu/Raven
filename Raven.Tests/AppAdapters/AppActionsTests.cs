@@ -17,6 +17,18 @@ public sealed class AppActionsTests
         Assert.Equal([Open, Download], AppActions.Menu(PendingRestart, null, state));
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void SelectedVersion_OffersInstallOverOpenUpdateAndRetry(bool update, bool failed)
+    {
+        var state = Installed with { HasUpdate = update, LastAttemptFailed = failed, HasSelectedVersion = true };
+        Assert.Equal(Install, AppActions.Natural(state));
+        Assert.Equal([Open, Download], AppActions.Menu(Install, null, state));
+        Assert.Equal(PendingRestart, AppActions.Natural(state with { IsPendingRestart = true }));
+    }
+
     [Fact]
     public void Natural_PrefersRetry_ThenUpdateOrOpen_ThenInstall()
     {

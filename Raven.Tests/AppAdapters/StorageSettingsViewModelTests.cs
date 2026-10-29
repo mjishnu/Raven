@@ -44,6 +44,8 @@ public sealed class StorageSettingsViewModelTests : IDisposable
         public Task ShowAppUpdatesAsync() => Task.CompletedTask;
         public Task CheckForAppUpdatesOnStartupAsync() => Task.CompletedTask;
         public Task ShowLicenseAsync() => Task.CompletedTask;
+        public Task<PackageVersionTarget?> SelectVersionAsync(string appTitle, IReadOnlyList<Raven.Models.VersionChoice> choices, PackageVersionTarget? selected) =>
+            Task.FromResult<PackageVersionTarget?>(null);
         public Task ShowMessageAsync(string title, string message) { Messages.Add($"{title}: {message}"); return Task.CompletedTask; }
         public Task<bool> ConfirmAsync(string title, string message, string primaryButtonText, string closeButtonText, bool isDestructive = false) =>
             title == "DeveloperMode_DisabledTitle" && DeveloperModeGate is not null ? DeveloperModeGate.Task : Task.FromResult(true);

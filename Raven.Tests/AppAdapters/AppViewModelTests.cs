@@ -143,7 +143,7 @@ public sealed class AppViewModelTests : IDisposable
                 new UpdateDetector(fe3, architecture, _h.Registration), new DcatPrefetchCache(TimeProvider.System)),
             installed, _h.Registration, new Win32AppDiscovery(),
             new PackagedAppLauncher(NullLogger<PackagedAppLauncher>.Instance), new ShellLauncher(NullLogger<ShellLauncher>.Instance),
-            _runner, downloads ?? _downloads, new TestLocale(), _dialogs, NullLogger<AppViewModel>.Instance, _dispatcher, TestLocalizer.Instance);
+            _runner, downloads ?? _downloads, new TestLocale(), _dialogs, NullLogger<AppViewModel>.Instance, _dispatcher, TestLocalizer.Instance, _h.Resolver);
     }
 
     [Theory]
@@ -434,6 +434,692 @@ public sealed class AppViewModelTests : IDisposable
         finally { model.Unload(); }
     }
 
+    private static readonly PackageVersionTarget X86Target = new("x86-build", "1.0.0.0", "x86", "contoso-x86.msix");
+    private static readonly PackageVersionTarget OtherTarget = new("other-build", "2.0.0.0", "x64", "contoso-x64.msix");
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SelectedVersion_NewJobUsesTargetInsteadOfInstalledArchitecture(bool downloadOnly)
+    {
+        var model = CreateModel(new EmptyInstalledPackages { Version = "2.0.0.0" });
+        try
+        {
+            await model.LoadAsync(_product);
+            model.SelectedVersion = X86Target;
+            Assert.Equal(AppAction.Install, model.PrimaryAction);
+            if (downloadOnly) model.SelectActionCommand.Execute(AppAction.Download);
+            Task job = Task.CompletedTask;
+            _dispatcher.Execute(() => job = model.PrimaryActionCommand.ExecuteAsync(null));
+            await job;
+            _dispatcher.Drain();
+
+            Assert.Equal(X86Target, _h.Resolver.LastVersionTarget);
+            Assert.Equal("x86", _h.Resolver.LastArchRid);
+            Assert.Equal(X86Target, _downloads.GetDownload(Harness.ProductId)!.VersionTarget);
+            Assert.Equal(downloadOnly, _downloads.GetDownload(Harness.ProductId)!.WasDownloadOnly);
+        }
+        finally { model.Unload(); }
+    }
+
+    [Fact]
+    public async Task AutomaticInstall_PreservesInstalledArchitecture()
+    {
+        var model = CreateModel(new EmptyInstalledPackages { Version = "1.0.0.0" });
+        try
+        {
+            _product.Version = "2.0.0.0";
+            await model.LoadAsync(_product);
+            Task job = Task.CompletedTask;
+            _dispatcher.Execute(() => job = model.PrimaryActionCommand.ExecuteAsync(null));
+            await job;
+            _dispatcher.Drain();
+            Assert.Null(_h.Resolver.LastVersionTarget);
+            Assert.Equal("x64", _h.Resolver.LastArchRid);
+        }
+        finally { model.Unload(); }
+    }
+
+    [Fact]
+    public async Task NewJob_CapturesPageChoiceBeforeRefreshingInstalledState()
+    {
+        var installed = new EmptyInstalledPackages();
+        var model = CreateModel(installed);
+        var entered = new TaskCompletionSource();
+        var response = new TaskCompletionSource<InstalledPackage?>();
+        try
+        {
+            await model.LoadAsync(_product);
+            model.SelectedVersion = X86Target;
+            installed.OnFind = _ =>
+            {
+                entered.TrySetResult();
+                installed.OnFind = null;
+                return response.Task;
+            };
+            Task job = Task.CompletedTask;
+            _dispatcher.Execute(() => job = model.PrimaryActionCommand.ExecuteAsync(null));
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            model.SelectedVersion = OtherTarget;
+            response.SetResult(null);
+            await job;
+            _dispatcher.Drain();
+            Assert.Equal(X86Target, _h.Resolver.LastVersionTarget);
+        }
+        finally { response.TrySetResult(null); model.Unload(); }
+    }
+
+    [Fact]
+    public async Task RetryButton_UsesSavedJobTarget()
+    {
+        var item = _downloads.AddDownload(_product);
+        item.VersionTarget = X86Target;
+        item.WasDownloadOnly = true;
+        _downloads.SetStatus(item, DownloadStatus.Failed);
+        _dispatcher.Drain();
+        var model = CreateModel();
+        try
+        {
+            await model.LoadAsync(_product);
+            Assert.Equal(AppAction.Retry, model.PrimaryAction);
+            Task job = Task.CompletedTask;
+            _dispatcher.Execute(() => job = model.PrimaryActionCommand.ExecuteAsync(null));
+            await job;
+            _dispatcher.Drain();
+            Assert.Equal(X86Target, _h.Resolver.LastVersionTarget);
+        }
+        finally { model.Unload(); }
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task RetryPresentation_RestoresVersionAcrossModeChanges(bool downloadOnly, bool exactTarget)
+    {
+        _product.Version = OtherTarget.Version;
+        _product.Size = 10485760;
+        _product.RevisionId = "2026-10-20T12:00:00Z";
+        var saved = _downloads.AddDownload(_product);
+        saved.VersionTarget = exactTarget ? X86Target : null;
+        saved.WasDownloadOnly = downloadOnly;
+        _downloads.SetStatus(saved, DownloadStatus.Failed);
+        _dispatcher.Drain();
+        using var restoredDownloads = new DownloadManagerService(_dispatcher, new MemoryDownloadListStore(saved),
+            MemoryDownloadListStore.DownloaderOptions, NullLogger<DownloadManagerService>.Instance,
+            TimeProvider.System, TestLocalizer.Instance);
+        await restoredDownloads.InitializeAsync();
+        var model = CreateModel(downloads: restoredDownloads);
+        try
+        {
+            await model.LoadAsync(_product);
+            Assert.Equal(AppAction.Retry, model.PrimaryAction);
+            Assert.Null(model.SelectedVersion);
+            Assert.False(model.HasSelectedVersion);
+            Assert.Equal(exactTarget, model.HasVersionTarget);
+            if (exactTarget)
+            {
+                Assert.NotEmpty(model.VersionTargetText);
+                Assert.Equal(X86Target.Version, model.AppData.Version);
+                Assert.Equal("N/A", model.AppData.Size);
+                Assert.Equal("N/A", model.AppData.LastUpdated);
+            }
+            else
+            {
+                Assert.Empty(model.VersionTargetText);
+                Assert.Equal(OtherTarget.Version, model.AppData.Version);
+                Assert.NotEqual("N/A", model.AppData.Size);
+                Assert.NotEqual("N/A", model.AppData.LastUpdated);
+            }
+
+            _h.Resolver.VersionsResult = new([OtherTarget, X86Target]);
+            await model.SelectVersionCommand.ExecuteAsync(null); // Cancel preserves Retry.
+            Assert.Equal(exactTarget ? X86Target : null, _dialogs.PreselectedVersion);
+            Assert.Equal(AppAction.Retry, model.PrimaryAction);
+
+            var changed = new List<string?>();
+            model.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+            model.SelectActionCommand.Execute(downloadOnly ? AppAction.Install : AppAction.Download);
+            Assert.Equal(exactTarget ? X86Target : null, model.SelectedVersion);
+            Assert.Equal(exactTarget, model.HasVersionTarget);
+            Assert.Equal(exactTarget ? X86Target.Version : OtherTarget.Version, model.AppData.Version);
+            Assert.Contains(nameof(model.VersionTargetText), changed);
+            Assert.Contains(nameof(model.HasVersionTarget), changed);
+
+            model.SelectActionCommand.Execute(downloadOnly ? AppAction.Download : AppAction.Install);
+            await model.SelectVersionCommand.ExecuteAsync(null);
+            Assert.Equal(exactTarget ? X86Target : null, _dialogs.PreselectedVersion);
+            Assert.Equal(exactTarget ? X86Target : null, restoredDownloads.GetDownload(Harness.ProductId)!.VersionTarget);
+        }
+        finally { model.Unload(); }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RetryAlternativeAction_KeepsTheSavedBuild(bool originalDownloadOnly)
+    {
+        var item = _downloads.AddDownload(_product);
+        item.VersionTarget = X86Target;
+        item.WasDownloadOnly = originalDownloadOnly;
+        _downloads.SetStatus(item, DownloadStatus.Failed);
+        _dispatcher.Drain();
+        var model = CreateModel();
+        try
+        {
+            await model.LoadAsync(_product);
+            var action = originalDownloadOnly ? AppAction.Install : AppAction.Download;
+            Assert.Contains(action, model.MenuActions);
+            model.SelectActionCommand.Execute(action);
+            Assert.Equal(X86Target, model.SelectedVersion);
+
+            Task job = Task.CompletedTask;
+            _dispatcher.Execute(() => job = model.PrimaryActionCommand.ExecuteAsync(null));
+            await job;
+            _dispatcher.Drain();
+
+            Assert.Equal(X86Target, _h.Resolver.LastVersionTarget);
+            Assert.Equal("x86", _h.Resolver.LastArchRid);
+            Assert.Equal(action == AppAction.Download, item.WasDownloadOnly);
+        }
+        finally { model.Unload(); }
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task RetryVersionPicker_ExplicitLatestStartsAnAutomaticJob(bool originalDownloadOnly, bool switchMode)
+    {
+        var item = _downloads.AddDownload(_product);
+        item.VersionTarget = X86Target;
+        item.WasDownloadOnly = originalDownloadOnly;
+        _downloads.SetStatus(item, DownloadStatus.Failed);
+        _dispatcher.Drain();
+        var model = CreateModel();
+        try
+        {
+            await model.LoadAsync(_product);
+            var downloadOnly = originalDownloadOnly;
+            if (switchMode)
+            {
+                downloadOnly = !downloadOnly;
+                model.SelectActionCommand.Execute(downloadOnly ? AppAction.Download : AppAction.Install);
+            }
+            _h.Resolver.VersionsResult = new([OtherTarget, X86Target]);
+            _dialogs.VersionResult = OtherTarget;
+            await model.SelectVersionCommand.ExecuteAsync(null);
+
+            Assert.Equal(X86Target, _dialogs.PreselectedVersion);
+            Assert.Null(model.SelectedVersion);
+            Assert.False(model.HasVersionTarget);
+            Assert.Equal(downloadOnly ? AppAction.Download : AppAction.Install, model.PrimaryAction);
+            Assert.Equal(X86Target, item.VersionTarget); // Choosing a version does not rewrite the failed job.
+
+            _dialogs.VersionResult = null;
+            await model.SelectVersionCommand.ExecuteAsync(null);
+            Assert.Null(_dialogs.PreselectedVersion);
+
+            Task job = Task.CompletedTask;
+            _dispatcher.Execute(() => job = model.PrimaryActionCommand.ExecuteAsync(null));
+            await job;
+            _dispatcher.Drain();
+            Assert.Null(_h.Resolver.LastVersionTarget);
+            Assert.Null(item.VersionTarget);
+            Assert.Equal(downloadOnly, item.WasDownloadOnly);
+        }
+        finally { model.Unload(); }
+    }
+
+    [Fact]
+    public async Task DownloadRetry_UsesJobsTargetAfterPageChoiceChanges()
+    {
+        var model = CreateModel();
+        try
+        {
+            await model.LoadAsync(_product);
+            model.SelectedVersion = X86Target;
+            model.SelectActionCommand.Execute(AppAction.Download);
+            _downloader.Outcome = PackageDownloadOutcome.Failed;
+            _downloader.Error = new PackageDownloadException(PackageDownloadFailure.Stalled, "Transfer stalled");
+            _dialogs.ConfirmResult = true;
+            _dialogs.OnConfirm = () =>
+            {
+                model.SelectedVersion = OtherTarget;
+                _downloader.Outcome = PackageDownloadOutcome.Completed;
+            };
+            Task job = Task.CompletedTask;
+            _dispatcher.Execute(() => job = model.PrimaryActionCommand.ExecuteAsync(null));
+            await job;
+            _dispatcher.Drain();
+            Assert.Equal(2, _h.Resolver.Calls);
+            Assert.Equal(X86Target, _h.Resolver.LastVersionTarget);
+            Assert.Equal(OtherTarget, model.SelectedVersion);
+        }
+        finally { model.Unload(); }
+    }
+
+    [Fact]
+    public async Task StaleDownloadRetryDialog_DoesNotRestartANewerJob()
+    {
+        var model = CreateModel();
+        using var newer = new CancellationTokenSource();
+        try
+        {
+            await model.LoadAsync(_product);
+            model.SelectedVersion = X86Target;
+            model.SelectActionCommand.Execute(AppAction.Download);
+            _downloader.Outcome = PackageDownloadOutcome.Failed;
+            _downloader.Error = new PackageDownloadException(PackageDownloadFailure.Stalled, "Transfer stalled");
+            _dialogs.ConfirmResult = true;
+            _dialogs.OnConfirm = () =>
+            {
+                var item = _downloads.TryBeginJob(new(Harness.ProductId, InstallerType.Packaged, Market.US, Lang.en,
+                    VersionTarget: OtherTarget), newer)!;
+                _downloads.SetStatus(item, DownloadStatus.Completed);
+                _downloads.EndJob(Harness.ProductId, newer);
+                _downloader.Outcome = PackageDownloadOutcome.Completed;
+            };
+            Task job = Task.CompletedTask;
+            _dispatcher.Execute(() => job = model.PrimaryActionCommand.ExecuteAsync(null));
+            await job;
+            _dispatcher.Drain();
+            Assert.Equal(1, _h.Resolver.Calls);
+            Assert.Equal(OtherTarget, _downloads.GetDownload(Harness.ProductId)!.VersionTarget);
+        }
+        finally { model.Unload(); }
+    }
+
+    [Fact]
+    public async Task MissingFilesOnInstallRetry_RefetchesSavedTarget()
+    {
+        var item = _downloads.AddDownload(_product);
+        item.VersionTarget = X86Target;
+        item.WasDownloadOnly = true;
+        item.LastInstallError = new InvalidOperationException("Install failed");
+        _downloads.SetStatus(item, DownloadStatus.Failed);
+        _dispatcher.Drain();
+        _dialogs.InstallRetryResult = new PackageInstallOptions();
+        var model = CreateModel();
+        try
+        {
+            model.SelectedVersion = OtherTarget;
+            Task load = Task.CompletedTask;
+            _dispatcher.Execute(() => load = model.LoadAsync(_product));
+            await load;
+            _dispatcher.Drain();
+            Assert.Equal(X86Target, _h.Resolver.LastVersionTarget);
+            Assert.Equal(X86Target, item.VersionTarget);
+        }
+        finally { model.Unload(); }
+    }
+
+    [Fact]
+    public async Task VersionPicker_AppliesNonLatestChoiceAndLatestRestoresAutomaticMode()
+    {
+        var model = CreateModel();
+        try
+        {
+            await model.LoadAsync(_product);
+            _h.Resolver.VersionsResult = new([OtherTarget, X86Target]);
+            _dialogs.VersionResult = X86Target;
+            await model.SelectVersionCommand.ExecuteAsync(null);
+            Assert.Equal(X86Target, model.SelectedVersion);
+            Assert.True(model.HasSelectedVersion);
+            Assert.False(model.CheckForUpdatesCommand.CanExecute(null));
+            Assert.Equal(2, _dialogs.VersionChoices!.Count);
+            Assert.False(model.IsLoading);
+
+            _dialogs.VersionResult = null;
+            await model.SelectVersionCommand.ExecuteAsync(null);
+            Assert.Equal(X86Target, model.SelectedVersion);
+            Assert.Equal(X86Target, _dialogs.PreselectedVersion);
+            _dialogs.VersionResult = OtherTarget; // The first row is the automatic Latest choice.
+            await model.SelectVersionCommand.ExecuteAsync(null);
+            Assert.Null(model.SelectedVersion);
+            Assert.False(model.HasSelectedVersion);
+            Assert.Empty(model.VersionTargetText);
+            Assert.True(model.CheckForUpdatesCommand.CanExecute(null));
+        }
+        finally { model.Unload(); }
+    }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("2026-10-20T12:00:00Z", 10485760L)]
+    public async Task VersionPicker_UpdatesDetailsAndLatestRestoresCatalogDetails(string? lastUpdated, long? size)
+    {
+        var model = CreateModel();
+        _product.Version = OtherTarget.Version;
+        _product.RevisionId = lastUpdated;
+        _product.Size = size;
+        try
+        {
+            await model.LoadAsync(_product);
+            var catalogDetails = (model.AppData.Version, model.AppData.Size, model.AppData.LastUpdated);
+            var changed = new List<string?>();
+            model.AppData.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+            _h.Resolver.VersionsResult = new([OtherTarget, X86Target]);
+
+            _dialogs.VersionResult = X86Target;
+            await model.SelectVersionCommand.ExecuteAsync(null);
+
+            Assert.Equal(X86Target.Version, model.AppData.Version);
+            Assert.Equal("N/A", model.AppData.Size);
+            Assert.Equal("N/A", model.AppData.LastUpdated);
+            Assert.Contains(nameof(AppInfo.Version), changed);
+            Assert.Equal(OtherTarget.Version, _product.Version);
+            Assert.Equal(size, _product.Size);
+            Assert.Equal(lastUpdated, _product.RevisionId);
+            var selectedDetails = (model.AppData.Version, model.AppData.Size, model.AppData.LastUpdated);
+
+            _dialogs.VersionResult = null;
+            await model.SelectVersionCommand.ExecuteAsync(null);
+            Assert.Equal(selectedDetails, (model.AppData.Version, model.AppData.Size, model.AppData.LastUpdated));
+
+            _dialogs.VersionResult = OtherTarget;
+            await model.SelectVersionCommand.ExecuteAsync(null);
+            Assert.Null(model.SelectedVersion);
+            Assert.Equal(catalogDetails, (model.AppData.Version, model.AppData.Size, model.AppData.LastUpdated));
+        }
+        finally { model.Unload(); }
+    }
+
+    [Fact]
+    public async Task VersionPicker_LatestRestoresAutomaticInstallAndInstalledArchitecture()
+    {
+        var model = CreateModel(new EmptyInstalledPackages { Version = "1.0.0.0" });
+        try
+        {
+            _product.Version = "2.0.0.0";
+            await model.LoadAsync(_product);
+            _h.Resolver.VersionsResult = new([OtherTarget, X86Target]);
+            _dialogs.VersionResult = X86Target;
+            await model.SelectVersionCommand.ExecuteAsync(null);
+            Assert.Equal(AppAction.Install, model.PrimaryAction);
+
+            _dialogs.VersionResult = OtherTarget;
+            await model.SelectVersionCommand.ExecuteAsync(null);
+            Assert.Null(model.SelectedVersion);
+            Assert.Equal(AppAction.Update, model.PrimaryAction);
+
+            Task job = Task.CompletedTask;
+            _dispatcher.Execute(() => job = model.PrimaryActionCommand.ExecuteAsync(null));
+            await job;
+            _dispatcher.Drain();
+            Assert.Null(_h.Resolver.LastVersionTarget);
+            Assert.Equal("x64", _h.Resolver.LastArchRid);
+        }
+        finally { model.Unload(); }
+    }
+
+    [Fact]
+    public async Task SelectedVersion_PreventsUpdateChecksUntilLatestIsChosen()
+    {
+        var architecture = new FixedArchitecture("x64");
+        var installed = new EmptyInstalledPackages();
+        var calls = 0;
+        var catalog = new StoreCatalogService(architecture, installed,
+            new UpdateDetector(new FakeVersionLookup(), architecture, _h.Registration), new DcatPrefetchCache(TimeProvider.System))
+        {
+            LoadPackages = (_, _, _, _) =>
+            {
+                calls++;
+                return Task.FromException<Result<IEnumerable<DCATPackage>>>(new IOException("Catalog failure"));
+            },
+        };
+        var model = CreateModel(installed, catalog: catalog);
+        try
+        {
+            await model.LoadAsync(_product);
+            model.SelectedVersion = X86Target;
+            Assert.False(model.CheckForUpdatesCommand.CanExecute(null));
+            await model.CheckForUpdatesCommand.ExecuteAsync(null);
+            Assert.Equal(0, calls);
+            Assert.False(model.IsLoading);
+            Assert.Equal(X86Target, model.SelectedVersion);
+            Assert.Null(_dialogs.LastTitle);
+
+            _h.Resolver.VersionsResult = new([OtherTarget, X86Target]);
+            _dialogs.VersionResult = OtherTarget;
+            await model.SelectVersionCommand.ExecuteAsync(null);
+            Assert.True(model.CheckForUpdatesCommand.CanExecute(null));
+            await model.CheckForUpdatesCommand.ExecuteAsync(null);
+            Assert.Equal(1, calls);
+        }
+        finally { model.Unload(); }
+    }
+
+    [Fact]
+    public async Task VersionPicker_ReopeningReusesTheListWithoutLoadingThePage()
+    {
+        var model = CreateModel();
+        var lookups = 0;
+        var reloaded = false;
+        _h.Resolver.OnGetVersions = () =>
+        {
+            lookups++;
+            return Task.FromResult(new VersionListResult([OtherTarget, X86Target]));
+        };
+        try
+        {
+            await model.LoadAsync(_product);
+            await model.SelectVersionCommand.ExecuteAsync(null); // Cancel still retains the fetched list.
+            model.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(model.IsLoading) && model.IsLoading)
+                    reloaded = true;
+            };
+
+            _dialogs.VersionResult = X86Target;
+            await model.SelectVersionCommand.ExecuteAsync(null);
+            Assert.Equal(X86Target, model.SelectedVersion);
+
+            _dialogs.VersionResult = OtherTarget;
+            await model.SelectVersionCommand.ExecuteAsync(null);
+            Assert.Equal(X86Target, _dialogs.PreselectedVersion);
+            Assert.Null(model.SelectedVersion);
+            Assert.Equal(1, lookups);
+            Assert.False(reloaded);
+        }
+        finally { model.Unload(); }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task VersionPicker_FailedOrEmptyLookupIsRetried(bool empty)
+    {
+        var model = CreateModel();
+        var lookups = 0;
+        _h.Resolver.OnGetVersions = () => Task.FromResult(++lookups == 1
+            ? new VersionListResult([], empty ? null : DownloadUrlFailureReason.StoreQueryFailed)
+            : new VersionListResult([OtherTarget]));
+        try
+        {
+            await model.LoadAsync(_product);
+            await model.SelectVersionCommand.ExecuteAsync(null);
+            Assert.Null(_dialogs.VersionChoices);
+
+            await model.SelectVersionCommand.ExecuteAsync(null);
+            Assert.Equal(OtherTarget, Assert.Single(_dialogs.VersionChoices!).Target);
+            Assert.Equal(2, lookups);
+        }
+        finally { model.Unload(); }
+    }
+
+    [Fact]
+    public async Task VersionPicker_ReloadedProductFetchesFreshList()
+    {
+        var model = CreateModel();
+        var lookups = 0;
+        _h.Resolver.OnGetVersions = () => Task.FromResult(new VersionListResult(
+            ++lookups == 1 ? [OtherTarget] : [X86Target]));
+        try
+        {
+            await model.LoadAsync(_product);
+            await model.SelectVersionCommand.ExecuteAsync(null);
+            await model.LoadAsync(_product);
+            await model.SelectVersionCommand.ExecuteAsync(null);
+
+            Assert.Equal(X86Target, Assert.Single(_dialogs.VersionChoices!).Target);
+            Assert.Equal(2, lookups);
+        }
+        finally { model.Unload(); }
+    }
+
+    [Fact]
+    public async Task VersionPicker_ExplicitUpdateCheckDiscardsTheListEvenIfCheckFails()
+    {
+        var architecture = new FixedArchitecture("x64");
+        var installed = new EmptyInstalledPackages();
+        var checks = 0;
+        var catalog = new StoreCatalogService(architecture, installed,
+            new UpdateDetector(new FakeVersionLookup(), architecture, _h.Registration), new DcatPrefetchCache(TimeProvider.System))
+        {
+            LoadPackages = (_, _, _, _) =>
+            {
+                checks++;
+                return Task.FromException<Result<IEnumerable<DCATPackage>>>(new IOException("Catalog failure"));
+            },
+        };
+        var model = CreateModel(installed, catalog: catalog);
+        var lookups = 0;
+        _h.Resolver.OnGetVersions = () => Task.FromResult(new VersionListResult(
+            ++lookups == 1 ? [OtherTarget] : [X86Target]));
+        try
+        {
+            await model.LoadAsync(_product);
+            await model.SelectVersionCommand.ExecuteAsync(null);
+            await model.CheckForUpdatesCommand.ExecuteAsync(null);
+            await model.SelectVersionCommand.ExecuteAsync(null);
+
+            Assert.Equal(1, checks);
+            Assert.Equal(X86Target, Assert.Single(_dialogs.VersionChoices!).Target);
+            Assert.Equal(2, lookups);
+        }
+        finally { model.Unload(); }
+    }
+
+    [Fact]
+    public async Task VersionPicker_KeepsAppContentVisibleWhileChoosing()
+    {
+        var model = CreateModel();
+        var result = new TaskCompletionSource<PackageVersionTarget?>();
+        Task picking = Task.CompletedTask;
+        try
+        {
+            await model.LoadAsync(_product);
+            _h.Resolver.VersionsResult = new([OtherTarget, X86Target]);
+            _dialogs.VersionGate = result.Task;
+
+            picking = model.SelectVersionCommand.ExecuteAsync(null);
+
+            Assert.NotNull(_dialogs.VersionChoices);
+            Assert.False(model.IsLoading);
+            Assert.True(model.IsContentVisible);
+            Assert.False(model.SelectVersionCommand.CanExecute(null));
+        }
+        finally
+        {
+            result.TrySetResult(null);
+            await picking;
+            model.Unload();
+        }
+    }
+
+    [Fact]
+    public async Task VersionPicker_DiscardsDialogResultAfterUnload()
+    {
+        var model = CreateModel();
+        await model.LoadAsync(_product);
+        model.SelectedVersion = OtherTarget;
+        _h.Resolver.VersionsResult = new([X86Target]);
+        var result = new TaskCompletionSource<PackageVersionTarget?>();
+        _dialogs.VersionGate = result.Task;
+        var picking = model.SelectVersionCommand.ExecuteAsync(null);
+        model.Unload();
+        result.SetResult(X86Target);
+        await picking;
+        Assert.Null(model.SelectedVersion);
+        Assert.False(model.HasSelectedVersion);
+    }
+
+    [Fact]
+    public async Task VersionPicker_DiscardsListAfterUnload()
+    {
+        var model = CreateModel();
+        await model.LoadAsync(_product);
+        var result = new TaskCompletionSource<VersionListResult>();
+        _h.Resolver.OnGetVersions = () => result.Task;
+        var picking = model.SelectVersionCommand.ExecuteAsync(null);
+        Assert.True(model.IsLoading);
+        model.Unload();
+        result.SetResult(new([X86Target]));
+        await picking;
+        Assert.Null(_dialogs.VersionChoices);
+        Assert.Null(model.SelectedVersion);
+        Assert.False(model.IsLoading);
+    }
+
+    [Theory]
+    [InlineData("neutral", null)]
+    [InlineData("x86", "x86")]
+    public async Task SelectedTarget_DoesNotConsultInstalledArchitecture(string architecture, string? expectedRid)
+    {
+        var installed = new EmptyInstalledPackages { Version = "2.0.0.0" };
+        var model = CreateModel(installed);
+        var target = X86Target with { Architecture = architecture };
+        try
+        {
+            await model.LoadAsync(_product);
+            model.SelectedVersion = target;
+            Task job = Task.CompletedTask;
+            _dispatcher.Execute(() => job = model.PrimaryActionCommand.ExecuteAsync(null));
+            await job;
+            _dispatcher.Drain();
+            Assert.Equal(expectedRid, _h.Resolver.LastArchRid);
+            Assert.Equal(target, _h.Resolver.LastVersionTarget);
+        }
+        finally { model.Unload(); }
+    }
+
+    [Fact]
+    public async Task VersionPicker_DisabledWhileFollowingAJob()
+    {
+        using var cts = new CancellationTokenSource();
+        Assert.NotNull(_downloads.TryBeginJob(new(Harness.ProductId, InstallerType.Packaged, Market.US, Lang.en), cts));
+        var model = CreateModel();
+        try
+        {
+            await model.LoadAsync(_product);
+            Assert.False(model.SelectVersionCommand.CanExecute(null));
+            await model.SelectVersionCommand.ExecuteAsync(null);
+            Assert.Null(_dialogs.VersionChoices);
+        }
+        finally { model.Unload(); _downloads.EndJob(Harness.ProductId, cts); }
+    }
+
+    [Fact]
+    public async Task VersionPicker_FailureUsesExistingMessageAndRetainsChoice()
+    {
+        var model = CreateModel();
+        try
+        {
+            await model.LoadAsync(_product);
+            model.SelectedVersion = X86Target;
+            _h.Resolver.VersionsResult = new([], DownloadUrlFailureReason.StoreQueryFailed);
+            await model.SelectVersionCommand.ExecuteAsync(null);
+            Assert.Equal("AppPage_Error_StoreQueryFailedTitle", _dialogs.LastTitle);
+            Assert.Null(_dialogs.VersionChoices);
+            Assert.Equal(X86Target, model.SelectedVersion);
+            Assert.False(model.IsLoading);
+        }
+        finally { model.Unload(); }
+    }
+
     public void Dispose() { _downloads.Dispose(); _h.Dispose(); }
 
     private sealed class EmptyInstalledPackages : IInstalledPackages
@@ -449,6 +1135,16 @@ public sealed class AppViewModelTests : IDisposable
     private sealed class AppDialogs : IDialogService
     {
         public string? LastTitle { get; private set; }
+        public PackageVersionTarget? VersionResult { get; set; }
+        public Task<PackageVersionTarget?>? VersionGate { get; set; }
+        public IReadOnlyList<VersionChoice>? VersionChoices { get; private set; }
+        public PackageVersionTarget? PreselectedVersion { get; private set; }
+        public Task<PackageVersionTarget?> SelectVersionAsync(string appTitle, IReadOnlyList<VersionChoice> choices, PackageVersionTarget? selected)
+        {
+            VersionChoices = choices;
+            PreselectedVersion = selected;
+            return VersionGate ?? Task.FromResult(VersionResult);
+        }
         public int InstallRetryCalls { get; private set; }
         public bool ConfirmResult { get; set; }
         public Action? OnConfirm { get; set; }

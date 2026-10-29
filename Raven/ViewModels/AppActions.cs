@@ -16,13 +16,14 @@ public enum AppAction
 /// <param name="LastAttemptFailed">The last install or download for the app failed or was cancelled.</param>
 /// <param name="WasDownloadOnly">That last attempt was a download without install.</param>
 /// <param name="HasUpdate">The app is installed and the Store has a newer version.</param>
-public readonly record struct AppActionState(bool LastAttemptFailed, bool WasDownloadOnly, bool IsInstalled, bool HasUpdate, bool IsPendingRestart = false);
+public readonly record struct AppActionState(bool LastAttemptFailed, bool WasDownloadOnly, bool IsInstalled, bool HasUpdate, bool IsPendingRestart = false, bool HasSelectedVersion = false);
 
 /// <summary>The install button's rules: its natural action and the alternatives in its menu.</summary>
 public static class AppActions
 {
     public static AppAction Natural(AppActionState state) =>
         state.IsPendingRestart ? AppAction.PendingRestart
+        : state.HasSelectedVersion ? AppAction.Install
         : state.LastAttemptFailed ? AppAction.Retry
         : state.HasUpdate ? AppAction.Update
         : state.IsInstalled ? AppAction.Open
@@ -54,8 +55,7 @@ public static class AppActions
                 AppAction otherMode = state.WasDownloadOnly ? RetryAs(state) : AppAction.Download;
                 return state.IsInstalled ? [otherMode, AppAction.Open] : [otherMode];
 
-            case AppAction.Install when natural is AppAction.Open or AppAction.Update
-                || (natural == AppAction.Retry && state.IsInstalled):
+            case AppAction.Install when state.IsInstalled:
                 // A reinstall over an installed app: keep Open one click away.
                 return [AppAction.Open, .. Alternatives(AppAction.Install)];
 

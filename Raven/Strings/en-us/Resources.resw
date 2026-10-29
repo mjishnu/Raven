@@ -1033,13 +1033,13 @@ You can enable it by turning on Developer Mode in Windows Settings.</value>
     <value>Download failed</value>
   </data>
   <data name="Updates_CheckWarning" xml:space="preserve">
-    <value>Couldn&apos;t check {0} apps</value>
+    <value>Couldn't check {0} apps</value>
   </data>
   <data name="UpdatesPage_RetryCheck.Content" xml:space="preserve">
     <value>Retry</value>
   </data>
   <data name="UpdatesPage_CheckError.Text" xml:space="preserve">
-    <value>Couldn&apos;t check for updates. Try again.</value>
+    <value>Couldn't check for updates. Try again.</value>
   </data>
   <data name="Settings_UpdaterUnsupportedLocationContent" xml:space="preserve">
     <value>This install location does not support automatic updates (linked folder or renamed executable). Download the latest release and update manually.</value>
@@ -1052,5 +1052,50 @@ You can enable it by turning on Developer Mode in Windows Settings.</value>
   </data>
   <data name="Settings_RestartFailedContent" xml:space="preserve">
     <value>Raven could not restart automatically. Close and reopen Raven to apply your changes.</value>
+  </data>
+  <data name="AppPage_Version_SelectMenu.Text" xml:space="preserve">
+    <value>Select version</value>
+  </data>
+  <data name="AppPage_Version_DialogTitle" xml:space="preserve">
+    <value>Select a version of {0}</value>
+  </data>
+  <data name="AppPage_Version_Subtitle" xml:space="preserve">
+    <value>Choose a version for your next install or download.</value>
+  </data>
+  <data name="AppPage_Version_Footnote" xml:space="preserve">
+    <value>Only versions currently offered by the Store are shown. Your selection resets when you leave this page.</value>
+  </data>
+  <data name="AppPage_Version_Select" xml:space="preserve">
+    <value>Use version</value>
+  </data>
+  <data name="AppPage_Version_Cancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="AppPage_Version_Latest" xml:space="preserve">
+    <value>Latest</value>
+  </data>
+  <data name="AppPage_Version_Native" xml:space="preserve">
+    <value>Native</value>
+  </data>
+  <data name="AppPage_Version_Compatible" xml:space="preserve">
+    <value>Compatible</value>
+  </data>
+  <data name="AppPage_Version_Universal" xml:space="preserve">
+    <value>Universal</value>
+  </data>
+  <data name="AppPage_Version_SummaryFormat" xml:space="preserve">
+    <value>Selected version: {0}</value>
+  </data>
+  <data name="AppPage_Version_Change.Content" xml:space="preserve">
+    <value>Change</value>
+  </data>
+  <data name="AppPage_Version_UseLatest.Content" xml:space="preserve">
+    <value>Use latest</value>
+  </data>
+  <data name="AppPage_Version_Unavailable" xml:space="preserve">
+    <value>The selected version is no longer offered by the Store. Select another version or use the latest.</value>
+  </data>
+  <data name="AppPage_Version_ListName" xml:space="preserve">
+    <value>Available versions</value>
   </data>
 </root>
