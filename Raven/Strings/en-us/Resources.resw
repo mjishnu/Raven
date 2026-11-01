@@ -156,8 +156,8 @@
   <data name="Settings_Theme_Default.Content" xml:space="preserve">
     <value>System Default</value>
   </data>
-  <data name="Settings_LocaleAndRegion.Text" xml:space="preserve">
-    <value>Language &amp; Region</value>
+  <data name="Settings_General.Text" xml:space="preserve">
+    <value>General</value>
   </data>
   <data name="Settings_Language.Header" xml:space="preserve">
     <value>Language</value>
@@ -174,14 +174,56 @@
   <data name="Settings_RelaunchButton.Content" xml:space="preserve">
     <value>Relaunch</value>
   </data>
-  <data name="Settings_Architecture.Text" xml:space="preserve">
+  <data name="Settings_Proxy.Text" xml:space="preserve">
+    <value>Proxy</value>
+  </data>
+  <data name="Settings_ProxyDescription.Text" xml:space="preserve">
+    <value>Store queries, downloads and update checks go through this proxy.</value>
+  </data>
+  <data name="Settings_ProxyMode_System" xml:space="preserve">
+    <value>Use system proxy</value>
+  </data>
+  <data name="Settings_ProxyMode_None" xml:space="preserve">
+    <value>No proxy</value>
+  </data>
+  <data name="Settings_ProxyMode_Custom" xml:space="preserve">
+    <value>Custom proxy</value>
+  </data>
+  <data name="Settings_ProxyType.Header" xml:space="preserve">
+    <value>Type</value>
+  </data>
+  <data name="Settings_ProxyHost.Header" xml:space="preserve">
+    <value>Host</value>
+  </data>
+  <data name="Settings_ProxyHost.PlaceholderText" xml:space="preserve">
+    <value>127.0.0.1</value>
+  </data>
+  <data name="Settings_ProxyPort.Header" xml:space="preserve">
+    <value>Port</value>
+  </data>
+  <data name="Settings_ProxyUsername.Header" xml:space="preserve">
+    <value>User name (optional)</value>
+  </data>
+  <data name="Settings_ProxyPassword.Header" xml:space="preserve">
+    <value>Password (optional)</value>
+  </data>
+  <data name="Settings_ProxySaveButton.Content" xml:space="preserve">
+    <value>Save</value>
+  </data>
+  <data name="Settings_ProxyErrorInfoBar.Title" xml:space="preserve">
+    <value>Proxy not saved</value>
+  </data>
+  <data name="Settings_ProxyInvalidUrl" xml:space="preserve">
+    <value>Enter the proxy's host and port, for example 127.0.0.1 and 8080.</value>
+  </data>
+  <data name="Settings_ProxySaveFailed" xml:space="preserve">
+    <value>Raven couldn't save the proxy settings.</value>
+  </data>
+  <data name="Settings_Architecture.Header" xml:space="preserve">
     <value>Architecture</value>
   </data>
-  <data name="Settings_ArchitectureDescription.Text" xml:space="preserve">
-    <value>Select your system architecture</value>
-  </data>
-  <data name="Settings_Reset.Text" xml:space="preserve">
-    <value>Reset</value>
+  <data name="Settings_Troubleshooting.Text" xml:space="preserve">
+    <value>Troubleshooting</value>
   </data>
   <data name="Settings_ResetDescription.Text" xml:space="preserve">
     <value>Reset Raven to default settings.</value>
@@ -193,7 +235,7 @@
     <value>Reset app data?</value>
   </data>
   <data name="Settings_ResetDialogContent" xml:space="preserve">
-    <value>This will remove all downloaded files and cached download data, and restore language, region, and architecture to defaults. The app will restart automatically. This action cannot be undone.</value>
+    <value>This will remove all downloaded files and cached download data, and restore language, region, architecture, and proxy to defaults. The app will restart automatically. This action cannot be undone.</value>
   </data>
   <data name="Settings_ResetDialogPrimary" xml:space="preserve">
     <value>Reset</value>
@@ -225,14 +267,11 @@
   <data name="SettingsPage_LicenseLink.Content" xml:space="preserve">
     <value>License</value>
   </data>
-  <data name="Settings_DiagnosticsLogs.Text" xml:space="preserve">
-    <value>Diagnostics logs</value>
-  </data>
   <data name="Settings_DiagnosticsLogsDescription.Text" xml:space="preserve">
     <value>Open the logs folder for troubleshooting.</value>
   </data>
   <data name="Settings_DiagnosticsLogsButton.Content" xml:space="preserve">
-    <value>Open logs folder</value>
+    <value>Open logs</value>
   </data>
   <data name="Settings_AppUpdatesButton.Content" xml:space="preserve">
     <value>Check for updates</value>

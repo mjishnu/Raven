@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Raven.Core.Jobs;
+using StoreListings.Library;
 
 namespace Raven.Core.Downloads;
 
@@ -22,9 +23,9 @@ internal sealed partial class FileFetcher
     // Shared client: reuses pooled CDN connections across the files of an install instead of paying a
     // fresh DNS+TCP+TLS handshake per file. PooledConnectionLifetime bounds DNS staleness for the
     // long-lived client. No overall timeout: the stall timer ends a hung attempt, and a big file
-    // legitimately takes long.
+    // legitimately takes long. Uses the proxy chosen in Settings.
     private static readonly HttpClient s_http = new(
-        new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) }
+        new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5), Proxy = ProxyManager.SharedProxy }
     )
     {
         Timeout = Timeout.InfiniteTimeSpan,

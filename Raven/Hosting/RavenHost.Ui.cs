@@ -8,6 +8,7 @@ using Raven.Services;
 using Raven.ViewModels;
 using Raven.Views;
 using Serilog;
+using StoreListings.Library;
 
 namespace Raven.Hosting;
 
@@ -58,6 +59,7 @@ public static partial class RavenHost
         services.AddTransient<SettingsViewModel>();
         services.AddTransient<AppearanceSettingsViewModel>();
         services.AddTransient<StoreSettingsViewModel>();
+        services.AddTransient<ProxySettingsViewModel>();
         services.AddTransient<ArchitectureSettingsViewModel>();
         services.AddTransient<StorageSettingsViewModel>();
 
@@ -77,7 +79,11 @@ public static partial class RavenHost
             InformationalVersion = typeof(App).Assembly.GetCustomAttributes<AssemblyInformationalVersionAttribute>()
                 .FirstOrDefault()?.InformationalVersion ?? string.Empty,
         });
-        services.AddSingleton(_ => new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) }));
+        services.AddSingleton(_ => new HttpClient(new SocketsHttpHandler
+        {
+            PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+            Proxy = ProxyManager.SharedProxy,
+        }));
         services.AddSingleton<GitHubUpdaterService>();
         services.AddSingleton<SelfUpdateMaintenance>();
         services.AddSingleton<IAppUpdater, AppUpdater>();

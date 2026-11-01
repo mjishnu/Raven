@@ -20,6 +20,15 @@ public static class RavenSettings
     /// <summary><c>x64</c>, <c>x86</c> or <c>arm64</c>.</summary>
     public static Setting<string?> PreferredArchitecture { get; } = new("PreferredArchitectureRid", null, CoreJsonContext.Default.String);
 
+    /// <summary>A <c>ProxyMode</c> name: <c>System</c>, <c>None</c> or <c>Custom</c>.</summary>
+    public static Setting<string?> ProxyMode { get; } = new("ProxyMode", null, CoreJsonContext.Default.String);
+
+    /// <summary>The custom proxy, e.g. <c>http://127.0.0.1:8080</c>; kept while another mode is chosen.</summary>
+    public static Setting<string?> ProxyUrl { get; } = new("ProxyUrl", null, CoreJsonContext.Default.String);
+
+    /// <summary>The custom proxy's user name; its password is in the Windows Credential Locker.</summary>
+    public static Setting<string?> ProxyUsername { get; } = new("ProxyUsername", null, CoreJsonContext.Default.String);
+
     public static Setting<bool> CheckForAppUpdatesOnStartup { get; } = new("CheckForAppUpdatesOnStartup", true, CoreJsonContext.Default.Boolean);
 
     /// <summary>When Raven last checked GitHub for a newer Raven, successfully.</summary>

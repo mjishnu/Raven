@@ -156,8 +156,8 @@
   <data name="Settings_Theme_Default.Content" xml:space="preserve">
     <value>Rendszer alapértelmezett</value>
   </data>
-  <data name="Settings_LocaleAndRegion.Text" xml:space="preserve">
-    <value>Nyelv és régió</value>
+  <data name="Settings_General.Text" xml:space="preserve">
+    <value>Általános</value>
   </data>
   <data name="Settings_Language.Header" xml:space="preserve">
     <value>Nyelv</value>
@@ -174,14 +174,56 @@
   <data name="Settings_RelaunchButton.Content" xml:space="preserve">
     <value>Újraindítás</value>
   </data>
-  <data name="Settings_Architecture.Text" xml:space="preserve">
+  <data name="Settings_Proxy.Text" xml:space="preserve">
+    <value>Proxy</value>
+  </data>
+  <data name="Settings_ProxyDescription.Text" xml:space="preserve">
+    <value>Az áruházbeli lekérdezések, a letöltések és a frissítéskeresés ezen a proxyn keresztül történik.</value>
+  </data>
+  <data name="Settings_ProxyMode_System" xml:space="preserve">
+    <value>Rendszerproxy használata</value>
+  </data>
+  <data name="Settings_ProxyMode_None" xml:space="preserve">
+    <value>Nincs proxy</value>
+  </data>
+  <data name="Settings_ProxyMode_Custom" xml:space="preserve">
+    <value>Egyéni proxy</value>
+  </data>
+  <data name="Settings_ProxyType.Header" xml:space="preserve">
+    <value>Típus</value>
+  </data>
+  <data name="Settings_ProxyHost.Header" xml:space="preserve">
+    <value>Gazdagép</value>
+  </data>
+  <data name="Settings_ProxyHost.PlaceholderText" xml:space="preserve">
+    <value>127.0.0.1</value>
+  </data>
+  <data name="Settings_ProxyPort.Header" xml:space="preserve">
+    <value>Port</value>
+  </data>
+  <data name="Settings_ProxyUsername.Header" xml:space="preserve">
+    <value>Felhasználónév (nem kötelező)</value>
+  </data>
+  <data name="Settings_ProxyPassword.Header" xml:space="preserve">
+    <value>Jelszó (nem kötelező)</value>
+  </data>
+  <data name="Settings_ProxySaveButton.Content" xml:space="preserve">
+    <value>Mentés</value>
+  </data>
+  <data name="Settings_ProxyErrorInfoBar.Title" xml:space="preserve">
+    <value>A proxy nincs mentve</value>
+  </data>
+  <data name="Settings_ProxyInvalidUrl" xml:space="preserve">
+    <value>Adja meg a proxy gazdagépét és portját, például 127.0.0.1 és 8080.</value>
+  </data>
+  <data name="Settings_ProxySaveFailed" xml:space="preserve">
+    <value>A Raven nem tudta menteni a proxybeállításokat.</value>
+  </data>
+  <data name="Settings_Architecture.Header" xml:space="preserve">
     <value>Architektúra</value>
   </data>
-  <data name="Settings_ArchitectureDescription.Text" xml:space="preserve">
-    <value>Válassza ki a rendszer architektúráját</value>
-  </data>
-  <data name="Settings_Reset.Text" xml:space="preserve">
-    <value>Visszaállítás</value>
+  <data name="Settings_Troubleshooting.Text" xml:space="preserve">
+    <value>Hibaelhárítás</value>
   </data>
   <data name="Settings_ResetDescription.Text" xml:space="preserve">
     <value>Raven visszaállítása az alapértelmezett beállításokra.</value>
@@ -193,7 +235,7 @@
     <value>Visszaállítja az alkalmazás adatait?</value>
   </data>
   <data name="Settings_ResetDialogContent" xml:space="preserve">
-    <value>Ezzel eltávolítja az összes letöltött fájlt és a gyorsítótárazott letöltési adatot, és visszaállítja az alapértelmezett nyelvet, régiót és architektúrát. Az alkalmazás automatikusan újraindul. Ez a művelet nem vonható vissza.</value>
+    <value>Ezzel eltávolítja az összes letöltött fájlt és a gyorsítótárazott letöltési adatot, és visszaállítja az alapértelmezett nyelvet, régiót, architektúrát és proxyt. Az alkalmazás automatikusan újraindul. Ez a művelet nem vonható vissza.</value>
   </data>
   <data name="Settings_ResetDialogPrimary" xml:space="preserve">
     <value>Visszaállítás</value>
@@ -225,14 +267,11 @@
   <data name="SettingsPage_LicenseLink.Content" xml:space="preserve">
     <value>Licenc</value>
   </data>
-  <data name="Settings_DiagnosticsLogs.Text" xml:space="preserve">
-    <value>Diagnosztikai naplók</value>
-  </data>
   <data name="Settings_DiagnosticsLogsDescription.Text" xml:space="preserve">
     <value>Nyissa meg a naplókat tartalmazó mappát a hibakereséshez.</value>
   </data>
   <data name="Settings_DiagnosticsLogsButton.Content" xml:space="preserve">
-    <value>Nyissa meg a naplók mappát</value>
+    <value>Naplók megnyitása</value>
   </data>
   <data name="Settings_AppUpdatesButton.Content" xml:space="preserve">
     <value>Ellenőrizze a frissítéseket</value>

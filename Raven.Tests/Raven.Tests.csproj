@@ -73,5 +73,6 @@
 		<Compile Include="..\Raven\Contracts\Services\AppTheme.cs" Link="AppAdapters\AppTheme.cs" />
 		<Compile Include="..\Raven\ViewModels\AppearanceSettingsViewModel.cs" Link="AppAdapters\AppearanceSettingsViewModel.cs" />
 		<Compile Include="..\Raven\ViewModels\StorageSettingsViewModel.cs" Link="AppAdapters\StorageSettingsViewModel.cs" />
+		<Compile Include="..\Raven\ViewModels\ProxySettingsViewModel.cs" Link="AppAdapters\ProxySettingsViewModel.cs" />
 	</ItemGroup>
 </Project>

@@ -156,8 +156,8 @@
   <data name="Settings_Theme_Default.Content" xml:space="preserve">
     <value>시스템 기본값</value>
   </data>
-  <data name="Settings_LocaleAndRegion.Text" xml:space="preserve">
-    <value>언어 및 지역</value>
+  <data name="Settings_General.Text" xml:space="preserve">
+    <value>일반</value>
   </data>
   <data name="Settings_Language.Header" xml:space="preserve">
     <value>언어</value>
@@ -174,14 +174,56 @@
   <data name="Settings_RelaunchButton.Content" xml:space="preserve">
     <value>다시 실행</value>
   </data>
-  <data name="Settings_Architecture.Text" xml:space="preserve">
+  <data name="Settings_Proxy.Text" xml:space="preserve">
+    <value>프록시</value>
+  </data>
+  <data name="Settings_ProxyDescription.Text" xml:space="preserve">
+    <value>스토어 조회, 다운로드 및 업데이트 확인이 이 프록시를 거칩니다.</value>
+  </data>
+  <data name="Settings_ProxyMode_System" xml:space="preserve">
+    <value>시스템 프록시 사용</value>
+  </data>
+  <data name="Settings_ProxyMode_None" xml:space="preserve">
+    <value>프록시 사용 안 함</value>
+  </data>
+  <data name="Settings_ProxyMode_Custom" xml:space="preserve">
+    <value>사용자 지정 프록시</value>
+  </data>
+  <data name="Settings_ProxyType.Header" xml:space="preserve">
+    <value>유형</value>
+  </data>
+  <data name="Settings_ProxyHost.Header" xml:space="preserve">
+    <value>호스트</value>
+  </data>
+  <data name="Settings_ProxyHost.PlaceholderText" xml:space="preserve">
+    <value>127.0.0.1</value>
+  </data>
+  <data name="Settings_ProxyPort.Header" xml:space="preserve">
+    <value>포트</value>
+  </data>
+  <data name="Settings_ProxyUsername.Header" xml:space="preserve">
+    <value>사용자 이름(선택 사항)</value>
+  </data>
+  <data name="Settings_ProxyPassword.Header" xml:space="preserve">
+    <value>암호(선택 사항)</value>
+  </data>
+  <data name="Settings_ProxySaveButton.Content" xml:space="preserve">
+    <value>저장</value>
+  </data>
+  <data name="Settings_ProxyErrorInfoBar.Title" xml:space="preserve">
+    <value>프록시가 저장되지 않음</value>
+  </data>
+  <data name="Settings_ProxyInvalidUrl" xml:space="preserve">
+    <value>프록시 호스트와 포트를 입력하세요(예: 127.0.0.1 및 8080).</value>
+  </data>
+  <data name="Settings_ProxySaveFailed" xml:space="preserve">
+    <value>Raven에서 프록시 설정을 저장하지 못했습니다.</value>
+  </data>
+  <data name="Settings_Architecture.Header" xml:space="preserve">
     <value>아키텍처</value>
   </data>
-  <data name="Settings_ArchitectureDescription.Text" xml:space="preserve">
-    <value>시스템 아키텍처 선택</value>
-  </data>
-  <data name="Settings_Reset.Text" xml:space="preserve">
-    <value>재설정</value>
+  <data name="Settings_Troubleshooting.Text" xml:space="preserve">
+    <value>문제 해결</value>
   </data>
   <data name="Settings_ResetDescription.Text" xml:space="preserve">
     <value>Raven을 기본 설정으로 재설정합니다.</value>
@@ -193,7 +235,7 @@
     <value>앱 데이터를 재설정하시겠습니까?</value>
   </data>
   <data name="Settings_ResetDialogContent" xml:space="preserve">
-    <value>이렇게 하면 다운로드한 모든 파일과 캐시된 다운로드 데이터가 제거되고 언어, 지역 및 아키텍처가 기본값으로 복원됩니다. 앱이 자동으로 다시 시작됩니다. 이 작업은 되돌릴 수 없습니다.</value>
+    <value>이렇게 하면 다운로드한 모든 파일과 캐시된 다운로드 데이터가 제거되고 언어, 지역, 아키텍처 및 프록시가 기본값으로 복원됩니다. 앱이 자동으로 다시 시작됩니다. 이 작업은 되돌릴 수 없습니다.</value>
   </data>
   <data name="Settings_ResetDialogPrimary" xml:space="preserve">
     <value>재설정</value>
@@ -225,14 +267,11 @@
   <data name="SettingsPage_LicenseLink.Content" xml:space="preserve">
     <value>라이선스</value>
   </data>
-  <data name="Settings_DiagnosticsLogs.Text" xml:space="preserve">
-    <value>진단 로그</value>
-  </data>
   <data name="Settings_DiagnosticsLogsDescription.Text" xml:space="preserve">
     <value>문제 해결을 위해 로그 폴더를 엽니다.</value>
   </data>
   <data name="Settings_DiagnosticsLogsButton.Content" xml:space="preserve">
-    <value>로그 폴더 열기</value>
+    <value>로그 열기</value>
   </data>
   <data name="Settings_AppUpdatesButton.Content" xml:space="preserve">
     <value>업데이트 확인</value>

@@ -85,6 +85,9 @@ public partial class App : Application
 
         LogStartupDetails();
 
+        // Before anything goes online.
+        await Host.Services.GetRequiredService<IProxyService>().InitializeAsync();
+
         // Start loading persisted downloads before the first page needs them.
         await Host.Services.GetRequiredService<DownloadManagerService>().InitializeAsync();
 

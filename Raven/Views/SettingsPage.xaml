@@ -42,13 +42,16 @@
           </StackPanel>
         </StackPanel>
         <StackPanel Style="{StaticResource SettingsSectionStyle}">
-          <TextBlock x:Uid="Settings_LocaleAndRegion" Style="{StaticResource SettingsHeadingStyle}" />
+          <TextBlock x:Uid="Settings_General" Style="{StaticResource SettingsHeadingStyle}" />
           <ComboBox x:Name="LanguageSelector" x:Uid="Settings_Language" Style="{StaticResource SettingsComboBoxStyle}"
               ItemsSource="{x:Bind ViewModel.Store.AllLanguageNames}"
               SelectedIndex="{x:Bind ViewModel.Store.SelectedLanguageIndex, Mode=TwoWay}" />
           <ComboBox x:Name="MarketSelector" x:Uid="Settings_Market" Margin="0,4,0,0" Style="{StaticResource SettingsComboBoxStyle}"
               ItemsSource="{x:Bind ViewModel.Store.AllMarketNames}"
               SelectedIndex="{x:Bind ViewModel.Store.SelectedMarketIndex, Mode=TwoWay}" />
+          <ComboBox x:Name="ArchitectureSelector" x:Uid="Settings_Architecture" Margin="0,4,0,0" Style="{StaticResource SettingsComboBoxStyle}"
+              ItemsSource="{x:Bind ViewModel.Architecture.AllArchitectureNames}"
+              SelectedIndex="{x:Bind ViewModel.Architecture.SelectedArchitectureIndex, Mode=TwoWay}" />
           <InfoBar x:Name="RelaunchInfoBar" x:Uid="Settings_RelaunchInfoBar" Margin="0,4,0,0" IsClosable="False"
               IsOpen="{x:Bind ViewModel.Store.ShowRelaunchPrompt, Mode=OneWay}"
               Visibility="{x:Bind ViewModel.Store.ShowRelaunchPrompt, Mode=OneWay}">
@@ -59,24 +62,45 @@
           </InfoBar>
         </StackPanel>
         <StackPanel Style="{StaticResource SettingsSectionStyle}">
-          <TextBlock x:Name="ArchitectureHeading" x:Uid="Settings_Architecture" Style="{StaticResource SettingsHeadingStyle}" />
-          <TextBlock x:Uid="Settings_ArchitectureDescription" Style="{StaticResource SettingsDescriptionStyle}" />
-          <ComboBox x:Name="ArchitectureSelector" Style="{StaticResource SettingsComboBoxStyle}"
-              AutomationProperties.LabeledBy="{x:Bind ArchitectureHeading}"
-              ItemsSource="{x:Bind ViewModel.Architecture.AllArchitectureNames}"
-              SelectedIndex="{x:Bind ViewModel.Architecture.SelectedArchitectureIndex, Mode=TwoWay}" />
+          <TextBlock x:Name="ProxyHeading" x:Uid="Settings_Proxy" Style="{StaticResource SettingsHeadingStyle}" />
+          <TextBlock x:Uid="Settings_ProxyDescription" Style="{StaticResource SettingsDescriptionStyle}" />
+          <ComboBox x:Name="ProxyModeSelector" Style="{StaticResource SettingsComboBoxStyle}"
+              AutomationProperties.LabeledBy="{x:Bind ProxyHeading}"
+              ItemsSource="{x:Bind ViewModel.Proxy.ModeNames}"
+              SelectedIndex="{x:Bind ViewModel.Proxy.SelectedModeIndex, Mode=TwoWay}" />
+          <StackPanel MaxWidth="340" HorizontalAlignment="Left" Spacing="8"
+              Visibility="{x:Bind ViewModel.Proxy.IsCustom, Mode=OneWay}">
+            <ComboBox x:Name="ProxyTypeSelector" x:Uid="Settings_ProxyType" MinWidth="260"
+                ItemsSource="{x:Bind ViewModel.Proxy.TypeNames}"
+                SelectedIndex="{x:Bind ViewModel.Proxy.SelectedTypeIndex, Mode=TwoWay}" />
+            <Grid ColumnSpacing="8">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="100" /></Grid.ColumnDefinitions>
+              <TextBox x:Name="ProxyHostBox" x:Uid="Settings_ProxyHost" InputScope="Url"
+                  Text="{x:Bind ViewModel.Proxy.Host, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+              <NumberBox x:Name="ProxyPortBox" x:Uid="Settings_ProxyPort" Grid.Column="1" Minimum="1" Maximum="65535"
+                  Value="{x:Bind ViewModel.Proxy.Port, Mode=TwoWay}" />
+            </Grid>
+            <TextBox x:Name="ProxyUsernameBox" x:Uid="Settings_ProxyUsername" MinWidth="260"
+                Text="{x:Bind ViewModel.Proxy.Username, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <PasswordBox x:Name="ProxyPasswordBox" x:Uid="Settings_ProxyPassword" MinWidth="260"
+                Password="{x:Bind ViewModel.Proxy.Password, Mode=TwoWay}" />
+            <Button x:Name="ProxySaveButton" x:Uid="Settings_ProxySaveButton" Margin="0,4,0,0"
+                Style="{StaticResource AccentButtonStyle}"
+                Command="{x:Bind ViewModel.Proxy.SaveCommand}" />
+          </StackPanel>
+          <InfoBar x:Name="ProxyErrorInfoBar" x:Uid="Settings_ProxyErrorInfoBar" Severity="Error"
+              IsOpen="{x:Bind ViewModel.Proxy.HasError, Mode=OneWay}"
+              Visibility="{x:Bind ViewModel.Proxy.HasError, Mode=OneWay}"
+              Message="{x:Bind ViewModel.Proxy.ErrorMessage, Mode=OneWay}" IsClosable="False" />
         </StackPanel>
         <StackPanel Style="{StaticResource SettingsSectionStyle}">
-          <TextBlock x:Uid="Settings_Reset" Style="{StaticResource SettingsHeadingStyle}" />
-          <TextBlock x:Uid="Settings_ResetDescription" Style="{StaticResource SettingsDescriptionStyle}" />
-          <Button x:Name="ResetAppButton" x:Uid="Settings_ResetButton"
-              Command="{x:Bind ViewModel.Storage.ResetAppCommand}" />
-        </StackPanel>
-        <StackPanel Style="{StaticResource SettingsSectionStyle}">
-          <TextBlock x:Uid="Settings_DiagnosticsLogs" Style="{StaticResource SettingsHeadingStyle}" />
+          <TextBlock x:Uid="Settings_Troubleshooting" Style="{StaticResource SettingsHeadingStyle}" />
           <TextBlock x:Uid="Settings_DiagnosticsLogsDescription" Style="{StaticResource SettingsDescriptionStyle}" />
           <Button x:Name="OpenLogsButton" x:Uid="Settings_DiagnosticsLogsButton"
               Command="{x:Bind ViewModel.Storage.OpenLogsFolderCommand}" />
+          <TextBlock x:Uid="Settings_ResetDescription" Margin="0,8,0,0" Style="{StaticResource SettingsDescriptionStyle}" />
+          <Button x:Name="ResetAppButton" x:Uid="Settings_ResetButton"
+              Command="{x:Bind ViewModel.Storage.ResetAppCommand}" />
         </StackPanel>
         <StackPanel Style="{StaticResource SettingsSectionStyle}">
           <TextBlock x:Uid="Settings_About" Style="{StaticResource SettingsHeadingStyle}" />

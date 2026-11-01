@@ -5,7 +5,6 @@ using Microsoft.Extensions.Logging;
 using Raven.Contracts.Services;
 using Raven.Core.Jobs;
 using Raven.Core.Packages;
-using Raven.Core.Platform;
 using Raven.Helpers;
 using Raven.Models;
 using Raven.Services;

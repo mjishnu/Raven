@@ -9,6 +9,7 @@ namespace Raven.ViewModels;
 public sealed partial class StorageSettingsViewModel(
     IThemeSelectorService themeSelectorService,
     ILocaleService localeService,
+    IProxyService proxyService,
     IArchitectureSelectorService architectureSelectorService,
     DownloadManagerService downloads,
     IDialogService dialogs,
@@ -39,6 +40,7 @@ public sealed partial class StorageSettingsViewModel(
                 await themeSelectorService.SetThemeAsync(AppTheme.Default);
                 await localeService.ResetToDefaultAsync();
                 await architectureSelectorService.ResetToDefaultAsync();
+                await proxyService.ResetToDefaultAsync();
                 await lifetime.RestartAsync();
             });
             if (result == ResetDownloadsResult.Reset)

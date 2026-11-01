@@ -323,11 +323,11 @@ public sealed class ReliabilityCorrectionTests : IDisposable
     }
 
     private StorageSettingsViewModel Storage(DownloadManagerService manager, Preferences preferences, Dialogs dialogs) =>
-        new(preferences, preferences, preferences, manager, dialogs, TestLocalizer.Instance, preferences,
+        new(preferences, preferences, preferences, preferences, manager, dialogs, TestLocalizer.Instance, preferences,
             new RavenPaths(PathAt("data"), PathAt("temp")), new ShellLauncher(NullLogger<ShellLauncher>.Instance),
             NullLogger<StorageSettingsViewModel>.Instance);
 
-    private sealed class Preferences : IThemeSelectorService, ILocaleService, IArchitectureSelectorService, IAppLifetime
+    private sealed class Preferences : IThemeSelectorService, ILocaleService, IArchitectureSelectorService, IProxyService, IAppLifetime
     {
         public List<string> Calls { get; } = [];
         public string? ThrowAt { get; init; }
@@ -347,6 +347,9 @@ public sealed class ReliabilityCorrectionTests : IDisposable
         public Task SetLanguageAsync(Lang language) => Task.CompletedTask;
         Task ILocaleService.ResetToDefaultAsync() => Record("locale");
         Task IArchitectureSelectorService.ResetToDefaultAsync() => Record("architecture");
+        public ProxyConfig Current => new(ProxyMode.System);
+        public Task SetAsync(ProxyConfig config) => Task.CompletedTask;
+        Task IProxyService.ResetToDefaultAsync() => Record("proxy");
         public Task SetSelectedArchitectureAsync(StoreEdgeFDArch architecture) => Task.CompletedTask;
         public Task ExitAsync() => Record("exit");
         public Task RestartAsync() => Record("restart");

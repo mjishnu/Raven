@@ -41,6 +41,7 @@ public static class ServiceCollectionExtensions
             readOnly: settingsAccess == SettingsAccess.ReadOnly));
         services.AddSingleton<IArchitectureSelectorService, ArchitectureSelectorService>();
         services.AddSingleton<ILocaleService, LocaleService>();
+        services.AddSingleton<IProxyService, ProxyService>();
         services.AddSingleton<SideloadingCheckService>();
         services.AddSingleton<ShellLauncher>();
 
