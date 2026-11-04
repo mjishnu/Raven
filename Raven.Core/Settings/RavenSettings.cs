@@ -1,3 +1,4 @@
+using Raven.Core.AutoUpdate;
 using Raven.Core.Persistence;
 
 namespace Raven.Core.Settings;
@@ -33,4 +34,10 @@ public static class RavenSettings
 
     /// <summary>When Raven last checked GitHub for a newer Raven, successfully.</summary>
     public static Setting<DateTimeOffset?> LastAppUpdateCheck { get; } = new("LastAppUpdateCheckUtc", null, CoreJsonContext.Default.NullableDateTimeOffset);
+
+    /// <summary>The background update preferences; off until the user turns them on.</summary>
+    public static Setting<AutoUpdateSettings> AutoUpdate { get; } = new("AutoUpdate", new AutoUpdateSettings(), CoreJsonContext.Default.AutoUpdateSettings);
+
+    /// <summary>The Raven.exe the scheduled task was last registered for.</summary>
+    public static Setting<string?> AutoUpdateTaskExecutable { get; } = new("AutoUpdateTaskExecutable", null, CoreJsonContext.Default.String);
 }

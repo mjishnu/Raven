@@ -48,7 +48,8 @@ public sealed class PersistentListStoreTests : IDisposable
         ]
         """;
 
-    private PersistentListStore<DownloadRecord> CreateStore() => new(FilePath, DownloadRecord.JsonTypeInfo);
+    private PersistentListStore<DownloadRecord> CreateStore(bool readOnly = false) =>
+        new(FilePath, DownloadRecord.JsonTypeInfo, readOnly);
 
     [Fact]
     public async Task FailedDownloadStage_SurvivesSavingAndReloading()
@@ -132,5 +133,30 @@ public sealed class PersistentListStoreTests : IDisposable
         await File.WriteAllTextAsync(FilePath, "[{\"ProductId\":", TestContext.Current.CancellationToken);
 
         Assert.Equal("a", Assert.Single(await CreateStore().LoadAsync()).ProductId);
+    }
+
+    [Fact]
+    public async Task ReadOnly_LoadsTheFileButRefusesToSave()
+    {
+        await CreateStore().SaveAsync([new DownloadRecord { ProductId = "a", Title = "A" }]);
+        var before = await File.ReadAllTextAsync(FilePath, TestContext.Current.CancellationToken);
+        var readOnly = CreateStore(readOnly: true);
+
+        Assert.Equal("a", Assert.Single(await readOnly.LoadAsync()).ProductId);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => readOnly.SaveAsync([new DownloadRecord { ProductId = "b" }]));
+
+        Assert.Equal(before, await File.ReadAllTextAsync(FilePath, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task ReadOnly_LeavesACorruptFileInPlace()
+    {
+        Directory.CreateDirectory(_dir);
+        await File.WriteAllTextAsync(FilePath, "{not json", TestContext.Current.CancellationToken);
+
+        Assert.Empty(await CreateStore(readOnly: true).LoadAsync());
+
+        Assert.True(File.Exists(FilePath));
+        Assert.False(File.Exists(FilePath + ".corrupted"));
     }
 }

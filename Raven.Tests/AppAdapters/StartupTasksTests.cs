@@ -1,7 +1,10 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using Raven.Contracts.Services;
+using Raven.Core.AutoUpdate;
 using Raven.Core.Platform;
 using Raven.Services;
+using Raven.Tests.AutoUpdate;
+using Raven.Tests.Settings;
 
 namespace Raven.Tests.AppAdapters;
 
@@ -19,10 +22,7 @@ public class StartupTasksTests
         File.WriteAllText(options.FailureMarkerPath, "copy failed");
         var dialogs = new StartupDialogs();
         dialogs.Confirm.SetResult(false);
-        var service = new StartupTasks(dialogs,
-            new SideloadingCheckService(NullLogger<SideloadingCheckService>.Instance, (_, _) => 0, 26200),
-            new ShellLauncher(NullLogger<ShellLauncher>.Instance), NullLogger<StartupTasks>.Instance, TestLocalizer.Instance,
-            new SelfUpdateMaintenance(options, new SelfUpdateFiles()));
+        var service = CreateStartupTasks(dialogs, options);
         await service.InitializeAsync();
         Assert.Equal(1, dialogs.Messages);
         Assert.False(File.Exists(options.FailureMarkerPath));
@@ -36,10 +36,7 @@ public class StartupTasksTests
         var options = new SelfUpdateOptions { WorkspaceRoot = fixture.Root };
         File.WriteAllText(options.FailureMarkerPath, "copy failed");
         var dialogs = new StartupDialogs();
-        var service = new StartupTasks(dialogs,
-            new SideloadingCheckService(NullLogger<SideloadingCheckService>.Instance, (_, _) => 0, 26200),
-            new ShellLauncher(NullLogger<ShellLauncher>.Instance), NullLogger<StartupTasks>.Instance, TestLocalizer.Instance,
-            new SelfUpdateMaintenance(options, new SelfUpdateFiles()));
+        var service = CreateStartupTasks(dialogs, options);
         dialogs.Confirm.SetResult(false);
         await service.InitializeAsync();
         Assert.Equal(1, dialogs.Messages);
@@ -52,10 +49,7 @@ public class StartupTasksTests
     {
         using var fixture = new Raven.Tests.Updates.SelfUpdateFixture();
         var dialogs = new StartupDialogs();
-        var service = new StartupTasks(dialogs,
-            new SideloadingCheckService(NullLogger<SideloadingCheckService>.Instance, (_, _) => 0, 26200),
-            new ShellLauncher(NullLogger<ShellLauncher>.Instance), NullLogger<StartupTasks>.Instance, TestLocalizer.Instance,
-            new SelfUpdateMaintenance(new SelfUpdateOptions { WorkspaceRoot = fixture.Root }, new SelfUpdateFiles()));
+        var service = CreateStartupTasks(dialogs, new SelfUpdateOptions { WorkspaceRoot = fixture.Root });
         var first = service.InitializeAsync();
         var second = service.InitializeAsync();
         Assert.Same(first, second);
@@ -65,6 +59,56 @@ public class StartupTasksTests
         await first;
         Assert.Equal(1, dialogs.UpdateChecks);
     }
+
+    [Fact]
+    public async Task RefreshesAMissingAutomaticUpdateTask()
+    {
+        using var fixture = new Raven.Tests.Updates.SelfUpdateFixture();
+        var schtasks = new FakeSchtasks { ExitCodes = { ["/Query"] = 1 } };
+        var autoUpdate = await EnabledAutoUpdateAsync(schtasks);
+        var dialogs = new StartupDialogs();
+        dialogs.Confirm.SetResult(false);
+        var service = CreateStartupTasks(dialogs, new SelfUpdateOptions { WorkspaceRoot = fixture.Root }, autoUpdate);
+
+        await service.InitializeAsync();
+
+        Assert.Contains(schtasks.Calls, call => call[0] == "/Create");
+    }
+
+    [Fact]
+    public async Task AutomaticUpdateTaskFailure_DoesNotStopTheOtherStartupTasks()
+    {
+        using var fixture = new Raven.Tests.Updates.SelfUpdateFixture();
+        var schtasks = new FakeSchtasks { ExitCodes = { ["/Query"] = 1, ["/Create"] = 1 } };
+        var autoUpdate = await EnabledAutoUpdateAsync(schtasks);
+        var dialogs = new StartupDialogs();
+        dialogs.Confirm.SetResult(false);
+        var service = CreateStartupTasks(dialogs, new SelfUpdateOptions { WorkspaceRoot = fixture.Root }, autoUpdate);
+
+        await service.InitializeAsync();
+
+        Assert.Contains(schtasks.Calls, call => call[0] == "/Create");
+        Assert.Equal(1, dialogs.ConfirmCalls);
+        Assert.Equal(1, dialogs.UpdateChecks);
+    }
+
+    /// <summary>A service whose saved preferences turn automatic updates on for the task's current executable.</summary>
+    private static async Task<AutoUpdateService> EnabledAutoUpdateAsync(FakeSchtasks schtasks)
+    {
+        var settings = new MemorySettingsStore();
+        settings.Values[RavenSettings.AutoUpdate.Key] = new AutoUpdateSettings { Enabled = true };
+        settings.Values[RavenSettings.AutoUpdateTaskExecutable.Key] = schtasks.CreateScheduler().ExecutablePath;
+        var service = schtasks.CreateService(settings);
+        await service.InitializeAsync();
+        return service;
+    }
+
+    private static StartupTasks CreateStartupTasks(StartupDialogs dialogs, SelfUpdateOptions options, AutoUpdateService? autoUpdate = null) =>
+        new(dialogs,
+            new SideloadingCheckService(NullLogger<SideloadingCheckService>.Instance, (_, _) => 0, 26200),
+            new ShellLauncher(NullLogger<ShellLauncher>.Instance), NullLogger<StartupTasks>.Instance, TestLocalizer.Instance,
+            new SelfUpdateMaintenance(options, new SelfUpdateFiles()),
+            autoUpdate ?? new FakeSchtasks().CreateService(new MemorySettingsStore()));
 
     private sealed class StartupDialogs : IDialogService
     {

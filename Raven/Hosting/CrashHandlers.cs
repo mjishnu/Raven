@@ -9,8 +9,7 @@ public static class CrashHandlers
     public static void Install(ILogger logger, Application application)
     {
         application.UnhandledException += OnUiException;
-        AppDomain.CurrentDomain.UnhandledException += OnDomainException;
-        TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
+        InstallProcessHandlers(logger);
 
         void OnUiException(
             object sender,
@@ -24,6 +23,13 @@ public static class CrashHandlers
             Debug.WriteLine($"[App] Inner     : {e.Exception?.InnerException?.Message}");
             Debug.WriteLine($"[App] StackTrace:\n{e.Exception?.StackTrace}");
         }
+    }
+
+    /// <summary>The handlers every launch mode needs: those for the process, not for a window.</summary>
+    public static void InstallProcessHandlers(ILogger logger)
+    {
+        AppDomain.CurrentDomain.UnhandledException += OnDomainException;
+        TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
 
         void OnDomainException(object? sender, System.UnhandledExceptionEventArgs e)
         {

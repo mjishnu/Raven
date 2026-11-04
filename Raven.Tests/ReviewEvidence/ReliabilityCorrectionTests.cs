@@ -12,9 +12,11 @@ using Raven.Models;
 using Raven.Services;
 using Raven.ViewModels;
 using Raven.Tests.AppAdapters;
+using Raven.Tests.AutoUpdate;
 using Raven.Tests.Downloads;
 using Raven.Tests.Installation;
 using Raven.Tests.Jobs;
+using Raven.Tests.Settings;
 using Raven.Tests.Updates;
 using Raven.Updater;
 using StoreListings.Library;
@@ -323,7 +325,8 @@ public sealed class ReliabilityCorrectionTests : IDisposable
     }
 
     private StorageSettingsViewModel Storage(DownloadManagerService manager, Preferences preferences, Dialogs dialogs) =>
-        new(preferences, preferences, preferences, preferences, manager, dialogs, TestLocalizer.Instance, preferences,
+        new(preferences, preferences, preferences, preferences, new FakeSchtasks().CreateService(new MemorySettingsStore()),
+            manager, dialogs, TestLocalizer.Instance, preferences,
             new RavenPaths(PathAt("data"), PathAt("temp")), new ShellLauncher(NullLogger<ShellLauncher>.Instance),
             NullLogger<StorageSettingsViewModel>.Instance);
 

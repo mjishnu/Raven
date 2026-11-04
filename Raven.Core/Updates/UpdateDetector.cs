@@ -41,11 +41,11 @@ public interface IStoreVersionLookup
 }
 
 /// <summary>
-/// The one rule for "is there an update?", used by the Updates page, product pages and (Phase 4) the
-/// background updater. The catalog (DCAT) version of the build that fits this device is a cheap
-/// pre-filter; only when it is newer than the installed version is FE3 asked, and only a version FE3
-/// confirms counts. A confirmed update that is already staged (registration pending) is reported as
-/// <see cref="UpdateState.PendingRestart"/>.
+/// The one rule for "is there an update?", used by the Updates page, product pages and the background
+/// updater (through <see cref="UpdateChecker"/>). The catalog (DCAT) version of the build that fits
+/// this device is a cheap pre-filter; only when it is newer than the installed version is FE3 asked,
+/// and only a version FE3 confirms counts. A confirmed update that is already staged (registration
+/// pending) is reported as <see cref="UpdateState.PendingRestart"/>.
 /// </summary>
 public sealed class UpdateDetector(
     IStoreVersionLookup fe3,

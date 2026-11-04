@@ -174,6 +174,42 @@
   <data name="Settings_RelaunchButton.Content" xml:space="preserve">
     <value>Újraindítás</value>
   </data>
+  <data name="Settings_AutoUpdate.Text" xml:space="preserve">
+    <value>Automatikus frissítések</value>
+  </data>
+  <data name="Settings_AutoUpdateDescription.Text" xml:space="preserve">
+    <value>A Raven ellenőrzi az áruházbeli alkalmazások frissítéseit, és a háttérben telepíti azokat, akkor is, ha a Raven be van zárva. A megnyitott alkalmazások a következő indításkor frissülnek.</value>
+  </data>
+  <data name="Settings_AutoUpdateToggle.Header" xml:space="preserve">
+    <value>Alkalmazások automatikus frissítése</value>
+  </data>
+  <data name="Settings_AutoUpdateInterval.Header" xml:space="preserve">
+    <value>Frissítések ellenőrzése</value>
+  </data>
+  <data name="Settings_AutoUpdateSkipMetered.Content" xml:space="preserve">
+    <value>Kihagyás forgalomkorlátos kapcsolaton</value>
+  </data>
+  <data name="Settings_AutoUpdateSkipBatterySaver.Content" xml:space="preserve">
+    <value>Kihagyás, amíg az akkumulátorkímélő mód be van kapcsolva</value>
+  </data>
+  <data name="Settings_AutoUpdateAppsHeader" xml:space="preserve">
+    <value>Frissítendő alkalmazások ({0} / {1})</value>
+  </data>
+  <data name="Settings_AutoUpdateHistory.Header" xml:space="preserve">
+    <value>Legutóbbi futások</value>
+  </data>
+  <data name="Settings_AutoUpdateNeverRun" xml:space="preserve">
+    <value>Még nem futott</value>
+  </data>
+  <data name="Settings_AutoUpdateLastRun" xml:space="preserve">
+    <value>Legutóbbi futás {0}: {1}</value>
+  </data>
+  <data name="Settings_AutoUpdateErrorInfoBar.Title" xml:space="preserve">
+    <value>Automatikus frissítések</value>
+  </data>
+  <data name="Settings_AutoUpdateSaveFailed" xml:space="preserve">
+    <value>Nem sikerült menteni az automatikus frissítési beállításokat. A részleteket lásd a naplóban.</value>
+  </data>
   <data name="Settings_Proxy.Text" xml:space="preserve">
     <value>Proxy</value>
   </data>
@@ -434,6 +470,9 @@
   </data>
   <data name="AppPage_Loading.Text" xml:space="preserve">
     <value>Betöltés</value>
+  </data>
+  <data name="AppPage_EnableAutoUpdate.Text" xml:space="preserve">
+    <value>Automatikus frissítés</value>
   </data>
   <data name="AppPage_BypassFilters.Text" xml:space="preserve">
     <value>Megkerülő szűrők</value>
@@ -1134,5 +1173,56 @@ A Windows beállításokban a Fejlesztői mód bekapcsolásával engedélyezheti
   </data>
   <data name="AppPage_Version_ListName" xml:space="preserve">
     <value>Elérhető verziók</value>
+  </data>
+  <data name="AutoUpdate_NotificationUpdatedTitle" xml:space="preserve">
+    <value>Alkalmazások frissítve</value>
+  </data>
+  <data name="AutoUpdate_NotificationFailedTitle" xml:space="preserve">
+    <value>Néhány alkalmazás frissítése sikertelen volt</value>
+  </data>
+  <data name="AutoUpdate_UpdatedApps" xml:space="preserve">
+    <value>Frissítve: {0}</value>
+  </data>
+  <data name="AutoUpdate_FailedApps" xml:space="preserve">
+    <value>Nem sikerült frissíteni: {0}</value>
+  </data>
+  <data name="AutoUpdate_MoreNames" xml:space="preserve">
+    <value>{0} és még {1}</value>
+  </data>
+  <data name="AutoUpdate_ResultUpToDate" xml:space="preserve">
+    <value>Minden naprakész volt</value>
+  </data>
+  <data name="AutoUpdate_ResultUpdated" xml:space="preserve">
+    <value>{0} frissítve, {1} sikertelen</value>
+  </data>
+  <data name="AutoUpdate_ResultSkippedMeteredConnection" xml:space="preserve">
+    <value>Kihagyva forgalomkorlátos kapcsolaton</value>
+  </data>
+  <data name="AutoUpdate_ResultSkippedBatterySaver" xml:space="preserve">
+    <value>Kihagyva, mert az akkumulátorkímélő mód be volt kapcsolva</value>
+  </data>
+  <data name="AutoUpdate_ResultSkippedBusy" xml:space="preserve">
+    <value>Kihagyva, mert egy másik frissítés éppen futott</value>
+  </data>
+  <data name="AutoUpdate_ResultCheckFailed" xml:space="preserve">
+    <value>A frissítések ellenőrzése nem sikerült</value>
+  </data>
+  <data name="AutoUpdate_ResultCancelled" xml:space="preserve">
+    <value>Leállítva a befejezés előtt</value>
+  </data>
+  <data name="AutoUpdate_ResultNotChecked" xml:space="preserve">
+    <value>{0} alkalmazást nem sikerült ellenőrizni</value>
+  </data>
+  <data name="AutoUpdate_IntervalMonthly" xml:space="preserve">
+    <value>Havonta</value>
+  </data>
+  <data name="AutoUpdate_IntervalTwelveHours" xml:space="preserve">
+    <value>12 óránként</value>
+  </data>
+  <data name="AutoUpdate_IntervalDaily" xml:space="preserve">
+    <value>Naponta</value>
+  </data>
+  <data name="AutoUpdate_IntervalWeekly" xml:space="preserve">
+    <value>Hetente</value>
   </data>
 </root>

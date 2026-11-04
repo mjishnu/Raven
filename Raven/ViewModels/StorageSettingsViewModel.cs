@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
 using Raven.Contracts.Services;
+using Raven.Core.AutoUpdate;
 using Raven.Services;
 
 namespace Raven.ViewModels;
@@ -11,6 +12,7 @@ public sealed partial class StorageSettingsViewModel(
     ILocaleService localeService,
     IProxyService proxyService,
     IArchitectureSelectorService architectureSelectorService,
+    AutoUpdateService autoUpdate,
     DownloadManagerService downloads,
     IDialogService dialogs,
     ILocalizer localizer,
@@ -41,6 +43,7 @@ public sealed partial class StorageSettingsViewModel(
                 await localeService.ResetToDefaultAsync();
                 await architectureSelectorService.ResetToDefaultAsync();
                 await proxyService.ResetToDefaultAsync();
+                await autoUpdate.ResetToDefaultAsync();
                 await lifetime.RestartAsync();
             });
             if (result == ResetDownloadsResult.Reset)

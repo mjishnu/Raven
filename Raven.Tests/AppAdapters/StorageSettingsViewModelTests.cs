@@ -1,9 +1,12 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Raven.Contracts.Services;
+using Raven.Core.AutoUpdate;
 using Raven.Core.Jobs;
 using Raven.Models;
 using Raven.Services;
+using Raven.Tests.AutoUpdate;
+using Raven.Tests.Settings;
 using Raven.ViewModels;
 using StoreListings.Library;
 
@@ -17,6 +20,7 @@ public sealed class StorageSettingsViewModelTests : IDisposable
         public string? ThrowAt { get; set; }
         public TaskCompletionSource? Gate { get; set; }
         public string GateAt { get; set; } = "theme";
+        public Action? OnRestart { get; set; }
         public AppTheme Theme => AppTheme.Default;
         public Market Market => Market.US;
         public Lang Language => Lang.en;
@@ -36,7 +40,7 @@ public sealed class StorageSettingsViewModelTests : IDisposable
         Task IProxyService.ResetToDefaultAsync() => Record("proxy");
         public Task SetSelectedArchitectureAsync(StoreEdgeFDArch architecture) => Task.CompletedTask;
         public Task ExitAsync() => Record("exit");
-        public Task RestartAsync() => Record("restart");
+        public Task RestartAsync() { OnRestart?.Invoke(); return Record("restart"); }
         private Task Record(string call) { Calls.Add(call); return ThrowAt == call ? Task.FromException(new IOException(call)) : call == GateAt && Gate is not null ? Gate.Task : Task.CompletedTask; }
     }
 
@@ -61,6 +65,9 @@ public sealed class StorageSettingsViewModelTests : IDisposable
     private readonly TestUiDispatcher _dispatcher = new();
     private readonly Preferences _preferences = new();
     private readonly Dialogs _dialogs = new();
+    private readonly FakeSchtasks _schtasks = new();
+    private readonly MemorySettingsStore _settings = new();
+    private readonly AutoUpdateService _autoUpdate;
     private readonly string _root = Path.Combine(Path.GetTempPath(), "raven-settings-tests-" + Guid.NewGuid().ToString("N"));
     private readonly DownloadItem _item;
     private readonly DownloadManagerService _downloads;
@@ -75,7 +82,8 @@ public sealed class StorageSettingsViewModelTests : IDisposable
         _downloads = new(_dispatcher, new MemoryDownloadListStore(_item),
             Options.Create(new PackageDownloaderOptions { DownloadsRoot = Path.Combine(_root, "Downloads") }),
             NullLogger<DownloadManagerService>.Instance, TimeProvider.System, TestLocalizer.Instance);
-        _model = new(_preferences, _preferences, _preferences, _preferences, _downloads, _dialogs, TestLocalizer.Instance, _preferences,
+        _autoUpdate = _schtasks.CreateService(_settings);
+        _model = new(_preferences, _preferences, _preferences, _preferences, _autoUpdate, _downloads, _dialogs, TestLocalizer.Instance, _preferences,
             new RavenPaths(Path.Combine(_root, "Data"), Path.Combine(_root, "Temp")),
             new ShellLauncher(NullLogger<ShellLauncher>.Instance), NullLogger<StorageSettingsViewModel>.Instance);
     }
@@ -206,5 +214,22 @@ public sealed class StorageSettingsViewModelTests : IDisposable
         Assert.Empty(_dialogs.Messages);
         Assert.Equal(["theme", "locale", "architecture", "proxy", "restart"], _preferences.Calls);
         Assert.False(Directory.Exists(Path.Combine(_root, "Downloads")));
+    }
+
+    [Fact]
+    public async Task Reset_TurnsOffAutomaticUpdatesAndDeletesTheTask()
+    {
+        await _autoUpdate.UpdateAsync(s => s with { Enabled = true, ExcludedPackageFamilies = ["Contoso.App_8wekyb3d8bbwe"] });
+        var deletedBeforeRestart = false;
+        _preferences.OnRestart = () => deletedBeforeRestart = _schtasks.Calls[^1][0] == "/Delete";
+
+        await ResetAsync();
+
+        var saved = await _settings.GetAsync(RavenSettings.AutoUpdate);
+        Assert.False(saved.Enabled);
+        Assert.Empty(saved.ExcludedPackageFamilies);
+        Assert.Equal("/Delete", _schtasks.Calls[^1][0]);
+        Assert.True(deletedBeforeRestart);
+        Assert.Contains("restart", _preferences.Calls);
     }
 }

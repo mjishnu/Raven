@@ -9,6 +9,9 @@ namespace Raven.Core.Persistence;
 /// </summary>
 [JsonSerializable(typeof(List<Raven.Core.Downloads.DownloadRecord>))]
 [JsonSerializable(typeof(Dictionary<string, string>))]
+// Automatic updates
+[JsonSerializable(typeof(Raven.Core.AutoUpdate.AutoUpdateSettings))]
+[JsonSerializable(typeof(List<Raven.Core.AutoUpdate.AutoUpdateRunSummary>))]
 // Setting values
 [JsonSerializable(typeof(string))]
 [JsonSerializable(typeof(bool))]

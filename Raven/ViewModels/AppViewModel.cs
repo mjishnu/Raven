@@ -40,6 +40,8 @@ public sealed partial class AppViewModel : ObservableObject
     private readonly CancellationTokenSource _pageCts = new();
     private bool _unloaded;
     private bool _ownsJob;
+    private bool _showingAutoUpdate;
+    private bool _isInstalledForAutoUpdate;
 
     private AppActionState _actionState;
     private AppAction _naturalAction;
@@ -61,7 +63,8 @@ public sealed partial class AppViewModel : ObservableObject
         ILocaleService locale,
         IDialogService dialogs,
         ILogger<AppViewModel> logger,
-        IUiDispatcher dispatcher, ILocalizer localizer, IDownloadUrlResolver resolver
+        IUiDispatcher dispatcher, ILocalizer localizer, IDownloadUrlResolver resolver,
+        AutoUpdateSettingsViewModel autoUpdate
     )
     {
         _catalog = catalog;
@@ -78,11 +81,56 @@ public sealed partial class AppViewModel : ObservableObject
         _dispatcher = dispatcher;
         _localizer = localizer;
         _resolver = resolver;
+        AutoUpdate = autoUpdate;
+        AutoUpdate.PreferencesChanged += OnAutoUpdatePreferencesChanged;
     }
 
     public AppInfo AppData { get; } = new();
+    public AutoUpdateSettingsViewModel AutoUpdate { get; }
+
+    public bool CanAutoUpdate => !_unloaded && _isInstalledForAutoUpdate && Product?.InstallerType == InstallerType.Packaged
+        && !string.IsNullOrWhiteSpace(Product.PackageFamilyName);
+
+    [ObservableProperty]
+    public partial bool IsAutoUpdateEnabled { get; set; }
+
+    partial void OnIsAutoUpdateEnabledChanged(bool value)
+    {
+        if (_showingAutoUpdate)
+            return;
+        if (!CanAutoUpdate)
+        {
+            ShowAutoUpdate();
+            return;
+        }
+        _ = AutoUpdate.SetAppEnabledAsync(Product!.PackageFamilyName!, value);
+    }
+
+    private void OnAutoUpdatePreferencesChanged(object? sender, EventArgs e) => ShowAutoUpdate();
+
+    private void ShowAutoUpdate()
+    {
+        _showingAutoUpdate = true;
+        try
+        {
+            IsAutoUpdateEnabled = CanAutoUpdate && AutoUpdate.IsAppEnabled(Product!.PackageFamilyName!);
+        }
+        finally
+        {
+            _showingAutoUpdate = false;
+        }
+    }
+
+    private void SetInstalledForAutoUpdate(bool installed)
+    {
+        SetProperty(ref _isInstalledForAutoUpdate, installed, nameof(CanAutoUpdate));
+        ShowAutoUpdate();
+    }
+
+    partial void OnProductChanged(ProductData? value) => SetInstalledForAutoUpdate(false);
 
     [ObservableProperty, NotifyCanExecuteChangedFor(nameof(SelectVersionCommand))]
+    [NotifyPropertyChangedFor(nameof(CanAutoUpdate))]
     public partial ProductData? Product { get; private set; }
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsContentVisible))]
@@ -244,6 +292,10 @@ public sealed partial class AppViewModel : ObservableObject
     public void Unload()
     {
         _unloaded = true;
+        AutoUpdate.PreferencesChanged -= OnAutoUpdatePreferencesChanged;
+        _isInstalledForAutoUpdate = false;
+        OnPropertyChanged(nameof(CanAutoUpdate));
+        ShowAutoUpdate();
         _pageCts.Cancel();
         _availableVersions = null;
         SelectedVersion = null;
@@ -354,9 +406,8 @@ public sealed partial class AppViewModel : ObservableObject
         var item = _downloads.GetDownload(product.ProductId);
         if (item?.IsActive == true)
         {
-            // A job is running (perhaps started before the page was last left): follow it.
+            // Follow running work immediately, then read whether the app is already installed.
             Follow(item);
-            return;
         }
 
         int refresh = ++_actionRefresh;
@@ -385,6 +436,7 @@ public sealed partial class AppViewModel : ObservableObject
         }
         if (_unloaded || refresh != _actionRefresh || !ReferenceEquals(Product, product))
             return;
+        SetInstalledForAutoUpdate(installed && product.InstallerType == InstallerType.Packaged);
         item = _downloads.GetDownload(product.ProductId);
         if (item?.IsActive == true)
         {

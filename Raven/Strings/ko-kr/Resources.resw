@@ -174,6 +174,42 @@
   <data name="Settings_RelaunchButton.Content" xml:space="preserve">
     <value>다시 실행</value>
   </data>
+  <data name="Settings_AutoUpdate.Text" xml:space="preserve">
+    <value>자동 업데이트</value>
+  </data>
+  <data name="Settings_AutoUpdateDescription.Text" xml:space="preserve">
+    <value>Raven이 스토어 앱 업데이트를 확인하고, Raven이 닫혀 있어도 백그라운드에서 설치합니다. 열려 있는 앱은 다음에 시작할 때 업데이트됩니다.</value>
+  </data>
+  <data name="Settings_AutoUpdateToggle.Header" xml:space="preserve">
+    <value>앱 자동 업데이트</value>
+  </data>
+  <data name="Settings_AutoUpdateInterval.Header" xml:space="preserve">
+    <value>업데이트 확인 주기</value>
+  </data>
+  <data name="Settings_AutoUpdateSkipMetered.Content" xml:space="preserve">
+    <value>종량제 연결에서는 건너뛰기</value>
+  </data>
+  <data name="Settings_AutoUpdateSkipBatterySaver.Content" xml:space="preserve">
+    <value>절전 모드가 켜져 있는 동안 건너뛰기</value>
+  </data>
+  <data name="Settings_AutoUpdateAppsHeader" xml:space="preserve">
+    <value>업데이트할 앱 ({1}개 중 {0}개)</value>
+  </data>
+  <data name="Settings_AutoUpdateHistory.Header" xml:space="preserve">
+    <value>최근 실행</value>
+  </data>
+  <data name="Settings_AutoUpdateNeverRun" xml:space="preserve">
+    <value>아직 실행되지 않았습니다</value>
+  </data>
+  <data name="Settings_AutoUpdateLastRun" xml:space="preserve">
+    <value>마지막 실행 {0}: {1}</value>
+  </data>
+  <data name="Settings_AutoUpdateErrorInfoBar.Title" xml:space="preserve">
+    <value>자동 업데이트</value>
+  </data>
+  <data name="Settings_AutoUpdateSaveFailed" xml:space="preserve">
+    <value>자동 업데이트 설정을 저장하지 못했습니다. 자세한 내용은 로그를 확인하세요.</value>
+  </data>
   <data name="Settings_Proxy.Text" xml:space="preserve">
     <value>프록시</value>
   </data>
@@ -434,6 +470,9 @@
   </data>
   <data name="AppPage_Loading.Text" xml:space="preserve">
     <value>로드 중</value>
+  </data>
+  <data name="AppPage_EnableAutoUpdate.Text" xml:space="preserve">
+    <value>자동 업데이트</value>
   </data>
   <data name="AppPage_BypassFilters.Text" xml:space="preserve">
     <value>바이패스 필터</value>
@@ -1136,5 +1175,56 @@ Windows 설정에서 개발자 모드를 켜서 활성화할 수 있습니다.</
   </data>
   <data name="AppPage_Version_ListName" xml:space="preserve">
     <value>사용 가능한 버전</value>
+  </data>
+  <data name="AutoUpdate_NotificationUpdatedTitle" xml:space="preserve">
+    <value>앱이 업데이트되었습니다</value>
+  </data>
+  <data name="AutoUpdate_NotificationFailedTitle" xml:space="preserve">
+    <value>일부 앱 업데이트에 실패했습니다</value>
+  </data>
+  <data name="AutoUpdate_UpdatedApps" xml:space="preserve">
+    <value>업데이트됨: {0}</value>
+  </data>
+  <data name="AutoUpdate_FailedApps" xml:space="preserve">
+    <value>업데이트하지 못함: {0}</value>
+  </data>
+  <data name="AutoUpdate_MoreNames" xml:space="preserve">
+    <value>{0} 외 {1}개</value>
+  </data>
+  <data name="AutoUpdate_ResultUpToDate" xml:space="preserve">
+    <value>모든 앱이 최신 상태였습니다</value>
+  </data>
+  <data name="AutoUpdate_ResultUpdated" xml:space="preserve">
+    <value>{0}개 업데이트됨, {1}개 실패</value>
+  </data>
+  <data name="AutoUpdate_ResultSkippedMeteredConnection" xml:space="preserve">
+    <value>종량제 연결에서는 건너뜀</value>
+  </data>
+  <data name="AutoUpdate_ResultSkippedBatterySaver" xml:space="preserve">
+    <value>절전 모드가 켜져 있어 건너뜀</value>
+  </data>
+  <data name="AutoUpdate_ResultSkippedBusy" xml:space="preserve">
+    <value>다른 업데이트가 실행 중이어서 건너뜀</value>
+  </data>
+  <data name="AutoUpdate_ResultCheckFailed" xml:space="preserve">
+    <value>업데이트를 확인하지 못했습니다</value>
+  </data>
+  <data name="AutoUpdate_ResultCancelled" xml:space="preserve">
+    <value>완료하기 전에 중지됨</value>
+  </data>
+  <data name="AutoUpdate_ResultNotChecked" xml:space="preserve">
+    <value>{0}개를 확인하지 못했습니다</value>
+  </data>
+  <data name="AutoUpdate_IntervalMonthly" xml:space="preserve">
+    <value>매월</value>
+  </data>
+  <data name="AutoUpdate_IntervalTwelveHours" xml:space="preserve">
+    <value>12시간마다</value>
+  </data>
+  <data name="AutoUpdate_IntervalDaily" xml:space="preserve">
+    <value>매일</value>
+  </data>
+  <data name="AutoUpdate_IntervalWeekly" xml:space="preserve">
+    <value>매주</value>
   </data>
 </root>

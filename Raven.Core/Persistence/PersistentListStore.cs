@@ -11,8 +11,9 @@ public sealed class PersistentListStore<T> : PersistentJsonStoreBase<List<T>>, I
     /// Source-generated metadata for the list (e.g. <c>DownloadRecord.JsonTypeInfo</c>);
     /// its options also decide formatting such as indentation.
     /// </param>
-    public PersistentListStore(string filePath, JsonTypeInfo<List<T>> typeInfo)
-        : base(filePath)
+    /// <param name="readOnly">Never move or write the file (another process owns it); saving throws.</param>
+    public PersistentListStore(string filePath, JsonTypeInfo<List<T>> typeInfo, bool readOnly = false)
+        : base(filePath, readOnly)
     {
         _typeInfo = typeInfo;
     }

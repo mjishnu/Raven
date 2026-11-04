@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.Windows.AppLifecycle;
@@ -7,8 +8,11 @@ using Raven.Hosting;
 
 namespace Raven;
 
-public static class Program
+public static partial class Program
 {
+    [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial int MessageBoxW(nint window, string text, string caption, uint type);
+
     private static readonly ConcurrentQueue<AppActivationArguments> Activations = new();
     private static DispatcherQueue? _dispatcher;
     private static App? _application;
@@ -18,9 +22,14 @@ public static class Program
     {
         WinRT.ComWrappersSupport.InitializeComWrappers();
 
-        // Phase 4 headless launch seam: branch for --background-update here, before
-        // --wait-for-pid, DecideRedirection and any UI initialization. No headless mode yet.
+        // Background updates bypass the PID wait and both UI single-instance checks.
         var launch = LaunchArgs.Parse(args);
+        if (launch.BackgroundUpdate)
+        {
+            BackgroundUpdate.Run();
+            return;
+        }
+
         if (launch.WaitForPid is { } pid)
         {
             try
@@ -34,9 +43,21 @@ public static class Program
             }
         }
 
-        // AppInstance owns UI single instancing; no second named mutex or MessageBox.
+        // Let AppInstance redirect launches that share its application identity.
         if (DecideRedirection())
             return;
+
+        // Different unpackaged copies can have separate AppInstance registrations.
+        using var instanceGuard = UiInstanceGuard.TryAcquire();
+        if (instanceGuard is null)
+        {
+            _ = MessageBoxW(
+                0,
+                "Another instance of Raven is already running.\nPlease close it before launching this one.",
+                "Raven",
+                0x00000030); // MB_OK | MB_ICONWARNING, matching the original duplicate-launch warning.
+            return;
+        }
 
         try
         {

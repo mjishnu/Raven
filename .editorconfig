@@ -129,8 +129,8 @@ dotnet_diagnostic.CA1822.severity = none
 # Test names describe scenarios using underscores, rather than public-library naming conventions.
 dotnet_diagnostic.CA1707.severity = none
 
-[Raven.Core/Persistence/PersistentJsonStoreBase.cs]
-# Process-owned async semaphore never allocates AvailableWaitHandle; concurrent store users share its lifetime.
+[Raven.Core/{Persistence/PersistentJsonStoreBase,AutoUpdate/AutoUpdateService}.cs]
+# Process-owned async semaphore never allocates AvailableWaitHandle; concurrent users share its lifetime.
 dotnet_diagnostic.CA1001.severity = none
 
 [Raven/{ViewModels/AppViewModel,ViewModels/AdvancedSearchViewModel,ViewModels/BundlesViewModel,ViewModels/UpdatesViewModel,Views/AppPage.xaml}.cs]

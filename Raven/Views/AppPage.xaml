@@ -186,6 +186,12 @@
                                             </Style>
                                         </MenuFlyout.MenuFlyoutPresenterStyle>
                                         <!--  Checkbox-style toggle: custom template for consistent height/margin  -->
+                                        <ToggleMenuFlyoutItem x:Name="EnableAutoUpdate"
+                                            x:Uid="AppPage_EnableAutoUpdate"
+                                            AutomationProperties.AutomationId="EnableAutoUpdate"
+                                            IsChecked="{x:Bind ViewModel.IsAutoUpdateEnabled, Mode=TwoWay}"
+                                            Visibility="{x:Bind ViewModel.CanAutoUpdate, Mode=OneWay}"
+                                            Style="{StaticResource CheckBoxToggleMenuFlyoutItemStyle}" />
                                         <ToggleMenuFlyoutItem x:Name="BypassFilters"
                                             x:Uid="AppPage_BypassFilters"
                                             IsChecked="{x:Bind ViewModel.IgnoreDependencyFilter, Mode=TwoWay}"
@@ -227,6 +233,13 @@
                                 TextWrapping="Wrap" />
                         </Grid>
                     </StackPanel>
+                    <InfoBar x:Name="AutoUpdateErrorInfoBar" x:Uid="Settings_AutoUpdateErrorInfoBar"
+                        Margin="0,0,0,12"
+                        Severity="Error"
+                        IsOpen="{x:Bind ViewModel.AutoUpdate.HasError, Mode=OneWay}"
+                        Visibility="{x:Bind ViewModel.AutoUpdate.HasError, Mode=OneWay}"
+                        Message="{x:Bind ViewModel.AutoUpdate.ErrorMessage, Mode=OneWay}"
+                        IsClosable="False" />
                     <!--  Idle actions and selected-version caption  -->
                     <StackPanel Visibility="{x:Bind ViewModel.IsIdle, Mode=OneWay}">
                         <StackPanel Orientation="Horizontal" Spacing="{StaticResource ControlContentSpacing}">

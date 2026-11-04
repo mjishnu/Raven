@@ -117,7 +117,7 @@ Raven.slnx
 
 Core owns the former download, block-map, version and installation helpers. One `PackageJobRunner` serves product and batch jobs; the app supplies UI/platform adapters. `Downloader` and XAML Behaviors were removed. Settings currently uses stock controls; there is no SettingsControls dependency. Package versions are centralized in [Directory.Packages.props](Directory.Packages.props).
 
-See the [codebase guide](docs/LEARN_THE_CODEBASE.md), [architecture](docs/architecture/ARCHITECTURE.md) and [developer status](docs/README.md). Phase 3.5 implementation gates M0–M6 passed within their authorized limits; M7 prepares documentation and release material. Owner integration checks and publication remain outstanding in the [release checklist](docs/releases/phase-3.5-checklist.md). Background auto-update is proposed Phase 4 work.
+See the [codebase guide](docs/LEARN_THE_CODEBASE.md), [architecture](docs/architecture/ARCHITECTURE.md) and [developer status](docs/README.md). Phase 3.5 implementation gates M0–M6 passed within their authorized limits; M7 prepares documentation and release material. Owner integration checks and publication remain outstanding in the [release checklist](docs/releases/phase-3.5-checklist.md). Background auto-update (Phase 4) is implemented; its owner checks are pending.
 
 ## 📋 Build Prerequisites
 

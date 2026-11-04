@@ -1,5 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
+using Raven.Core.AutoUpdate;
 using Raven.Core.Jobs;
 using Raven.Core.Packages;
 using Raven.Core.Platform;
@@ -49,6 +51,27 @@ public class RavenHostTests
         var error = Assert.Throws<AggregateException>(() => builder.Build());
 
         Assert.Contains(nameof(ScopedDependency), error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task HeadlessRegistrations_UseReadOnlySettingsAndTheirOwnDownloadsFolder()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "raven-host-tests-" + Guid.NewGuid().ToString("N"));
+        var paths = new RavenPaths(root, root);
+        var builder = RavenHost.CreateBuilder(paths, SettingsAccess.ReadOnly);
+        builder.Services.AddRavenHeadless(paths);
+        builder.Services.AddSingleton<ILanguageOverride, Settings.RecordingLanguageOverride>();
+        builder.Services.AddSingleton<IPackageRegistrationState, Updates.FakeRegistrationState>();
+        using var host = builder.Build();
+
+        Assert.IsType<AutoUpdateRunner>(host.Services.GetRequiredService<AutoUpdateRunner>());
+        Assert.IsType<InMemoryDownloadRecordStore>(host.Services.GetRequiredService<IDownloadRecordStore>());
+        Assert.Equal(
+            paths.AutoUpdateDownloadsDirectory,
+            host.Services.GetRequiredService<IOptions<PackageDownloaderOptions>>().Value.DownloadsRoot);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            host.Services.GetRequiredService<ISettingsStore>().SetAsync(RavenSettings.Theme, "Dark"));
+        Assert.False(Directory.Exists(root));
     }
 
     private static void AddPlatformBoundaries(IServiceCollection services)

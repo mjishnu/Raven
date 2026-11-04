@@ -15,4 +15,19 @@ public class LaunchArgsTests
     {
         Assert.Equal(expected, LaunchArgs.Parse(args).WaitForPid);
     }
+
+    [Fact]
+    public void Parse_BackgroundUpdate()
+    {
+        var launch = LaunchArgs.Parse(["--background-update"]);
+
+        Assert.True(launch.BackgroundUpdate);
+        Assert.Null(launch.WaitForPid);
+    }
+
+    [Fact]
+    public void Parse_Default_IsAUiLaunch()
+    {
+        Assert.False(LaunchArgs.Parse([]).BackgroundUpdate);
+    }
 }

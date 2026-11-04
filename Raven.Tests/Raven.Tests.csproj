@@ -44,6 +44,7 @@
 		<Compile Include="..\Raven\Hosting\RavenLogging.cs" Link="AppAdapters\RavenLogging.cs" />
 		<Compile Include="..\Raven\Hosting\LaunchArgs.cs" Link="AppAdapters\LaunchArgs.cs" />
 		<Compile Include="..\Raven\Hosting\ActivationRedirector.cs" Link="AppAdapters\ActivationRedirector.cs" />
+		<Compile Include="..\Raven\Hosting\UiInstanceGuard.cs" Link="AppAdapters\UiInstanceGuard.cs" />
 		<Compile Include="..\Raven\Models\DownloadItem.cs" Link="AppAdapters\DownloadItem.cs" />
 		<Compile Include="..\Raven\Models\AppInfo.cs" Link="AppAdapters\AppInfo.cs" />
 		<Compile Include="..\Raven\Models\VersionChoice.cs" Link="AppAdapters\VersionChoice.cs" />
@@ -61,6 +62,7 @@
 		<Compile Include="..\Raven\Contracts\Services\IUiDispatcher.cs" Link="AppAdapters\IUiDispatcher.cs" />
 		<Compile Include="..\Raven\ViewModels\UpdatesViewModel.cs" Link="AppAdapters\UpdatesViewModel.cs" />
 		<Compile Include="..\Raven\Contracts\Services\ILocalizer.cs" Link="AppAdapters\ILocalizer.cs" />
+		<Compile Include="..\Raven\Services\AutoUpdateText.cs" Link="AppAdapters\AutoUpdateText.cs" />
 		<Compile Include="..\Raven\Contracts\Services\IAppUpdater.cs" Link="AppAdapters\IAppUpdater.cs" />
 		<Compile Include="..\Raven\Contracts\Services\IAppLifetime.cs" Link="AppAdapters\IAppLifetime.cs" />
 		<Compile Include="..\Raven\ViewModels\UpdateDialogViewModel.cs" Link="AppAdapters\UpdateDialogViewModel.cs" />
@@ -74,5 +76,8 @@
 		<Compile Include="..\Raven\ViewModels\AppearanceSettingsViewModel.cs" Link="AppAdapters\AppearanceSettingsViewModel.cs" />
 		<Compile Include="..\Raven\ViewModels\StorageSettingsViewModel.cs" Link="AppAdapters\StorageSettingsViewModel.cs" />
 		<Compile Include="..\Raven\ViewModels\ProxySettingsViewModel.cs" Link="AppAdapters\ProxySettingsViewModel.cs" />
+		<Compile Include="..\Raven\ViewModels\AutoUpdateSettingsViewModel.cs" Link="AppAdapters\AutoUpdateSettingsViewModel.cs" />
+		<Compile Include="..\Raven\Models\AutoUpdateAppItem.cs" Link="AppAdapters\AutoUpdateAppItem.cs" />
+		<Compile Include="..\Raven\Models\AutoUpdateRunRow.cs" Link="AppAdapters\AutoUpdateRunRow.cs" />
 	</ItemGroup>
 </Project>

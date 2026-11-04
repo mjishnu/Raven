@@ -31,4 +31,13 @@ public class RavenPathsTests
             p => Assert.StartsWith(@"C:\data\Raven\", p));
         Assert.StartsWith(@"C:\temp\Raven\", paths.CustomInstallWorkDirectory);
     }
+
+    [Fact]
+    public void AutoUpdatePaths_AreUnderTheirRoots()
+    {
+        var paths = new RavenPaths(@"C:\d", @"C:\t");
+
+        Assert.Equal(@"C:\d\ApplicationData\AutoUpdateHistory.json", paths.AutoUpdateHistoryFile);
+        Assert.Equal(@"C:\d\AutoUpdateDownloads", paths.AutoUpdateDownloadsDirectory);
+    }
 }

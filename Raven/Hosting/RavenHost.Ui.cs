@@ -1,8 +1,10 @@
 using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.UI.Dispatching;
 using Raven.Contracts.Services;
+using Raven.Core.AutoUpdate;
 using Raven.Core.Persistence;
 using Raven.Services;
 using Raven.ViewModels;
@@ -32,6 +34,14 @@ public static partial class RavenHost
         services.AddSingleton<DownloadManagerService>();
         services.AddSingleton<IDownloadRecordStore>(sp => sp.GetRequiredService<DownloadManagerService>());
         services.AddSingleton<BatchUpdateService>();
+
+        services.AddSingleton(sp => new AutoUpdateScheduler(
+            Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "Raven.exe"),
+            sp.GetRequiredService<ILogger<AutoUpdateScheduler>>()));
+        services.AddSingleton<AutoUpdateService>();
+        // The background process owns history; each Settings load gets a fresh read-only store.
+        services.AddSingleton<Func<IPersistentListStore<AutoUpdateRunSummary>>>(() =>
+            new PersistentListStore<AutoUpdateRunSummary>(paths.AutoUpdateHistoryFile, AutoUpdateRunSummary.JsonTypeInfo, readOnly: true));
 
         // Services
         services.AddSingleton<IThemeSelectorService, ThemeSelectorService>();
@@ -64,6 +74,8 @@ public static partial class RavenHost
         services.AddTransient<StorageSettingsViewModel>();
 
         // Singletons: state (and running work) that survives navigating away.
+        // Both the app page and Settings edit the same automatic-update preferences.
+        services.AddSingleton<AutoUpdateSettingsViewModel>();
         services.AddSingleton<MainViewModel>();
         services.AddSingleton<SearchViewModel>();
         services.AddSingleton<AdvancedSearchViewModel>();
@@ -72,6 +84,7 @@ public static partial class RavenHost
         services.AddSingleton<UpdatesViewModel>();
 
         services.AddSingleton<ILocalizer, ResourceLocalizer>();
+        services.AddSingleton<AppNotifications>();
         services.AddSingleton<IAppLifetime, AppLifetime>();
         services.AddSingleton(new SelfUpdateOptions
         {

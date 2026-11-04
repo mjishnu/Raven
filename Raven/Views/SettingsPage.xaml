@@ -1,6 +1,7 @@
 <Page x:Class="Raven.Views.SettingsPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:models="using:Raven.Models">
   <Page.Resources>
     <Style x:Key="SettingsSectionStyle" TargetType="StackPanel">
       <Setter Property="Padding" Value="20" />
@@ -60,6 +61,55 @@
                   Command="{x:Bind ViewModel.Store.RelaunchCommand}" />
             </InfoBar.ActionButton>
           </InfoBar>
+        </StackPanel>
+        <StackPanel Style="{StaticResource SettingsSectionStyle}">
+          <TextBlock x:Name="AutoUpdateHeading" x:Uid="Settings_AutoUpdate" Style="{StaticResource SettingsHeadingStyle}" />
+          <TextBlock x:Uid="Settings_AutoUpdateDescription" Style="{StaticResource SettingsDescriptionStyle}" />
+          <ToggleSwitch x:Name="AutoUpdateToggle" x:Uid="Settings_AutoUpdateToggle"
+              IsOn="{x:Bind ViewModel.AutoUpdate.IsEnabled, Mode=TwoWay}" />
+          <StackPanel Spacing="12" Visibility="{x:Bind ViewModel.AutoUpdate.IsEnabled, Mode=OneWay}">
+            <ComboBox x:Name="AutoUpdateIntervalSelector" x:Uid="Settings_AutoUpdateInterval" Style="{StaticResource SettingsComboBoxStyle}"
+                ItemsSource="{x:Bind ViewModel.AutoUpdate.IntervalNames}"
+                SelectedIndex="{x:Bind ViewModel.AutoUpdate.SelectedIntervalIndex, Mode=TwoWay}" />
+            <StackPanel>
+              <CheckBox x:Name="AutoUpdateSkipMetered" x:Uid="Settings_AutoUpdateSkipMetered"
+                  IsChecked="{x:Bind ViewModel.AutoUpdate.SkipOnMeteredConnection, Mode=TwoWay}" />
+              <CheckBox x:Name="AutoUpdateSkipBatterySaver" x:Uid="Settings_AutoUpdateSkipBatterySaver"
+                  IsChecked="{x:Bind ViewModel.AutoUpdate.SkipOnBatterySaver, Mode=TwoWay}" />
+            </StackPanel>
+            <TextBlock Style="{StaticResource SettingsDescriptionStyle}" Text="{x:Bind ViewModel.AutoUpdate.LastRunText, Mode=OneWay}" />
+            <Expander x:Name="AutoUpdateAppsExpander" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                Header="{x:Bind ViewModel.AutoUpdate.AppsHeader, Mode=OneWay}">
+              <ScrollViewer MaxHeight="320">
+                <ItemsRepeater ItemsSource="{x:Bind ViewModel.AutoUpdate.Apps}">
+                  <ItemsRepeater.ItemTemplate>
+                    <DataTemplate x:DataType="models:AutoUpdateAppItem">
+                      <CheckBox Content="{x:Bind Name}" IsChecked="{x:Bind IsIncluded, Mode=TwoWay}" />
+                    </DataTemplate>
+                  </ItemsRepeater.ItemTemplate>
+                </ItemsRepeater>
+              </ScrollViewer>
+            </Expander>
+            <Expander x:Name="AutoUpdateHistoryExpander" x:Uid="Settings_AutoUpdateHistory" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+              <ItemsRepeater ItemsSource="{x:Bind ViewModel.AutoUpdate.History}">
+                <ItemsRepeater.ItemTemplate>
+                  <DataTemplate x:DataType="models:AutoUpdateRunRow">
+                    <StackPanel Margin="0,4">
+                      <TextBlock Style="{StaticResource BodyTextBlockStyle}">
+                        <Run Text="{x:Bind When}" /><Run Text=" &#xB7; " /><Run Text="{x:Bind Result}" />
+                      </TextBlock>
+                      <TextBlock Style="{StaticResource SettingsDescriptionStyle}" Text="{x:Bind Details}"
+                          Visibility="{x:Bind Details, Converter={StaticResource HideElementConverter}}" />
+                    </StackPanel>
+                  </DataTemplate>
+                </ItemsRepeater.ItemTemplate>
+              </ItemsRepeater>
+            </Expander>
+          </StackPanel>
+          <InfoBar x:Name="AutoUpdateErrorInfoBar" x:Uid="Settings_AutoUpdateErrorInfoBar" Severity="Error"
+              IsOpen="{x:Bind ViewModel.AutoUpdate.HasError, Mode=OneWay}"
+              Visibility="{x:Bind ViewModel.AutoUpdate.HasError, Mode=OneWay}"
+              Message="{x:Bind ViewModel.AutoUpdate.ErrorMessage, Mode=OneWay}" IsClosable="False" />
         </StackPanel>
         <StackPanel Style="{StaticResource SettingsSectionStyle}">
           <TextBlock x:Name="ProxyHeading" x:Uid="Settings_Proxy" Style="{StaticResource SettingsHeadingStyle}" />

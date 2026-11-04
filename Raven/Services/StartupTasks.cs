@@ -1,11 +1,13 @@
 using Microsoft.Extensions.Logging;
 using Raven.Contracts.Services;
+using Raven.Core.AutoUpdate;
 using Raven.Core.Platform;
 
 namespace Raven.Services;
 
 public sealed class StartupTasks(IDialogService dialogs, SideloadingCheckService sideloading,
-    ShellLauncher shell, ILogger<StartupTasks> logger, ILocalizer localizer, SelfUpdateMaintenance updateMaintenance)
+    ShellLauncher shell, ILogger<StartupTasks> logger, ILocalizer localizer, SelfUpdateMaintenance updateMaintenance,
+    AutoUpdateService autoUpdate)
 {
     private Task? _initialization;
     public Task InitializeAsync() => _initialization ??= RunAsync();
@@ -26,6 +28,11 @@ public sealed class StartupTasks(IDialogService dialogs, SideloadingCheckService
             }
         }
         catch (Exception error) { logger.LogWarning(error, "Self-update startup maintenance failed"); }
+        try
+        {
+            await autoUpdate.EnsureScheduledAsync();
+        }
+        catch (Exception error) { logger.LogWarning(error, "Couldn't refresh the automatic update task"); }
         await CheckSideloadingAsync();
         await dialogs.CheckForAppUpdatesOnStartupAsync();
     }

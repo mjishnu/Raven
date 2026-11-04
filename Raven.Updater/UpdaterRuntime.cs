@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using Raven.Core.Updates;
 
 namespace Raven.Updater;
 
@@ -7,7 +8,7 @@ internal sealed class UpdaterRuntime : IUpdaterRuntime
 {
     public IDisposable AcquireInterlock()
     {
-        var mutex = new Mutex(false, @"Local\Raven.SelfUpdate");
+        var mutex = new Mutex(false, SelfUpdateFiles.InterlockName);
         try
         {
             try { mutex.WaitOne(); }

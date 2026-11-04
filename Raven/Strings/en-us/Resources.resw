@@ -174,6 +174,42 @@
   <data name="Settings_RelaunchButton.Content" xml:space="preserve">
     <value>Relaunch</value>
   </data>
+  <data name="Settings_AutoUpdate.Text" xml:space="preserve">
+    <value>Automatic updates</value>
+  </data>
+  <data name="Settings_AutoUpdateDescription.Text" xml:space="preserve">
+    <value>Raven checks for Store app updates and installs them in the background, even when Raven is closed. Apps that are open update the next time they start.</value>
+  </data>
+  <data name="Settings_AutoUpdateToggle.Header" xml:space="preserve">
+    <value>Update apps automatically</value>
+  </data>
+  <data name="Settings_AutoUpdateInterval.Header" xml:space="preserve">
+    <value>Check for updates</value>
+  </data>
+  <data name="Settings_AutoUpdateSkipMetered.Content" xml:space="preserve">
+    <value>Skip on metered connections</value>
+  </data>
+  <data name="Settings_AutoUpdateSkipBatterySaver.Content" xml:space="preserve">
+    <value>Skip while battery saver is on</value>
+  </data>
+  <data name="Settings_AutoUpdateAppsHeader" xml:space="preserve">
+    <value>Apps to update ({0} of {1})</value>
+  </data>
+  <data name="Settings_AutoUpdateHistory.Header" xml:space="preserve">
+    <value>Recent runs</value>
+  </data>
+  <data name="Settings_AutoUpdateNeverRun" xml:space="preserve">
+    <value>Hasn't run yet</value>
+  </data>
+  <data name="Settings_AutoUpdateLastRun" xml:space="preserve">
+    <value>Last run {0}: {1}</value>
+  </data>
+  <data name="Settings_AutoUpdateErrorInfoBar.Title" xml:space="preserve">
+    <value>Automatic updates</value>
+  </data>
+  <data name="Settings_AutoUpdateSaveFailed" xml:space="preserve">
+    <value>Couldn't save the automatic update settings. See the log for details.</value>
+  </data>
   <data name="Settings_Proxy.Text" xml:space="preserve">
     <value>Proxy</value>
   </data>
@@ -434,6 +470,9 @@
   </data>
   <data name="AppPage_Loading.Text" xml:space="preserve">
     <value>Loading</value>
+  </data>
+  <data name="AppPage_EnableAutoUpdate.Text" xml:space="preserve">
+    <value>Auto Update</value>
   </data>
   <data name="AppPage_BypassFilters.Text" xml:space="preserve">
     <value>Bypass Filters</value>
@@ -1136,5 +1175,56 @@ You can enable it by turning on Developer Mode in Windows Settings.</value>
   </data>
   <data name="AppPage_Version_ListName" xml:space="preserve">
     <value>Available versions</value>
+  </data>
+  <data name="AutoUpdate_NotificationUpdatedTitle" xml:space="preserve">
+    <value>Apps updated</value>
+  </data>
+  <data name="AutoUpdate_NotificationFailedTitle" xml:space="preserve">
+    <value>Some app updates failed</value>
+  </data>
+  <data name="AutoUpdate_UpdatedApps" xml:space="preserve">
+    <value>Updated: {0}</value>
+  </data>
+  <data name="AutoUpdate_FailedApps" xml:space="preserve">
+    <value>Couldn't update: {0}</value>
+  </data>
+  <data name="AutoUpdate_MoreNames" xml:space="preserve">
+    <value>{0} and {1} more</value>
+  </data>
+  <data name="AutoUpdate_ResultUpToDate" xml:space="preserve">
+    <value>Everything was up to date</value>
+  </data>
+  <data name="AutoUpdate_ResultUpdated" xml:space="preserve">
+    <value>{0} updated, {1} failed</value>
+  </data>
+  <data name="AutoUpdate_ResultSkippedMeteredConnection" xml:space="preserve">
+    <value>Skipped on a metered connection</value>
+  </data>
+  <data name="AutoUpdate_ResultSkippedBatterySaver" xml:space="preserve">
+    <value>Skipped while battery saver was on</value>
+  </data>
+  <data name="AutoUpdate_ResultSkippedBusy" xml:space="preserve">
+    <value>Skipped while another update was running</value>
+  </data>
+  <data name="AutoUpdate_ResultCheckFailed" xml:space="preserve">
+    <value>Couldn't check for updates</value>
+  </data>
+  <data name="AutoUpdate_ResultCancelled" xml:space="preserve">
+    <value>Stopped before finishing</value>
+  </data>
+  <data name="AutoUpdate_ResultNotChecked" xml:space="preserve">
+    <value>{0} couldn't be checked</value>
+  </data>
+  <data name="AutoUpdate_IntervalMonthly" xml:space="preserve">
+    <value>Every month</value>
+  </data>
+  <data name="AutoUpdate_IntervalTwelveHours" xml:space="preserve">
+    <value>Every 12 hours</value>
+  </data>
+  <data name="AutoUpdate_IntervalDaily" xml:space="preserve">
+    <value>Every day</value>
+  </data>
+  <data name="AutoUpdate_IntervalWeekly" xml:space="preserve">
+    <value>Every week</value>
   </data>
 </root>

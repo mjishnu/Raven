@@ -9,6 +9,7 @@ namespace Raven.ViewModels;
 public sealed partial class SettingsViewModel(
     AppearanceSettingsViewModel appearance,
     StoreSettingsViewModel store,
+    AutoUpdateSettingsViewModel autoUpdate,
     ProxySettingsViewModel proxy,
     ArchitectureSettingsViewModel architecture,
     StorageSettingsViewModel storage,
@@ -17,6 +18,7 @@ public sealed partial class SettingsViewModel(
 {
     public AppearanceSettingsViewModel Appearance { get; } = appearance;
     public StoreSettingsViewModel Store { get; } = store;
+    public AutoUpdateSettingsViewModel AutoUpdate { get; } = autoUpdate;
     public ProxySettingsViewModel Proxy { get; } = proxy;
     public ArchitectureSettingsViewModel Architecture { get; } = architecture;
     public StorageSettingsViewModel Storage { get; } = storage;

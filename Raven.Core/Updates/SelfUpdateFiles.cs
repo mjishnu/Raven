@@ -7,6 +7,9 @@ public sealed class SelfUpdateFiles
     public const string WorkspaceMarker = ".raven-update";
     public const string FailureMarker = "self-update-failed.txt";
 
+    /// <summary>The mutex the updater holds while it replaces files; a background run must not start or continue then.</summary>
+    public const string InterlockName = @"Local\Raven.SelfUpdate";
+
     public string ResolveSourceDirectory(string extractPath)
     {
         var entries = Directory.GetFileSystemEntries(extractPath);

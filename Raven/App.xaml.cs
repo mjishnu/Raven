@@ -8,9 +8,11 @@ using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.Windows.AppLifecycle;
 using Raven.Contracts.Services;
+using Raven.Core.AutoUpdate;
 using Raven.Hosting;
 using Raven.Helpers;
 using Raven.Services;
+using Raven.ViewModels;
 using Raven.Views;
 
 namespace Raven;
@@ -68,6 +70,23 @@ public partial class App : Application
         if (MainWindow is null)
             return; // OnLaunched will activate the window once startup is ready.
 
+        if (args.Kind == ExtendedActivationKind.AppNotification)
+            OpenUpdatesFromNotification();
+        else
+            BringToFront();
+    }
+
+    /// <summary>A click on a background-update notification: show Updates and look for updates now.</summary>
+    private void OpenUpdatesFromNotification()
+    {
+        BringToFront();
+        Host.Services.GetRequiredService<INavigationService>().NavigateTo(PageKeys.Updates);
+        // Ignored while a check or an update is already running.
+        Host.Services.GetRequiredService<UpdatesViewModel>().CheckForUpdatesCommand.Execute(null);
+    }
+
+    private static void BringToFront()
+    {
         WindowExtensions.Restore(MainWindow);
         WindowExtensions.SetForegroundWindow(MainWindow);
     }
@@ -79,6 +98,7 @@ public partial class App : Application
         MainWindow = new MainWindow();
         MainWindow.Closed += async (_, _) =>
         {
+            Host.Services.GetRequiredService<AppNotifications>().Unregister();
             ShutdownTask = Host.Services.GetRequiredService<DownloadManagerService>().FlushAsync().RunAndLog(_logger, "Close flush");
             await ShutdownTask;
         };
@@ -95,12 +115,23 @@ public partial class App : Application
         await theme.InitializeAsync();
         await Host.Services.GetRequiredService<ILocaleService>().InitializeAsync();
         await Host.Services.GetRequiredService<IArchitectureSelectorService>().InitializeAsync();
+        await Host.Services.GetRequiredService<AutoUpdateService>().InitializeAsync();
 
         var shell = Host.Services.GetRequiredService<ShellPage>();
         shell.Loaded += OnShellLoaded;
         MainWindow.Content = shell;
         Host.Services.GetRequiredService<INavigationService>()
             .NavigateTo(PageKeys.Home, args.Arguments);
+
+        // A click on a background-update notification reaches a running Raven as NotificationInvoked. The
+        // click that launched Raven is reported as NotificationInvoked or as an AppNotification activation,
+        // and only after the registration, so both are handled; opening Updates twice is harmless. The
+        // handler runs on a thread-pool thread, so it must not read the window's dispatcher itself.
+        var dispatcher = MainWindow.DispatcherQueue;
+        Host.Services.GetRequiredService<AppNotifications>()
+            .RegisterForUi(() => dispatcher.TryEnqueue(OpenUpdatesFromNotification));
+        if (AppInstance.GetCurrent().GetActivatedEventArgs().Kind == ExtendedActivationKind.AppNotification)
+            dispatcher.TryEnqueue(OpenUpdatesFromNotification);
         MainWindow.Activate();
         await theme.SetRequestedThemeAsync();
 

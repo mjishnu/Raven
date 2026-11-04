@@ -1,10 +1,14 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using Raven.Contracts.Services;
+using Raven.Core.AutoUpdate;
 using Raven.Core.Jobs;
 using Raven.Core.Packages;
 using Raven.Core.Platform;
+using Raven.Core.Persistence;
 using Raven.Models;
 using Raven.Services;
+using Raven.Tests.AutoUpdate;
+using Raven.Tests.Settings;
 using Raven.Tests.Jobs;
 using Raven.Tests.Updates;
 using Raven.ViewModels;
@@ -12,7 +16,7 @@ using StoreListings.Library;
 
 namespace Raven.Tests.AppAdapters;
 
-public sealed class AppViewModelTests : IDisposable
+public sealed partial class AppViewModelTests : IDisposable
 {
     [Theory]
     [InlineData(false)]
@@ -117,6 +121,11 @@ public sealed class AppViewModelTests : IDisposable
     private readonly PackageJobRunner _runner;
     private readonly AppDialogs _dialogs = new();
     private readonly FakeDownloader _downloader;
+    private readonly FakeSchtasks _autoUpdateTasks = new();
+    private readonly MemorySettingsStore _autoUpdateSettings = new();
+    private readonly AutoUpdateService _autoUpdateService;
+    private readonly EmptyInstalledPackages _autoUpdateInstalled = new();
+    private readonly AutoUpdateSettingsViewModel _autoUpdate;
     private readonly ProductData _product = new()
     {
         ProductId = Harness.ProductId, Title = "Contoso", Description = "Details", PublisherName = "Contoso",
@@ -126,6 +135,10 @@ public sealed class AppViewModelTests : IDisposable
 
     public AppViewModelTests()
     {
+        _autoUpdateService = _autoUpdateTasks.CreateService(_autoUpdateSettings);
+        _autoUpdate = new(_autoUpdateService, _autoUpdateInstalled,
+            () => new PersistentListStore<AutoUpdateRunSummary>(Path.Combine(_h.WorkDir, "auto-update-history.json"), AutoUpdateRunSummary.JsonTypeInfo, readOnly: true),
+            TestLocalizer.Instance, NullLogger<AutoUpdateSettingsViewModel>.Instance);
         _downloads = new(_dispatcher, new MemoryDownloadListStore(), MemoryDownloadListStore.DownloaderOptions,
             NullLogger<DownloadManagerService>.Instance, TimeProvider.System, TestLocalizer.Instance);
         _downloader = new(_downloads, _h.WorkDir);
@@ -143,7 +156,7 @@ public sealed class AppViewModelTests : IDisposable
                 new UpdateDetector(fe3, architecture, _h.Registration), new DcatPrefetchCache(TimeProvider.System)),
             installed, _h.Registration, new Win32AppDiscovery(),
             new PackagedAppLauncher(NullLogger<PackagedAppLauncher>.Instance), new ShellLauncher(NullLogger<ShellLauncher>.Instance),
-            _runner, downloads ?? _downloads, new TestLocale(), _dialogs, NullLogger<AppViewModel>.Instance, _dispatcher, TestLocalizer.Instance, _h.Resolver);
+            _runner, downloads ?? _downloads, new TestLocale(), _dialogs, NullLogger<AppViewModel>.Instance, _dispatcher, TestLocalizer.Instance, _h.Resolver, _autoUpdate);
     }
 
     [Theory]
@@ -1124,10 +1137,11 @@ public sealed class AppViewModelTests : IDisposable
 
     private sealed class EmptyInstalledPackages : IInstalledPackages
     {
+        public IReadOnlyList<InstalledPackage> Apps { get; set; } = [];
         public string? Version { get; set; }
         public Func<CancellationToken, Task<InstalledPackage?>>? OnFind { get; set; }
         public Task<IReadOnlyList<InstalledPackage>> GetStoreAppsAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<InstalledPackage>>([]);
+            Task.FromResult(Apps);
         public Task<InstalledPackage?> FindAsync(string? packageFamilyName, CancellationToken cancellationToken = default) =>
             OnFind?.Invoke(cancellationToken) ?? Task.FromResult(Version is null ? null : new InstalledPackage("Contoso_pfn", "Contoso", System.Version.Parse(Version), "x64"));
     }
