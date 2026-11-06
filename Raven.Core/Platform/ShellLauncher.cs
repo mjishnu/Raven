@@ -48,7 +48,17 @@ public sealed class ShellLauncher(ILogger<ShellLauncher> logger)
     internal static ProcessStartInfo CreateElevatedStartInfo(string executable, IReadOnlyList<string> args, int processId)
     {
         var start = new ProcessStartInfo(executable) { UseShellExecute = true, Verb = "runas" };
-        foreach (var arg in args) start.ArgumentList.Add(arg);
+        for (var index = 0; index < args.Count; index++)
+        {
+            // A previous updater/elevation launch may have left its own parent in the arguments.
+            if (args[index] == "--wait-for-pid")
+            {
+                if (index + 1 < args.Count && int.TryParse(args[index + 1], out _))
+                    index++;
+                continue;
+            }
+            start.ArgumentList.Add(args[index]);
+        }
         start.ArgumentList.Add("--wait-for-pid");
         start.ArgumentList.Add(processId.ToString(CultureInfo.InvariantCulture));
         return start;

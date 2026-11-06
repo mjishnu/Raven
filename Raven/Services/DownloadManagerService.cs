@@ -377,7 +377,7 @@ public sealed partial class DownloadManagerService : IDownloadRecordStore, IDisp
     private async Task LoadDownloadsAsync()
     {
         var items = await _fileStore.LoadAsync();
-        foreach (var record in items.OrderByDescending(d => d.LastAccessedAt))
+        foreach (var record in items.Where(record => record is not null).OrderByDescending(d => d.LastAccessedAt))
         {
             var item = DownloadItem.FromRecord(record, _localizer);
             item.LastAccessedAt = item.LastAccessedAt.ToUniversalTime();

@@ -189,6 +189,7 @@
                                         <ToggleMenuFlyoutItem x:Name="EnableAutoUpdate"
                                             x:Uid="AppPage_EnableAutoUpdate"
                                             AutomationProperties.AutomationId="EnableAutoUpdate"
+                                            IsEnabled="{x:Bind ViewModel.AutoUpdate.CanEditPreferences, Mode=OneWay}"
                                             IsChecked="{x:Bind ViewModel.IsAutoUpdateEnabled, Mode=TwoWay}"
                                             Visibility="{x:Bind ViewModel.CanAutoUpdate, Mode=OneWay}"
                                             Style="{StaticResource CheckBoxToggleMenuFlyoutItemStyle}" />
@@ -210,7 +211,7 @@
                                         <MenuFlyoutItem x:Name="CheckUpdates"
                                             x:Uid="AppPage_CheckUpdates"
                                             Command="{x:Bind ViewModel.CheckForUpdatesCommand}"
-                                            Visibility="{x:Bind ViewModel.HasSelectedVersion, Mode=OneWay, Converter={StaticResource InverseBoolToVisibilityConverter}}"
+                                            Visibility="{x:Bind ViewModel.CanCheckForUpdates, Mode=OneWay}"
                                             Style="{StaticResource CenteredMenuFlyoutItemStyle}" />
                                     </MenuFlyout>
                                 </Button.Flyout>

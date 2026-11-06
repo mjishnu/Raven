@@ -255,6 +255,42 @@ public sealed class CustomAppPackageInstallerTests : IDisposable
     }
 
     [Fact]
+    public async Task CrossVolumeCopyPreservesExtractedEmptyDirectories()
+    {
+        var package = Zip("empty-folders.msix", ("AppxManifest.xml", Manifest()), ("App.exe", "exe"),
+            ("Empty/", ""), ("Nested/Empty/", ""), ("Assets/logo.png", "logo"));
+        var source = await new PackageExtractor(NullLogger<PackageExtractor>.Instance).ExtractAsync(
+            package, Path.Combine(_dir, "extracted"), "x64", TestContext.Current.CancellationToken);
+        var staging = Path.Combine(Target, ".raven-install-empty-folders");
+        Assert.True(Directory.Exists(Path.Combine(source, "Empty")));
+        Assert.True(Directory.Exists(Path.Combine(source, "Nested", "Empty")));
+
+        CustomAppPackageInstaller.PlaceStaging(source, staging, TestContext.Current.CancellationToken, copyAcrossVolumes: true);
+
+        Assert.True(Directory.Exists(Path.Combine(staging, "Empty")));
+        Assert.True(Directory.Exists(Path.Combine(staging, "Nested", "Empty")));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(Path.Combine(staging, "Nested", "Empty")));
+        Assert.Equal("logo", File.ReadAllText(Path.Combine(staging, "Assets", "logo.png")));
+        Assert.True(Directory.Exists(source));
+    }
+
+    [Fact]
+    public void CancelledCrossVolumeCopyOfEmptyDirectoriesLeavesNoStagingFolder()
+    {
+        var source = Directory.CreateDirectory(Path.Combine(_dir, "empty-source")).FullName;
+        Directory.CreateDirectory(Path.Combine(source, "Nested", "Empty"));
+        var staging = Path.Combine(Target, ".raven-install-cancelled");
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+
+        Assert.Throws<OperationCanceledException>(() => CustomAppPackageInstaller.PlaceStaging(
+            source, staging, cancellation.Token, copyAcrossVolumes: true));
+
+        Assert.False(Directory.Exists(staging));
+        Assert.True(Directory.Exists(Path.Combine(source, "Nested", "Empty")));
+    }
+
+    [Fact]
     public void CopyStagingNeverOverwritesAnExistingDirectory()
     {
         var source = Directory.CreateDirectory(Path.Combine(_dir, "source")).FullName;

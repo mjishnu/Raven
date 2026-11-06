@@ -50,6 +50,44 @@ public sealed class DeltaDownloadHelperTests : IDisposable
     }
 
     [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    [InlineData(16 * 1024 * 1024 + 1)]
+    public async Task InvalidBlockSize_FallsBackBeforeHashingLocalFile(int blockSize)
+    {
+        byte[] remote = [42];
+        await File.WriteAllBytesAsync(LocalPath, [0], TestContext.Current.CancellationToken);
+        _server.Respond = _ => (200, remote);
+        var map = new BlockMap(blockSize, [Convert.ToBase64String(SHA256.HashData(remote))]);
+        var hashedBlocks = 0;
+
+        await DeltaDownloadHelper.PatchFileAsync(s_http, _server.Url("pkg"), LocalPath, map,
+            remote.Length, TestContext.Current.CancellationToken, onLocalBlockHashed: () => hashedBlocks++);
+
+        Assert.Equal(0, hashedBlocks);
+        Assert.Null(Assert.Single(_server.Requests).Range);
+        Assert.Equal(remote, File.ReadAllBytes(LocalPath));
+    }
+
+    [Theory]
+    [InlineData(65536)]
+    [InlineData(16 * 1024 * 1024)]
+    public async Task SupportedBlockSize_HashesMatchingLocalFileWithoutDownloading(int blockSize)
+    {
+        byte[] remote = [42];
+        await File.WriteAllBytesAsync(LocalPath, remote, TestContext.Current.CancellationToken);
+        var map = new BlockMap(blockSize, [Convert.ToBase64String(SHA256.HashData(remote))]);
+        var hashedBlocks = 0;
+
+        await DeltaDownloadHelper.PatchFileAsync(s_http, _server.Url("pkg"), LocalPath, map,
+            remote.Length, TestContext.Current.CancellationToken, onLocalBlockHashed: () => hashedBlocks++);
+
+        Assert.Equal(1, hashedBlocks);
+        Assert.Empty(_server.Requests);
+        Assert.Equal(remote, File.ReadAllBytes(LocalPath));
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task InvalidRangeResponse_FallsBackToFullDownload(bool wrongContentRange)

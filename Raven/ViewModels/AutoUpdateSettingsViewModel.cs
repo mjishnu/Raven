@@ -30,6 +30,7 @@ public sealed partial class AutoUpdateSettingsViewModel : ObservableObject
     private readonly ILogger<AutoUpdateSettingsViewModel> _logger;
     private bool _showing;
     private int _saveRevision;
+    private bool _resetting;
 
     public AutoUpdateSettingsViewModel(
         AutoUpdateService autoUpdate,
@@ -55,6 +56,21 @@ public sealed partial class AutoUpdateSettingsViewModel : ObservableObject
     }
 
     public event EventHandler? PreferencesChanged;
+
+    public bool CanEditPreferences => !_resetting;
+
+    internal void SetResetting(bool resetting)
+    {
+        if (SetProperty(ref _resetting, resetting, nameof(CanEditPreferences)))
+            Show(_autoUpdate.Current);
+    }
+
+    public void Refresh()
+    {
+        ++_saveRevision;
+        ErrorMessage = null;
+        Show(_autoUpdate.Current);
+    }
 
     public bool IsAppEnabled(string packageFamilyName) =>
         _autoUpdate.Current.Enabled && !_autoUpdate.Current.IsExcluded(packageFamilyName);
@@ -155,7 +171,7 @@ public sealed partial class AutoUpdateSettingsViewModel : ObservableObject
         }
 
         History.Clear();
-        foreach (var run in runs)
+        foreach (var run in runs.Where(run => run is not null))
         {
             History.Add(new(
                 run.FinishedAt.ToLocalTime().ToString("g", CultureInfo.CurrentCulture),
@@ -184,8 +200,15 @@ public sealed partial class AutoUpdateSettingsViewModel : ObservableObject
             StartSave(change);
     }
 
-    private Task StartSave(Func<AutoUpdateSettings, AutoUpdateSettings> change) =>
-        PendingSave = SaveAsync(change, ++_saveRevision);
+    private Task StartSave(Func<AutoUpdateSettings, AutoUpdateSettings> change)
+    {
+        if (_resetting)
+        {
+            Show(_autoUpdate.Current);
+            return Task.CompletedTask;
+        }
+        return PendingSave = SaveAsync(change, ++_saveRevision);
+    }
 
     private async Task SaveAsync(Func<AutoUpdateSettings, AutoUpdateSettings> change, int revision)
     {

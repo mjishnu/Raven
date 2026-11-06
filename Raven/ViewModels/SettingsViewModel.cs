@@ -6,29 +6,88 @@ using Raven.Helpers;
 
 namespace Raven.ViewModels;
 
-public sealed partial class SettingsViewModel(
-    AppearanceSettingsViewModel appearance,
-    StoreSettingsViewModel store,
-    AutoUpdateSettingsViewModel autoUpdate,
-    ProxySettingsViewModel proxy,
-    ArchitectureSettingsViewModel architecture,
-    StorageSettingsViewModel storage,
-    IDialogService dialogs,
-    ILogger<SettingsViewModel> logger)
+public sealed partial class SettingsViewModel
 {
-    public AppearanceSettingsViewModel Appearance { get; } = appearance;
-    public StoreSettingsViewModel Store { get; } = store;
-    public AutoUpdateSettingsViewModel AutoUpdate { get; } = autoUpdate;
-    public ProxySettingsViewModel Proxy { get; } = proxy;
-    public ArchitectureSettingsViewModel Architecture { get; } = architecture;
-    public StorageSettingsViewModel Storage { get; } = storage;
+    private readonly IDialogService _dialogs;
+    private readonly ILogger<SettingsViewModel> _logger;
+
+    public SettingsViewModel(
+        AppearanceSettingsViewModel appearance,
+        StoreSettingsViewModel store,
+        AutoUpdateSettingsViewModel autoUpdate,
+        ProxySettingsViewModel proxy,
+        ArchitectureSettingsViewModel architecture,
+        StorageSettingsViewModel storage,
+        IDialogService dialogs,
+        ILogger<SettingsViewModel> logger)
+    {
+        Appearance = appearance;
+        Store = store;
+        AutoUpdate = autoUpdate;
+        Proxy = proxy;
+        Architecture = architecture;
+        Storage = storage;
+        _dialogs = dialogs;
+        _logger = logger;
+        storage.PreparingReset += WaitForPendingSavesAsync;
+        storage.RefreshRequested += (_, _) => RefreshSections();
+        storage.ResetAppCommand.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(storage.ResetAppCommand.IsRunning))
+                autoUpdate.SetResetting(storage.ResetAppCommand.IsRunning);
+        };
+    }
+
+    public AppearanceSettingsViewModel Appearance { get; }
+    public StoreSettingsViewModel Store { get; }
+    public AutoUpdateSettingsViewModel AutoUpdate { get; }
+    public ProxySettingsViewModel Proxy { get; }
+    public ArchitectureSettingsViewModel Architecture { get; }
+    public StorageSettingsViewModel Storage { get; }
     public string VersionDescription { get; } = GetVersionDescription();
 
     [RelayCommand]
-    private Task ShowLicenseAsync() => dialogs.ShowLicenseAsync().RunAndLog(logger, "Show license dialog");
+    private async Task LoadAsync()
+    {
+        if (Storage.ResetAppCommand.ExecutionTask is { IsCompleted: false } reset)
+            await reset;
+        await WaitForPendingSavesAsync();
+        RefreshSections();
+        await AutoUpdate.LoadCommand.ExecuteAsync(null);
+    }
+
+    internal Task[] PendingSaves =>
+    [
+        Appearance.SwitchThemeCommand.ExecutionTask ?? Task.CompletedTask,
+        Store.PendingSave, AutoUpdate.PendingSave, Proxy.PendingSave, Architecture.PendingSave,
+    ];
+
+    private async Task WaitForPendingSavesAsync()
+    {
+        Task[] pending;
+        do
+        {
+            pending = PendingSaves;
+            await Task.WhenAll(pending);
+        }
+        while (!pending.SequenceEqual(PendingSaves));
+    }
+
+    private void RefreshSections()
+    {
+        Action[] refreshers = [Appearance.Refresh, Store.Refresh, AutoUpdate.Refresh, Proxy.Refresh, Architecture.Refresh];
+        foreach (var refresh in refreshers)
+        {
+            try { refresh(); }
+            catch (Exception error) { _logger.LogError(error, "Failed to refresh a settings section after reset"); }
+        }
+    }
 
     [RelayCommand]
-    private Task CheckForAppUpdatesAsync() => dialogs.ShowAppUpdatesAsync().RunAndLog(logger, "Show app update dialog");
+    private Task ShowLicenseAsync() => _dialogs.ShowLicenseAsync().RunAndLog(_logger, "Show license dialog");
+
+    [RelayCommand]
+    private Task CheckForAppUpdatesAsync() => _dialogs.ShowAppUpdatesAsync().RunAndLog(_logger, "Show app update dialog");
 
     private static string GetVersionDescription()
     {

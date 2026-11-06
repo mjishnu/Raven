@@ -5,7 +5,7 @@ public enum PackageDownloadFailure
     /// <summary>No bytes arrived for the stall timeout.</summary>
     Stalled,
 
-    /// <summary>The downloaded main package could not be found on disk.</summary>
+    /// <summary>A downloaded package could not be found on disk.</summary>
     MissingPackage,
 
     /// <summary>The downloaded file doesn't match its published hash.</summary>

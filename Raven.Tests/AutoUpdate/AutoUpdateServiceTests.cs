@@ -8,7 +8,9 @@ public sealed class AutoUpdateServiceTests
 {
     private const string Exe = @"C:\Apps\Raven\Raven.exe";
 
-    private static string[] Commands(FakeSchtasks fake) => [.. fake.Calls.Select(call => call[0])];
+    // Legacy-name cleanup has its own ownership regressions; these tests track the active task.
+    private static string[] Commands(FakeSchtasks fake) =>
+        [.. fake.Calls.Where(call => call[2] != @"\Raven\AutoUpdate").Select(call => call[0])];
 
     [Fact]
     public async Task Initialize_LoadsTheSavedPreferences()
@@ -180,20 +182,22 @@ public sealed class AutoUpdateServiceTests
     }
 
     [Fact]
-    public async Task EnsureScheduled_WhenDisabled_DoesNothing()
+    public async Task EnsureScheduled_WhenDisabled_ChecksForOwnedStrayTasksWithoutCreatingAny()
     {
         var fake = new FakeSchtasks();
         var service = fake.CreateService(new MemorySettingsStore());
 
         await service.EnsureScheduledAsync(TestContext.Current.CancellationToken);
 
-        Assert.Empty(fake.Calls);
+        Assert.All(fake.Calls, call => Assert.Equal("/Query", call[0]));
+        Assert.Empty(fake.Tasks);
     }
 
     [Fact]
     public async Task EnsureScheduled_WhenRegisteredForThisExe_OnlyQueries()
     {
         var fake = new FakeSchtasks();
+        fake.Tasks[fake.CreateScheduler().TaskName] = AutoUpdateScheduler.BuildTaskXml(Exe, AutoUpdateInterval.Daily, FakeSchtasks.UserSid);
         var settings = SavedAsEnabled(Exe);
         var service = fake.CreateService(settings);
         await service.InitializeAsync();
@@ -326,12 +330,13 @@ public sealed class AutoUpdateServiceTests
         await service.EnsureScheduledAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(AutoUpdateInterval.SixHours, (await settings.GetAsync(RavenSettings.AutoUpdate)).Interval);
-        Assert.Empty(fake.Calls);
+        Assert.All(fake.Calls, call => Assert.Equal("/Query", call[0]));
+        var callsBeforeSave = fake.Calls.Count;
         await service.UpdateAsync(preferences => preferences with { SkipOnMeteredConnection = true });
         Assert.Equal(AutoUpdateInterval.Daily, (await settings.GetAsync(RavenSettings.AutoUpdate)).Interval);
-        Assert.Empty(fake.Calls);
+        Assert.Equal(callsBeforeSave, fake.Calls.Count);
         await service.UpdateAsync(preferences => preferences with { Enabled = true });
-        Assert.Equal(["/Create"], Commands(fake));
+        Assert.Equal(["/Query", "/Create"], Commands(fake));
         Assert.Contains("P1D", Encoding.Unicode.GetString(fake.LastXmlBytes!));
     }
 

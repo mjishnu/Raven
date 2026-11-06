@@ -14,11 +14,13 @@ public sealed record VersionListResult(IReadOnlyList<PackageVersionTarget> Versi
 /// <summary>Resolves the download URLs for a Store product.</summary>
 public interface IDownloadUrlResolver
 {
+    /// <param name="archRid">The automatic operation's architecture; null means the user's preferred one.</param>
     Task<VersionListResult> GetVersionsAsync(
         string productId,
         InstallerType installerType,
         Market market,
         Lang language,
+        string? archRid = null,
         CancellationToken cancellationToken = default
     );
 

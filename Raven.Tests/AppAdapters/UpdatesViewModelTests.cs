@@ -129,8 +129,30 @@ public sealed class UpdatesViewModelTests : IDisposable
             IsFromUpdateFlow = true,
         };
         _downloads = new(_dispatcher, new MemoryDownloadListStore(item), MemoryDownloadListStore.DownloaderOptions, Microsoft.Extensions.Logging.Abstractions.NullLogger<DownloadManagerService>.Instance, TimeProvider.System, TestLocalizer.Instance);
-        _downloads.GetDownload("a")!.IsFromUpdateFlow = true;
         _model = CreateModel(_downloads);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RestoredFailure_AppearsOnlyWhenItCameFromBulkUpdates(bool isFromUpdateFlow)
+    {
+        var failed = new DownloadItem(TestLocalizer.Instance)
+        {
+            ProductId = "failed-update", Status = DownloadStatus.Failed,
+            IsFromUpdateFlow = isFromUpdateFlow, LastInstallError = new IOException("Update failed"),
+        };
+        using var downloads = new DownloadManagerService(_dispatcher, new MemoryDownloadListStore(failed),
+            MemoryDownloadListStore.DownloaderOptions, NullLogger<DownloadManagerService>.Instance,
+            TimeProvider.System, TestLocalizer.Instance);
+
+        var model = CreateModel(downloads);
+
+        if (isFromUpdateFlow)
+            Assert.Same(downloads.GetDownload("failed-update"), Assert.Single(model.FailedUpdates));
+        else
+            Assert.Empty(model.FailedUpdates);
+        Assert.Equal(!isFromUpdateFlow, model.ShowEmptyState);
     }
 
     [Fact]

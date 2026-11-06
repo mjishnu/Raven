@@ -23,8 +23,13 @@ public sealed partial class ProxySettingsViewModel : ObservableObject
     private readonly IProxyService _proxy;
     private readonly ILocalizer _localizer;
     private readonly ILogger<ProxySettingsViewModel> _logger;
-    private readonly bool _ready;
+    private bool _showing;
+    private int _editRevision;
+    private int _saveRevision;
+    private int _refreshRevision;
     private ProxyConfig _shown = new(ProxyMode.System);
+
+    internal Task PendingSave { get; private set; } = Task.CompletedTask;
 
     public ProxySettingsViewModel(IProxyService proxy, ILocalizer localizer, ILogger<ProxySettingsViewModel> logger)
     {
@@ -39,7 +44,6 @@ public sealed partial class ProxySettingsViewModel : ObservableObject
             localizer.Get("Settings_ProxyMode_Custom"),
         ];
         ShowSaved(proxy.Current);
-        _ready = true;
     }
 
     public List<string> ModeNames { get; }
@@ -73,36 +77,76 @@ public sealed partial class ProxySettingsViewModel : ObservableObject
 
     private ProxyConfig Edited => new((ProxyMode)SelectedModeIndex, BuildUrl(), Username, Password);
 
+    public void Refresh()
+    {
+        ++_refreshRevision;
+        ++_editRevision;
+        ErrorMessage = null;
+        ShowSaved(_proxy.Current);
+        SaveCommand.NotifyCanExecuteChanged();
+    }
+
     partial void OnSelectedModeIndexChanged(int value)
     {
+        if (_showing)
+            return;
+
+        OnEdited();
         ErrorMessage = null;
-        if (_ready && !IsCustom && Enum.IsDefined((ProxyMode)value))
-            _ = ApplyAsync().RunAndLog(_logger, "Save proxy mode");
+        if (!IsCustom && Enum.IsDefined((ProxyMode)value))
+            _ = SaveAsync().RunAndLog(_logger, "Save proxy mode");
+    }
+
+    partial void OnSelectedTypeIndexChanged(int value) => OnEdited();
+    partial void OnHostChanged(string value) => OnEdited();
+    partial void OnPortChanged(double value) => OnEdited();
+    partial void OnUsernameChanged(string value) => OnEdited();
+    partial void OnPasswordChanged(string value) => OnEdited();
+
+    private void OnEdited()
+    {
+        if (!_showing)
+            ++_editRevision;
     }
 
     private bool CanSave() => IsCustom && Edited != _shown;
 
     [RelayCommand(CanExecute = nameof(CanSave))]
-    private Task SaveAsync() => ApplyAsync();
+    private Task SaveAsync() =>
+        PendingSave = ApplyAsync(PendingSave, Edited, ++_saveRevision, _editRevision, _refreshRevision);
 
-    private async Task ApplyAsync()
+    private async Task ApplyAsync(Task previousSave, ProxyConfig config, int revision, int editRevision, int refreshRevision)
     {
+        await previousSave;
         try
         {
-            await _proxy.SetAsync(Edited);
-            ErrorMessage = null;
-            ShowSaved(_proxy.Current);
+            // A reset refresh invalidates any older requests still waiting to enter the service.
+            if (refreshRevision != _refreshRevision)
+                return;
+
+            await _proxy.SetAsync(config);
+            _shown = _proxy.Current;
+            if (revision == _saveRevision && editRevision == _editRevision && refreshRevision == _refreshRevision)
+            {
+                ErrorMessage = null;
+                ShowSaved(_proxy.Current);
+            }
         }
         catch (FormatException)
         {
-            ErrorMessage = _localizer.Get("Settings_ProxyInvalidUrl");
+            if (revision == _saveRevision && editRevision == _editRevision && refreshRevision == _refreshRevision)
+                ErrorMessage = _localizer.Get("Settings_ProxyInvalidUrl");
         }
         catch (Exception error)
         {
             _logger.LogError(error, "Failed to save the proxy");
-            ErrorMessage = _localizer.Get("Settings_ProxySaveFailed");
+            if (revision == _saveRevision && editRevision == _editRevision && refreshRevision == _refreshRevision)
+                ErrorMessage = _localizer.Get("Settings_ProxySaveFailed");
         }
-        SaveCommand.NotifyCanExecuteChanged();
+        finally
+        {
+            SaveCommand.NotifyCanExecuteChanged();
+        }
     }
 
     /// <summary>The URL for the fields; without a port the type's default is used.</summary>
@@ -115,7 +159,7 @@ public sealed partial class ProxySettingsViewModel : ObservableObject
             return host;
         var scheme = s_schemes[Math.Clamp(SelectedTypeIndex, 0, s_schemes.Count - 1)];
         if (IPAddress.TryParse(host, out var ip) && ip.AddressFamily == AddressFamily.InterNetworkV6)
-            host = $"[{host}]";
+            host = $"[{ip}]";
         else if (host.Contains(':')) // A pasted host:port
             return $"{scheme}://{host}";
         return double.IsNaN(Port) ? $"{scheme}://{host}" : $"{scheme}://{host}:{((int)Port).ToString(CultureInfo.InvariantCulture)}";
@@ -123,21 +167,29 @@ public sealed partial class ProxySettingsViewModel : ObservableObject
 
     private void ShowSaved(ProxyConfig config)
     {
-        SelectedModeIndex = (int)config.Mode;
-        if (Uri.TryCreate(config.Url, UriKind.Absolute, out var uri) && s_schemes.IndexOf(uri.Scheme) is >= 0 and var type)
+        _showing = true;
+        try
         {
-            SelectedTypeIndex = type;
-            Host = uri.Host;
-            Port = uri.Port > 0 ? uri.Port : double.NaN;
+            SelectedModeIndex = (int)config.Mode;
+            if (Uri.TryCreate(config.Url, UriKind.Absolute, out var uri) && s_schemes.IndexOf(uri.Scheme) is >= 0 and var type)
+            {
+                SelectedTypeIndex = type;
+                Host = uri.Host;
+                Port = uri.Port > 0 ? uri.Port : double.NaN;
+            }
+            else
+            {
+                SelectedTypeIndex = 0;
+                Host = config.Url ?? string.Empty;
+                Port = double.NaN;
+            }
+            Username = config.Username ?? string.Empty;
+            Password = config.Password ?? string.Empty;
+            _shown = Edited;
         }
-        else
+        finally
         {
-            SelectedTypeIndex = 0;
-            Host = config.Url ?? string.Empty;
-            Port = double.NaN;
+            _showing = false;
         }
-        Username = config.Username ?? string.Empty;
-        Password = config.Password ?? string.Empty;
-        _shown = Edited;
     }
 }

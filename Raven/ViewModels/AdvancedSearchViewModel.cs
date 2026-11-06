@@ -1,5 +1,4 @@
-﻿using System.Text.RegularExpressions;
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Raven.Contracts.Services;
 using StoreListings.Library;
@@ -21,9 +20,6 @@ public partial class AdvancedSearchViewModel : ObservableObject
     private readonly StoreSearchService _store;
     private readonly ILocalizer _localizer;
     private CancellationTokenSource? _searchCts;
-
-    [GeneratedRegex(@".+/([^/?]+)(?:\?|$)")]
-    private static partial Regex ProductIdFromUrlRegex();
 
     public AdvancedSearchViewModel(INavigationService navigationService, ILocaleService localeService, StoreSearchService store, ILocalizer localizer)
     {
@@ -124,9 +120,16 @@ public partial class AdvancedSearchViewModel : ObservableObject
         switch (SelectedSearchType)
         {
             case SearchType.Url:
-                var match = ProductIdFromUrlRegex().Match(query);
-                if (match.Success)
-                    return match.Groups[1].Value;
+                if (Uri.TryCreate(query, UriKind.Absolute, out var url)
+                    && (url.Scheme == Uri.UriSchemeHttps || url.Scheme == Uri.UriSchemeHttp)
+                    && (url.Host.Equals("apps.microsoft.com", StringComparison.OrdinalIgnoreCase)
+                        || url.Host.Equals("www.microsoft.com", StringComparison.OrdinalIgnoreCase)
+                        || url.Host.Equals("microsoft.com", StringComparison.OrdinalIgnoreCase)))
+                {
+                    var productId = url.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries).LastOrDefault();
+                    if (productId is not null)
+                        return Uri.UnescapeDataString(productId);
+                }
                 ShowError(_localizer.Get("AdvancedSearch_Error_InvalidUrl"));
                 return null;
 

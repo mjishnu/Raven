@@ -53,8 +53,9 @@ public abstract class PersistentJsonStoreBase<TCache>
         try
         {
             await InitializeAsync().ConfigureAwait(false);
-            _cache = CloneCache(cache);
-            await PersistAsync().ConfigureAwait(false);
+            var staged = CloneCache(cache);
+            await PersistAsync(staged).ConfigureAwait(false);
+            _cache = staged;
         }
         finally
         {
@@ -69,8 +70,10 @@ public abstract class PersistentJsonStoreBase<TCache>
         try
         {
             await InitializeAsync().ConfigureAwait(false);
-            update(_cache!);
-            await PersistAsync().ConfigureAwait(false);
+            var staged = CloneCache(_cache!);
+            update(staged);
+            await PersistAsync(staged).ConfigureAwait(false);
+            _cache = staged;
         }
         finally
         {
@@ -170,13 +173,13 @@ public abstract class PersistentJsonStoreBase<TCache>
         }
     }
 
-    private async Task PersistAsync()
+    private async Task PersistAsync(TCache cache)
     {
         var directory = Path.GetDirectoryName(_filePath);
         if (!string.IsNullOrWhiteSpace(directory))
             Directory.CreateDirectory(directory);
 
-        var serialized = SerializeCache(_cache!);
+        var serialized = SerializeCache(cache);
 
         // Same folder as the target, so the swap below is a rename on one volume, never a copy.
         var tempPath = $"{_filePath}.{Guid.NewGuid():N}{TempSuffix}";

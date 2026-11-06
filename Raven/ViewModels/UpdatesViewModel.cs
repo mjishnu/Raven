@@ -60,7 +60,7 @@ public partial class UpdatesViewModel : ObservableObject
     public bool HasCompletedUpdates => CompletedUpdates.Count > 0;
     public bool HasFailedUpdates => FailedUpdates.Count > 0;
     public bool ShowUpdatesList => (HasUpdates || HasCompletedUpdates || HasFailedUpdates) && !IsChecking && !CheckFailed;
-    public bool ShowEmptyState => !HasUpdates && !HasCompletedUpdates && !IsChecking && !IsUpdating
+    public bool ShowEmptyState => !HasUpdates && !HasCompletedUpdates && !HasFailedUpdates && !IsChecking && !IsUpdating
         && FailedCheckCount == 0 && !CheckFailed;
     public bool IsAllSelected
     {

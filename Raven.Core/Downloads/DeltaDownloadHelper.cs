@@ -7,6 +7,11 @@ public static class DeltaDownloadHelper
 {
     private const int MergeGapThresholdBytes = 64 * 1024;
 
+    private sealed class ActivityProgress(Action activity) : IProgress<(long bytesDownloaded, long totalBytes)>
+    {
+        public void Report((long bytesDownloaded, long totalBytes) value) => activity();
+    }
+
     // A long length: one merged range can cover more than 2 GiB.
     internal sealed record RangePatch(long Offset, long Length);
 
@@ -87,14 +92,22 @@ public static class DeltaDownloadHelper
 
                 var stream = File.OpenRead(cabPath);
                 await using var streamScope = stream.ConfigureAwait(false);
-                var localSha1 = await SHA1.HashDataAsync(stream, token).ConfigureAwait(false);
-                return localSha1.AsSpan().SequenceEqual(serviceBytes);
+                using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA1);
+                var buffer = new byte[81920];
+                int read;
+                while ((read = await stream.ReadAsync(buffer, token).ConfigureAwait(false)) > 0)
+                {
+                    hash.AppendData(buffer, 0, read);
+                    onLocalBlockHashed?.Invoke();
+                }
+                return hash.GetHashAndReset().AsSpan().SequenceEqual(serviceBytes);
             }
 
             var cabOk = await CabMatchesDigestAsync().ConfigureAwait(false);
             if (!File.Exists(cabPath) || (!string.IsNullOrWhiteSpace(blockmapCabFileDigest) && !cabOk))
             {
-                await DownloadToFileAsync(http, blockmapCabUrl, cabPath, token).ConfigureAwait(false);
+                await DownloadToFileAsync(http, blockmapCabUrl, cabPath, token,
+                    onLocalBlockHashed is null ? null : new ActivityProgress(onLocalBlockHashed)).ConfigureAwait(false);
                 if (!string.IsNullOrWhiteSpace(blockmapCabFileDigest)
                     && !await CabMatchesDigestAsync().ConfigureAwait(false))
                     throw new InvalidDataException("Downloaded CAB does not match its published digest.");
@@ -310,7 +323,7 @@ public static class DeltaDownloadHelper
 
     private static bool IsUsableBlockMap(BlockMap map, long length)
     {
-        if (map.BlockSize <= 0 || length <= 0
+        if (map.BlockSize is <= 0 or > BlockMap.MaxSupportedBlockSize || length <= 0
             || map.BlockHashes.Count != (length - 1) / map.BlockSize + 1)
             return false;
         Span<byte> digest = stackalloc byte[32];

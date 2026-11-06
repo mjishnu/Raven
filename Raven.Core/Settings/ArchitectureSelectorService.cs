@@ -6,6 +6,8 @@ namespace Raven.Core.Settings;
 public class ArchitectureSelectorService : IArchitectureSelectorService
 {
     private readonly ISettingsStore _settings;
+    private readonly object _changeLock = new();
+    private Task _pendingChange = Task.CompletedTask;
 
     public string SelectedArchRid { get; private set; } = SystemInfo.GetSystemArchRid();
 
@@ -27,20 +29,25 @@ public class ArchitectureSelectorService : IArchitectureSelectorService
             : SystemInfo.GetSystemArchRid();
     }
 
-    public async Task SetSelectedArchitectureAsync(StoreEdgeFDArch architecture)
-    {
-        var archRid = SystemInfo.ToArchRid(architecture);
-        if (string.Equals(SelectedArchRid, archRid, StringComparison.OrdinalIgnoreCase))
-            return;
+    public Task SetSelectedArchitectureAsync(StoreEdgeFDArch architecture) =>
+        QueueChange(SystemInfo.ToArchRid(architecture), false);
 
-        SelectedArchRid = archRid;
-        await _settings.SetAsync(RavenSettings.PreferredArchitecture, SelectedArchRid).ConfigureAwait(false);
+    public Task ResetToDefaultAsync() => QueueChange(SystemInfo.GetSystemArchRid(), true);
+
+    private Task QueueChange(string archRid, bool force)
+    {
+        lock (_changeLock)
+            return _pendingChange = ChangeAsync(_pendingChange, archRid, force);
     }
 
-    public async Task ResetToDefaultAsync()
+    private async Task ChangeAsync(Task previous, string archRid, bool force)
     {
-        SelectedArchRid = SystemInfo.GetSystemArchRid();
-        await _settings.SetAsync(RavenSettings.PreferredArchitecture, SelectedArchRid).ConfigureAwait(false);
+        try { await previous.ConfigureAwait(false); }
+        catch (Exception) { /* The previous caller observes its error; later choices may retry. */ }
+        if (!force && string.Equals(SelectedArchRid, archRid, StringComparison.OrdinalIgnoreCase))
+            return;
+        await _settings.SetAsync(RavenSettings.PreferredArchitecture, archRid).ConfigureAwait(false);
+        SelectedArchRid = archRid;
     }
 
     private static bool TryNormalizeArchRid(string? archRid, out string normalized)

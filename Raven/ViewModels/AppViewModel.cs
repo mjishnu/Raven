@@ -41,12 +41,13 @@ public sealed partial class AppViewModel : ObservableObject
     private bool _unloaded;
     private bool _ownsJob;
     private bool _showingAutoUpdate;
-    private bool _isInstalledForAutoUpdate;
+    private bool _isInstalled;
 
     private AppActionState _actionState;
     private AppAction _naturalAction;
     private AppAction? _chosenAction;
     private IReadOnlyList<PackageVersionTarget>? _availableVersions;
+    private string? _availableVersionsArchRid;
 
     // Carried from one install retry to the next, so each retry builds on the last choice.
     private PackageInstallOptions _installOptions;
@@ -88,7 +89,7 @@ public sealed partial class AppViewModel : ObservableObject
     public AppInfo AppData { get; } = new();
     public AutoUpdateSettingsViewModel AutoUpdate { get; }
 
-    public bool CanAutoUpdate => !_unloaded && _isInstalledForAutoUpdate && Product?.InstallerType == InstallerType.Packaged
+    public bool CanAutoUpdate => !_unloaded && _isInstalled && Product?.InstallerType == InstallerType.Packaged
         && !string.IsNullOrWhiteSpace(Product.PackageFamilyName);
 
     [ObservableProperty]
@@ -121,13 +122,17 @@ public sealed partial class AppViewModel : ObservableObject
         }
     }
 
-    private void SetInstalledForAutoUpdate(bool installed)
+    private void SetInstalled(bool installed)
     {
-        SetProperty(ref _isInstalledForAutoUpdate, installed, nameof(CanAutoUpdate));
+        if (SetProperty(ref _isInstalled, installed, nameof(CanAutoUpdate)))
+        {
+            OnPropertyChanged(nameof(CanCheckForUpdates));
+            CheckForUpdatesCommand.NotifyCanExecuteChanged();
+        }
         ShowAutoUpdate();
     }
 
-    partial void OnProductChanged(ProductData? value) => SetInstalledForAutoUpdate(false);
+    partial void OnProductChanged(ProductData? value) => SetInstalled(false);
 
     [ObservableProperty, NotifyCanExecuteChangedFor(nameof(SelectVersionCommand))]
     [NotifyPropertyChangedFor(nameof(CanAutoUpdate))]
@@ -182,7 +187,7 @@ public sealed partial class AppViewModel : ObservableObject
     public partial bool InstallDependenciesSeparately { get; set; }
 
     /// <summary>A non-latest page choice; null keeps automatic Latest behavior.</summary>
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSelectedVersion))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSelectedVersion), nameof(CanCheckForUpdates))]
     [NotifyCanExecuteChangedFor(nameof(CheckForUpdatesCommand))]
     public partial PackageVersionTarget? SelectedVersion { get; set; }
 
@@ -209,20 +214,36 @@ public sealed partial class AppViewModel : ObservableObject
     private bool CanSelectVersion() =>
         !_unloaded && Product is not null && !IsBusy && !IsLoading && ProductDownload?.IsActive != true;
 
+    private bool IsDownloadOnlyAction => PrimaryAction == AppAction.Download
+        || (PrimaryAction == AppAction.Retry && ProductDownload?.WasDownloadOnly == true);
+
+    private async Task<string?> GetAutomaticArchRidAsync(ProductData product, bool downloadOnly,
+        CancellationToken cancellationToken = default) =>
+        !downloadOnly && product.InstallerType == InstallerType.Packaged
+            ? (await _installed.FindAsync(product.PackageFamilyName, cancellationToken))?.ArchRid
+            : null;
+
     [RelayCommand(CanExecute = nameof(CanSelectVersion))]
     private async Task SelectVersionAsync()
     {
         if (!CanSelectVersion() || Product is not { } product)
             return;
 
+        var downloadOnly = IsDownloadOnlyAction;
+        bool IsCurrentChoice() => !_unloaded && ReferenceEquals(Product, product)
+            && ProductDownload?.IsActive != true && IsDownloadOnlyAction == downloadOnly;
         try
         {
-            if (_availableVersions is null)
+            // Latest is automatic, so its metadata must use the same architecture as a new job.
+            var archRid = await GetAutomaticArchRidAsync(product, downloadOnly, _pageCts.Token);
+            if (!IsCurrentChoice())
+                return;
+            if (_availableVersions is null || !string.Equals(_availableVersionsArchRid, archRid, StringComparison.OrdinalIgnoreCase))
             {
                 IsLoading = true;
                 var result = await _resolver.GetVersionsAsync(product.ProductId, product.InstallerType,
-                    _locale.Market, _locale.Language, _pageCts.Token);
-                if (_unloaded)
+                    _locale.Market, _locale.Language, archRid, _pageCts.Token);
+                if (!IsCurrentChoice())
                     return;
                 IsLoading = false;
                 if (result.Failure is not null || result.Versions.Count == 0)
@@ -232,19 +253,18 @@ public sealed partial class AppViewModel : ObservableObject
                     return;
                 }
                 _availableVersions = result.Versions;
+                _availableVersionsArchRid = archRid;
             }
 
             var choices = VersionChoice.From(_availableVersions, SystemInfo.GetSystemArchRid(), _localizer);
             var selected = await _dialogs.SelectVersionAsync(product.Title, choices, ActionVersionTarget);
-            if (!_unloaded && ProductDownload?.IsActive != true && selected is not null)
+            if (IsCurrentChoice() && selected is not null)
             {
                 var failedAttempt = _actionState.LastAttemptFailed && !_actionState.IsPendingRestart;
-                var action = PrimaryAction == AppAction.Download
-                    || (PrimaryAction == AppAction.Retry && ProductDownload?.WasDownloadOnly == true)
-                    ? AppAction.Download : AppAction.Install;
+                var action = downloadOnly ? AppAction.Download : AppAction.Install;
                 SelectedVersion = selected.Id == choices[0].Target.Id ? null : selected;
                 // Keep the install/download mode for a new attempt, including an explicit Latest choice.
-                if (failedAttempt)
+                if (failedAttempt || downloadOnly)
                     SetChosenAction(action);
             }
         }
@@ -293,9 +313,7 @@ public sealed partial class AppViewModel : ObservableObject
     {
         _unloaded = true;
         AutoUpdate.PreferencesChanged -= OnAutoUpdatePreferencesChanged;
-        _isInstalledForAutoUpdate = false;
-        OnPropertyChanged(nameof(CanAutoUpdate));
-        ShowAutoUpdate();
+        SetInstalled(false);
         _pageCts.Cancel();
         _availableVersions = null;
         SelectedVersion = null;
@@ -436,7 +454,7 @@ public sealed partial class AppViewModel : ObservableObject
         }
         if (_unloaded || refresh != _actionRefresh || !ReferenceEquals(Product, product))
             return;
-        SetInstalledForAutoUpdate(installed && product.InstallerType == InstallerType.Packaged);
+        SetInstalled(installed);
         item = _downloads.GetDownload(product.ProductId);
         if (item?.IsActive == true)
         {
@@ -529,12 +547,12 @@ public sealed partial class AppViewModel : ObservableObject
 
     private bool CanStop() => ActiveDownload is { Status: not DownloadStatus.Cancelling };
 
-    private bool CanCheckForUpdates() => !HasSelectedVersion;
+    public bool CanCheckForUpdates => !_unloaded && _isInstalled && !HasSelectedVersion;
 
     [RelayCommand(CanExecute = nameof(CanCheckForUpdates))]
     private async Task CheckForUpdatesAsync()
     {
-        if (!CanCheckForUpdates() || Product is not { } product)
+        if (!CanCheckForUpdates || Product is not { } product)
             return;
 
         var title = _localizer.Get("AppPage_Error_CheckUpdatesTitle");
@@ -583,9 +601,7 @@ public sealed partial class AppViewModel : ObservableObject
 
         // Automatic installs keep the installed architecture; a selected build uses its own.
         var archRid = target is not null ? target.ArchRid
-            : !downloadOnly && product.InstallerType == InstallerType.Packaged
-                ? (await _installed.FindAsync(product.PackageFamilyName))?.ArchRid
-                : null;
+            : await GetAutomaticArchRidAsync(product, downloadOnly);
         if (_unloaded)
             return;
 
@@ -831,7 +847,10 @@ public sealed partial class AppViewModel : ObservableObject
 
     private async Task LaunchUnpackagedInstallerAsync(DownloadItem item)
     {
-        var installerPath = item.DownloadedFiles.FirstOrDefault(f => f.IsMainPackage)?.Path;
+        if (_unloaded)
+            return;
+        var installer = item.DownloadedFiles.FirstOrDefault(f => f.IsMainPackage);
+        var installerPath = installer?.Path;
         if (installerPath is null || !File.Exists(installerPath))
         {
             var target = item.VersionTarget;
@@ -839,29 +858,58 @@ public sealed partial class AppViewModel : ObservableObject
                     _localizer.Get("AppPage_Error_InstallerMissingTitle"),
                     _localizer.Get("AppPage_Error_InstallerMissingMsg"),
                     _localizer.Get("AppPage_Btn_Retry"),
-                    _localizer.Get("Common_Cancel")))
+                    _localizer.Get("Common_Cancel")) && !_unloaded)
             {
                 await StartJobAsync(downloadOnly: false, target);
             }
             return;
         }
 
-        if (!await _dialogs.ConfirmAsync(
-                _localizer.Get("AppPage_Manual_Install_Title"),
-                _localizer.Get("AppPage_Manual_Install_Msg"),
-                _localizer.Get("AppPage_Btn_OpenInstaller"),
-                _localizer.Get("Common_Cancel")))
+        FileStream? launchLease = null;
+        try
         {
+            // Keep the verified bytes unchanged while the user decides whether to run them.
+            launchLease = new FileStream(installerPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            if (!await FileHash.MatchesAsync(installerPath, installer!.Hash, null, _pageCts.Token))
+                throw new PackageDownloadException(PackageDownloadFailure.HashMismatch,
+                    _localizer.Get("Download_Status_HashMismatch"));
+        }
+        catch (OperationCanceledException) when (_pageCts.IsCancellationRequested)
+        {
+            launchLease?.Dispose();
+            return;
+        }
+        catch (Exception error)
+        {
+            launchLease?.Dispose();
+            if (_unloaded)
+                return;
+            _logger.LogWarning(error, "The unpackaged installer could not be verified | ProductId={ProductId}", item.ProductId);
+            if (error is PackageDownloadException { Failure: PackageDownloadFailure.HashMismatch })
+                _downloads.ForgetFile(item.ProductId, installerPath);
+            _downloads.SetLastError(item.ProductId, error, PackageJobStage.Download);
+            _downloads.SetStatus(item, DownloadStatus.Failed);
+            await OfferFailureRetryAsync(item);
             return;
         }
 
-        try
+        using (launchLease)
         {
-            _shell.Open(installerPath);
-        }
-        catch (Exception ex)
-        {
-            await _dialogs.ShowMessageAsync(_localizer.Get("AppPage_Error_UnableToOpenInstallerTitle"), ex.Message);
+            if (_unloaded || !await _dialogs.ConfirmAsync(
+                    _localizer.Get("AppPage_Manual_Install_Title"),
+                    _localizer.Get("AppPage_Manual_Install_Msg"),
+                    _localizer.Get("AppPage_Btn_OpenInstaller"),
+                    _localizer.Get("Common_Cancel")) || _unloaded)
+                return;
+
+            try
+            {
+                _shell.Open(installerPath);
+            }
+            catch (Exception ex)
+            {
+                await _dialogs.ShowMessageAsync(_localizer.Get("AppPage_Error_UnableToOpenInstallerTitle"), ex.Message);
+            }
         }
     }
 

@@ -16,9 +16,9 @@ public sealed partial class ThemeSelectorService(ISettingsStore settings, IWindo
 
     public async Task SetThemeAsync(AppTheme theme)
     {
+        await settings.SetAsync(RavenSettings.Theme, theme.ToString());
         Theme = theme;
         await SetRequestedThemeAsync();
-        await settings.SetAsync(RavenSettings.Theme, theme.ToString());
     }
 
     public Task SetRequestedThemeAsync()

@@ -79,6 +79,113 @@ public sealed partial class AutoUpdateScheduler
     public Task UnregisterAsync(CancellationToken cancellationToken = default) =>
         RunCheckedAsync(["/Delete", "/TN", TaskName, "/F"], cancellationToken);
 
+    /// <summary>Compares the exported task definition with the requested schedule, not saved metadata.</summary>
+    public async Task<bool> IsScheduleCurrentAsync(AutoUpdateInterval interval, CancellationToken cancellationToken = default)
+    {
+        var actual = await QueryDefinitionAsync(TaskName, cancellationToken).ConfigureAwait(false);
+        if (actual is null || !HasOwnedAction(actual, null))
+            return false;
+
+        var expected = XDocument.Parse(BuildTaskXml(ExecutablePath, interval, _userSid)).Root!;
+        return MatchesDefinition(actual.Element(TaskNamespace + "Triggers"), expected.Element(TaskNamespace + "Triggers"), exactChildren: true)
+            && MatchesDefinition(actual.Element(TaskNamespace + "Principals"), expected.Element(TaskNamespace + "Principals"), exactChildren: true)
+            && MatchesDefinition(actual.Element(TaskNamespace + "Settings"), expected.Element(TaskNamespace + "Settings"), exactChildren: false)
+            && actual.Element(TaskNamespace + "Settings")?.Element(TaskNamespace + "Enabled")?.Value != "false";
+    }
+
+    /// <summary>Only removes the retired shared-name task when its principal and sole action identify this user's Raven.</summary>
+    public Task RemoveLegacyTaskAsync(string? previousExecutablePath, CancellationToken cancellationToken = default) =>
+        RemoveOwnedTaskAsync(@"\Raven\AutoUpdate", previousExecutablePath, cancellationToken);
+
+    /// <summary>Removes a stray per-user task while preferences are disabled, without deleting an unrelated definition.</summary>
+    public Task RemoveOwnedTaskAsync(string? previousExecutablePath, CancellationToken cancellationToken = default) =>
+        RemoveOwnedTaskAsync(TaskName, previousExecutablePath, cancellationToken);
+
+    private async Task RemoveOwnedTaskAsync(string taskName, string? previousExecutablePath, CancellationToken cancellationToken)
+    {
+        var definition = await QueryDefinitionAsync(taskName, cancellationToken).ConfigureAwait(false);
+        if (definition is not null && HasOwnedAction(definition, previousExecutablePath))
+            await RunCheckedAsync(["/Delete", "/TN", taskName, "/F"], cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<XElement?> QueryDefinitionAsync(string taskName, CancellationToken cancellationToken)
+    {
+        var result = await _schtasks(["/Query", "/TN", taskName, "/XML"], cancellationToken).ConfigureAwait(false);
+        if (result.ExitCode != 0)
+            return null;
+        try
+        {
+            var root = XDocument.Parse(result.Output).Root;
+            return root?.Name == TaskNamespace + "Task" ? root : null;
+        }
+        catch (XmlException)
+        {
+            return null;
+        }
+    }
+
+    private bool HasOwnedAction(XElement task, string? previousExecutablePath)
+    {
+        if (task.Elements(TaskNamespace + "Principals").Count() != 1 || task.Elements(TaskNamespace + "Actions").Count() != 1)
+            return false;
+        var principals = task.Element(TaskNamespace + "Principals")?.Elements().ToList();
+        var actions = task.Element(TaskNamespace + "Actions")?.Elements().ToList();
+        if (principals is not { Count: 1 } || principals[0].Name != TaskNamespace + "Principal"
+            || principals[0].Element(TaskNamespace + "UserId")?.Value != _userSid
+            || actions is not { Count: 1 } || actions[0].Name != TaskNamespace + "Exec"
+            || actions[0].Element(TaskNamespace + "Arguments")?.Value.Trim() != LaunchArgument)
+            return false;
+
+        var command = actions[0].Element(TaskNamespace + "Command")?.Value;
+        return SameExecutable(command, ExecutablePath) || SameExecutable(command, previousExecutablePath);
+    }
+
+    private static bool SameExecutable(string? first, string? second)
+    {
+        if (string.IsNullOrWhiteSpace(first) || string.IsNullOrWhiteSpace(second))
+            return false;
+        try
+        {
+            static string Canonical(string path) => Path.GetFullPath(path.Trim().Trim('"'));
+            return string.Equals(Canonical(first), Canonical(second), StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception error) when (error is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return false;
+        }
+    }
+
+    // Task Scheduler exports additional default settings and may reorder elements. Compare all
+    // requested values, while rejecting additional triggers or principals that change behavior.
+    private static bool MatchesDefinition(XElement? actual, XElement? expected, bool exactChildren)
+    {
+        if (actual is null || expected is null || actual.Name != expected.Name)
+            return false;
+        if (!expected.HasElements)
+        {
+            // The starting date is registration metadata; a valid repeating schedule keeps
+            // its original boundary across launches.
+            if (expected.Name.LocalName == "StartBoundary")
+                return DateTime.TryParse(actual.Value, System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.RoundtripKind, out _);
+            if (expected.Name.LocalName is "Interval" or "RandomDelay" or "ExecutionTimeLimit")
+            {
+                try { return XmlConvert.ToTimeSpan(actual.Value) == XmlConvert.ToTimeSpan(expected.Value); }
+                catch (FormatException) { return false; }
+            }
+            return actual.Value == expected.Value;
+        }
+
+        var expectedChildren = expected.Elements().ToList();
+        if (exactChildren && actual.Elements().Count() != expectedChildren.Count)
+            return false;
+        return expectedChildren.All(child =>
+        {
+            var matches = actual.Elements(child.Name).ToList();
+            return matches.Count == 1 && MatchesDefinition(matches[0], child, exactChildren);
+        });
+    }
+
     internal static string BuildTaskXml(string executablePath, AutoUpdateInterval interval, string userSid)
     {
         XElement Element(string name, params object[] content) => new(TaskNamespace + name, content);

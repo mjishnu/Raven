@@ -105,7 +105,7 @@ public sealed class DownloadItemJobReporter : IPackageJobReporter
 
     /// <summary>
     /// The failure the item keeps for its retry prompt and the Updates banner: a failed download or
-    /// install. A missing main package re-downloads instead; resolve failures are shown as a message;
+    /// install. A missing downloaded file re-downloads instead; resolve failures are shown as a message;
     /// an unexpected fault is kept only for the Updates banner.
     /// </summary>
     private Exception? ErrorToStore(PackageJobResult result) => result switch

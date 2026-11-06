@@ -375,6 +375,35 @@ public sealed class PackageDownloaderTests : IDisposable
         Assert.Equal(requestsAfterFirstRun, _server.RequestCount);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task APreviouslyVerifiedFileWhoseBytesChanged_IsDownloadedAgain(bool mainPackage)
+    {
+        var mainBody = Encoding.UTF8.GetBytes("the real main package");
+        var depBody = Encoding.UTF8.GetBytes("the real dependency");
+        var mainHash = Sha1Base64(mainBody);
+        var depHash = Sha1Base64(depBody);
+        Directory.CreateDirectory(DepsDir);
+        var damaged = Encoding.UTF8.GetBytes("truncated");
+        File.WriteAllBytes(MainPath, mainPackage ? damaged : mainBody);
+        File.WriteAllBytes(DepPath, mainPackage ? depBody : damaged);
+        // The saved digests describe the original download, before these current bytes changed.
+        _records.FileVerified(ProductId, MainPath, mainHash, isMainPackage: true);
+        _records.FileVerified(ProductId, DepPath, depHash, isMainPackage: false);
+        var damagedPath = mainPackage ? MainPath : DepPath;
+        _server.Respond = path => (200, path == "main" ? mainBody : depBody);
+
+        var result = await CreateDownloader().DownloadAsync(
+            Entry(_server.Url("main"), _server.Url("dep"), mainHash, depHash),
+            _records.Snapshot(ProductId), _reporter, TestContext.Current.CancellationToken);
+
+        Assert.Equal(PackageDownloadOutcome.Completed, result.Outcome);
+        Assert.Equal(mainPackage ? mainBody : depBody, File.ReadAllBytes(damagedPath));
+        Assert.Equal(1, _server.RequestCount);
+        Assert.Equal(mainPackage ? mainHash : depHash, _records.GetFileHash(ProductId, damagedPath));
+    }
+
     [Fact]
     public async Task AStaleFileWithABlockmap_IsPatchedWithRangeRequestsOnly()
     {

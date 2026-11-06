@@ -3,7 +3,7 @@ using System.Security.Cryptography;
 namespace Raven.Core.Downloads;
 
 /// <summary>Checks a downloaded file against its published digest: FE3's SHA-1 (base64) or an installer's SHA-256 (hex).</summary>
-internal static class FileHash
+public static class FileHash
 {
     private const int BufferSize = 1024 * 1024;
 

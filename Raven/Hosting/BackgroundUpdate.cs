@@ -97,22 +97,5 @@ internal static class BackgroundUpdate
         }
     }
 
-    private static bool IsSelfUpdateRunning()
-    {
-        try
-        {
-            if (!Mutex.TryOpenExisting(SelfUpdateFiles.InterlockName, out var mutex))
-                return false;
-
-            mutex.Dispose();
-            return true;
-        }
-        catch (Exception error) when (error is UnauthorizedAccessException or IOException or ArgumentException)
-        {
-            // Unauthorized: it exists but belongs to a process this one can't open, such as an elevated
-            // updater. For any other failure the answer is unknown, and "running" is the safe one: this
-            // run is skipped and the next scheduled run looks again.
-            return true;
-        }
-    }
+    private static bool IsSelfUpdateRunning() => SelfUpdateFiles.IsUpdateActive();
 }

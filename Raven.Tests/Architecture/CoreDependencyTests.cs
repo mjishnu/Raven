@@ -17,12 +17,15 @@ public class CoreDependencyTests
         "System.Diagnostics.Process",
         "System.IO.Compression",
         "System.IO.Compression.ZipFile",
+        "System.IO.Pipes", // The self-updater transfers proxy secrets through authenticated local pipes.
         "System.Linq",
         "System.Memory",
         "System.Net.Http",
         "System.Net.Primitives",
+        "System.Net.WebProxy", // Shared proxy configuration recreates the helper's HTTP transport.
         "System.Runtime",
         "System.Runtime.InteropServices",
+        "System.Security.AccessControl", // Machine-wide updater coordination uses explicit Windows ACLs.
         "System.Security.Cryptography",
         "System.Security.Principal.Windows",
         "System.Text.Encoding.Extensions",
@@ -30,7 +33,9 @@ public class CoreDependencyTests
         "System.Text.Json",
         "System.Text.RegularExpressions",
         "System.Threading",
+        "System.Threading.AccessControl", // Synchronization-only probes work across users and elevation.
         "System.Threading.Channels",
+        "System.Threading.Tasks.Parallel", // Background app updates use bounded parallel jobs.
         "System.Xml.XDocument",
         "System.Xml.ReaderWriter", // XmlException distinguishes broken delta metadata from ordinary I/O.
         "WinRT.Runtime",

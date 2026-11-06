@@ -10,7 +10,7 @@ using Raven.Views.Dialogs;
 
 namespace Raven.Services;
 
-public sealed class DialogService(AppUpdateService appUpdates, UpdateDialogViewModel updateDialog, ShellLauncher shell, IWindowProvider window, DialogCoordinator dialogs, DownloadManagerService downloads, ILocalizer localizer) : IDialogService
+public sealed class DialogService(AppUpdateService appUpdates, UpdateDialogViewModel updateDialog, ShellLauncher shell, IWindowProvider window, DialogCoordinator dialogs, AppShutdownService shutdown, ILocalizer localizer) : IDialogService
 {
     public async Task CheckForAppUpdatesOnStartupAsync()
     {
@@ -179,9 +179,13 @@ public sealed class DialogService(AppUpdateService appUpdates, UpdateDialogViewM
         // The elevated instance takes over.
         if (relaunch)
         {
-            await downloads.FlushAsync();
-            if (shell.TryRelaunchAsAdministrator(Environment.GetCommandLineArgs().Skip(1).ToArray()))
-                Environment.Exit(0);
+            await shutdown.RunAsync(() =>
+            {
+                if (!shell.TryRelaunchAsAdministrator(Environment.GetCommandLineArgs().Skip(1).ToArray()))
+                    return false;
+                Application.Current.Exit();
+                return true;
+            });
         }
 
         return true;

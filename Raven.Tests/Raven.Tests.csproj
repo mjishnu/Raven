@@ -32,7 +32,9 @@
 		<Compile Include="..\Raven\ViewModels\InstallationsViewModel.cs" Link="AppAdapters\InstallationsViewModel.cs" />
 		<Compile Include="..\Raven\Services\ThemeSelectorService.Settings.cs" Link="AppAdapters\ThemeSelectorService.Settings.cs" />
 		<Compile Include="..\Raven\Services\AppLifetime.Restart.cs" Link="AppAdapters\AppLifetime.Restart.cs" />
+		<Compile Include="..\Raven\Services\AppShutdownService.cs" Link="AppAdapters\AppShutdownService.cs" />
 		<Compile Include="..\Raven.Updater\Updater.cs" Link="Updater\Updater.cs" />
+		<Compile Include="..\Raven.Updater\VerifiedUpdatePayload.cs" Link="Updater\VerifiedUpdatePayload.cs" />
 		<Compile Include="..\Raven.Updater\UpdateOptions.cs" Link="Updater\UpdateOptions.cs" />
 		<Compile Include="..\Raven.Updater\IUpdaterRuntime.cs" Link="Updater\IUpdaterRuntime.cs" />
 		<Compile Include="..\Raven.Updater\UpdaterRuntime.cs" Link="Updater\UpdaterRuntime.cs" />
@@ -43,6 +45,10 @@
 		<Compile Include="..\Raven\Hosting\RavenHost.cs" Link="AppAdapters\RavenHost.cs" />
 		<Compile Include="..\Raven\Hosting\RavenLogging.cs" Link="AppAdapters\RavenLogging.cs" />
 		<Compile Include="..\Raven\Hosting\LaunchArgs.cs" Link="AppAdapters\LaunchArgs.cs" />
+		<Compile Include="..\Raven\Hosting\StartupNotification.cs" Link="AppAdapters\StartupNotification.cs" />
+		<Compile Include="..\Raven\Hosting\LaunchFlow.cs" Link="AppAdapters\LaunchFlow.cs" />
+		<Compile Include="..\Raven\ViewModels\SettingsViewModel.cs" Link="AppAdapters\SettingsViewModel.cs" />
+		<Compile Include="..\Raven\ViewModels\ArchitectureSettingsViewModel.cs" Link="AppAdapters\ArchitectureSettingsViewModel.cs" />
 		<Compile Include="..\Raven\Hosting\ActivationRedirector.cs" Link="AppAdapters\ActivationRedirector.cs" />
 		<Compile Include="..\Raven\Hosting\UiInstanceGuard.cs" Link="AppAdapters\UiInstanceGuard.cs" />
 		<Compile Include="..\Raven\Models\DownloadItem.cs" Link="AppAdapters\DownloadItem.cs" />

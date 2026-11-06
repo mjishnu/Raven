@@ -270,16 +270,18 @@ public sealed class Win32AppDiscovery(ILogger<Win32AppDiscovery>? logger = null)
         {
             var endQuote = s.IndexOf('"', 1);
             if (endQuote > 1)
-            {
-                return s.Substring(1, endQuote - 1);
-            }
+                s = s.Substring(1, endQuote - 1);
+        }
+        else
+        {
+            var commaIdx = s.IndexOf(',');
+            if (commaIdx > 0)
+                s = s.Substring(0, commaIdx);
         }
 
-        var commaIdx = s.IndexOf(',');
-        if (commaIdx > 0)
-            s = s.Substring(0, commaIdx);
-
-        return s.Trim().Trim('"');
+        s = s.Trim().Trim('"');
+        // DisplayIcon can point to an icon or DLL; shell-opening those would not launch the app.
+        return Path.GetExtension(s).Equals(".exe", StringComparison.OrdinalIgnoreCase) ? s : null;
     }
 
     internal static bool IsAppNameMatch(string expected, string actual)

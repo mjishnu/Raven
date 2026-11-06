@@ -66,7 +66,8 @@ public static partial class RavenHost
         // Per page instance: state that belongs to one visit.
         services.AddTransient<AppViewModel>();
         services.AddTransient<BundlesViewModel>();
-        services.AddTransient<SettingsViewModel>();
+        // One settings session owns edits and reset admission across page navigation.
+        services.AddSingleton<SettingsViewModel>();
         services.AddTransient<AppearanceSettingsViewModel>();
         services.AddTransient<StoreSettingsViewModel>();
         services.AddTransient<ProxySettingsViewModel>();
@@ -85,6 +86,13 @@ public static partial class RavenHost
 
         services.AddSingleton<ILocalizer, ResourceLocalizer>();
         services.AddSingleton<AppNotifications>();
+        services.AddSingleton(sp => new AppShutdownService(
+            // Resolve lazily: Settings contains StoreSettings, which itself uses IAppLifetime.
+            () => [.. sp.GetRequiredService<SettingsViewModel>().PendingSaves,
+                sp.GetRequiredService<UpdateDialogViewModel>().PendingPreferenceSave],
+            sp.GetRequiredService<DownloadManagerService>().FlushAsync,
+            enabled => ((MainWindow)App.MainWindow).SetInputEnabled(enabled),
+            () => sp.GetRequiredService<SettingsViewModel>().Storage.ResetAppCommand.IsRunning));
         services.AddSingleton<IAppLifetime, AppLifetime>();
         services.AddSingleton(new SelfUpdateOptions
         {

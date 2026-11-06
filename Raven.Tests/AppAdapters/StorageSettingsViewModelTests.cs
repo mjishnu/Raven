@@ -3,6 +3,8 @@ using Microsoft.Extensions.Options;
 using Raven.Contracts.Services;
 using Raven.Core.AutoUpdate;
 using Raven.Core.Jobs;
+using Raven.Core.Packages;
+using Raven.Core.Persistence;
 using Raven.Models;
 using Raven.Services;
 using Raven.Tests.AutoUpdate;
@@ -21,27 +23,33 @@ public sealed class StorageSettingsViewModelTests : IDisposable
         public TaskCompletionSource? Gate { get; set; }
         public string GateAt { get; set; } = "theme";
         public Action? OnRestart { get; set; }
-        public AppTheme Theme => AppTheme.Default;
-        public Market Market => Market.US;
-        public Lang Language => Lang.en;
+        public AppTheme Theme { get; private set; } = AppTheme.Dark;
+        public Market Market { get; private set; } = Market.GB;
+        public Lang Language { get; private set; } = Lang.fr;
         public Lang StartupLanguage => Lang.en;
         public string SelectedArchRid => "x64";
-        public StoreEdgeFDArch SelectedStoreEdgeArchitecture => StoreEdgeFDArch.X64;
+        public StoreEdgeFDArch SelectedStoreEdgeArchitecture { get; private set; } = StoreEdgeFDArch.X86;
         public event EventHandler? LocaleChanged { add { } remove { } }
         public Task InitializeAsync() => Task.CompletedTask;
         public Task SetRequestedThemeAsync() => Task.CompletedTask;
-        public Task SetThemeAsync(AppTheme theme) => Record("theme");
-        public Task SetMarketAsync(Market market) => Task.CompletedTask;
-        public Task SetLanguageAsync(Lang language) => Task.CompletedTask;
-        Task ILocaleService.ResetToDefaultAsync() => Record("locale");
-        Task IArchitectureSelectorService.ResetToDefaultAsync() => Record("architecture");
-        public ProxyConfig Current => new(ProxyMode.System);
-        public Task SetAsync(ProxyConfig config) => Task.CompletedTask;
-        Task IProxyService.ResetToDefaultAsync() => Record("proxy");
-        public Task SetSelectedArchitectureAsync(StoreEdgeFDArch architecture) => Task.CompletedTask;
+        public Task SetThemeAsync(AppTheme theme) => Record("theme", () => Theme = theme);
+        public Task SetMarketAsync(Market market) => Record("market", () => Market = market);
+        public Task SetLanguageAsync(Lang language) => Record("language", () => Language = language);
+        Task ILocaleService.ResetToDefaultAsync() => Record("locale", () => { Market = Market.US; Language = Lang.en; });
+        Task IArchitectureSelectorService.ResetToDefaultAsync() => Record("architecture", () => SelectedStoreEdgeArchitecture = StoreEdgeFDArch.X64);
+        public ProxyConfig Current { get; private set; } = new(ProxyMode.Custom, "http://saved.proxy:8080");
+        public Task SetAsync(ProxyConfig config) => Record("save-proxy", () => Current = config);
+        Task IProxyService.ResetToDefaultAsync() => Record("proxy", () => Current = new(ProxyMode.System));
+        public Task SetSelectedArchitectureAsync(StoreEdgeFDArch architecture) => Record("save-architecture", () => SelectedStoreEdgeArchitecture = architecture);
         public Task ExitAsync() => Record("exit");
         public Task RestartAsync() { OnRestart?.Invoke(); return Record("restart"); }
-        private Task Record(string call) { Calls.Add(call); return ThrowAt == call ? Task.FromException(new IOException(call)) : call == GateAt && Gate is not null ? Gate.Task : Task.CompletedTask; }
+        private async Task Record(string call, Action? apply = null)
+        {
+            Calls.Add(call);
+            if (ThrowAt == call) throw new IOException(call);
+            if (call == GateAt && Gate is not null) await Gate.Task;
+            apply?.Invoke();
+        }
     }
 
     private sealed class Dialogs : IDialogService
@@ -117,7 +125,8 @@ public sealed class StorageSettingsViewModelTests : IDisposable
     [Fact]
     public async Task FailedCleanup_ExplainsAndKeepsPreferences()
     {
-        using (new FileStream(Path.Combine(_item.DownloadPath!, "package.msix"), FileMode.Open, FileAccess.Read, FileShare.None))
+        // Block deletion while allowing unrelated readers to coexist with the fixture.
+        using (new FileStream(Path.Combine(_item.DownloadPath!, "package.msix"), FileMode.Open, FileAccess.Read, FileShare.Read))
             await ResetAsync();
 
         Assert.Equal(["Settings_ResetErrorTitle: Settings_ResetFailedContent"], _dialogs.Messages);
@@ -168,16 +177,16 @@ public sealed class StorageSettingsViewModelTests : IDisposable
     }
 
     [Theory]
-    [InlineData("theme")]
-    [InlineData("locale")]
-    [InlineData("architecture")]
-    [InlineData("proxy")]
-    [InlineData("restart")]
-    public async Task FailedPreferenceOrRestart_ReportsAndReleasesAdmission(string operation)
+    [InlineData("theme", "Settings_ResetPartialFailedContent")]
+    [InlineData("locale", "Settings_ResetPartialFailedContent")]
+    [InlineData("architecture", "Settings_ResetPartialFailedContent")]
+    [InlineData("proxy", "Settings_ResetPartialFailedContent")]
+    [InlineData("restart", "Settings_ResetRestartFailedContent")]
+    public async Task FailedPreferenceOrRestart_ReportsAndReleasesAdmission(string operation, string feedback)
     {
         _preferences.ThrowAt = operation;
         await ResetAsync();
-        Assert.Equal(["Settings_ResetErrorTitle: Settings_ResetFailedContent"], _dialogs.Messages);
+        Assert.Equal([$"Settings_ResetErrorTitle: {feedback}"], _dialogs.Messages);
         if (operation != "restart") Assert.DoesNotContain("restart", _preferences.Calls);
         using var local = _downloads.TryBeginLocalInstall();
         Assert.NotNull(local);
@@ -206,6 +215,184 @@ public sealed class StorageSettingsViewModelTests : IDisposable
         Assert.NotNull(admitted);
     }
 
+    private sealed class FakeInstalledPackages : IInstalledPackages
+    {
+        public Task<IReadOnlyList<InstalledPackage>> GetStoreAppsAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<InstalledPackage>>([]);
+        public Task<InstalledPackage?> FindAsync(string? packageFamilyName, CancellationToken cancellationToken = default) =>
+            Task.FromResult<InstalledPackage?>(null);
+    }
+
+    private sealed class MemoryHistoryStore : IPersistentListStore<AutoUpdateRunSummary>
+    {
+        public Task<List<AutoUpdateRunSummary>> LoadAsync() => Task.FromResult<List<AutoUpdateRunSummary>>([]);
+        public Task SaveAsync(List<AutoUpdateRunSummary> items) => Task.CompletedTask;
+    }
+
+    private SettingsViewModel CreatePage() => new(
+        new AppearanceSettingsViewModel(_preferences, NullLogger<AppearanceSettingsViewModel>.Instance),
+        new StoreSettingsViewModel(_preferences, _preferences, _dialogs, NullLogger<StoreSettingsViewModel>.Instance),
+        new AutoUpdateSettingsViewModel(_autoUpdate, new FakeInstalledPackages(), () => new MemoryHistoryStore(),
+            TestLocalizer.Instance, NullLogger<AutoUpdateSettingsViewModel>.Instance),
+        new ProxySettingsViewModel(_preferences, TestLocalizer.Instance, NullLogger<ProxySettingsViewModel>.Instance),
+        new ArchitectureSettingsViewModel(_preferences, NullLogger<ArchitectureSettingsViewModel>.Instance),
+        _model, _dialogs, NullLogger<SettingsViewModel>.Instance);
+
+    [Fact]
+    public async Task Reset_BlocksAppPageAutoUpdateEditsUntilTheRestartHandoffFinishes()
+    {
+        var page = CreatePage();
+        var restarting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _preferences.GateAt = "restart";
+        _preferences.Gate = new TaskCompletionSource();
+        _preferences.OnRestart = () => restarting.SetResult();
+        var reset = ResetAsync();
+        await restarting.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        try
+        {
+            await page.AutoUpdate.SetAppEnabledAsync("Contoso_family", true);
+            Assert.False(_autoUpdate.Current.Enabled);
+        }
+        finally { _preferences.Gate.SetResult(); }
+        await reset;
+        await page.AutoUpdate.SetAppEnabledAsync("Contoso_family", true);
+        Assert.True(_autoUpdate.Current.Enabled);
+    }
+
+    [Fact]
+    public async Task RevisitingSettings_DrainsPreviousVisitSavesAndDiscardsUnsavedDrafts()
+    {
+        var page = CreatePage();
+        _preferences.GateAt = "save-proxy";
+        _preferences.Gate = new TaskCompletionSource();
+        page.Proxy.SelectedModeIndex = (int)ProxyMode.None;
+        page.Proxy.Host = "unsaved-draft";
+
+        var load = page.LoadCommand.ExecuteAsync(null);
+        try
+        {
+            Assert.False(load.IsCompleted);
+        }
+        finally { _preferences.Gate.SetResult(); }
+        await load;
+
+        Assert.Equal((int)ProxyMode.None, page.Proxy.SelectedModeIndex);
+        Assert.Equal("saved.proxy", page.Proxy.Host);
+        Assert.Equal(["save-proxy"], _preferences.Calls);
+    }
+
+    [Fact]
+    public async Task RevisitingSettingsDuringReset_WaitsForResetAndShowsFinalPreferences()
+    {
+        var page = CreatePage();
+        _preferences.GateAt = "locale";
+        _preferences.Gate = new TaskCompletionSource();
+        var reset = ResetAsync();
+        var load = page.LoadCommand.ExecuteAsync(null);
+        try { Assert.False(load.IsCompleted); }
+        finally { _preferences.Gate.SetResult(); }
+        await Task.WhenAll(reset, load);
+
+        AssertResetPreferencesAreShown(page);
+    }
+
+    private static void AssertResetPreferencesAreShown(SettingsViewModel page)
+    {
+        Assert.Equal(AppTheme.Default, page.Appearance.Theme);
+        Assert.Equal("United States", page.Store.AllMarketNames[page.Store.SelectedMarketIndex]);
+        Assert.Equal("English", page.Store.AllLanguageNames[page.Store.SelectedLanguageIndex]);
+        Assert.False(page.Store.ShowRelaunchPrompt);
+        Assert.Equal("X64", page.Architecture.AllArchitectureNames[page.Architecture.SelectedArchitectureIndex]);
+        Assert.Equal((int)ProxyMode.System, page.Proxy.SelectedModeIndex);
+        Assert.Empty(page.Proxy.Host);
+        Assert.False(page.AutoUpdate.IsEnabled);
+        Assert.Equal(1, page.AutoUpdate.SelectedIntervalIndex);
+        Assert.True(page.AutoUpdate.SkipOnMeteredConnection);
+        Assert.True(page.AutoUpdate.SkipOnBatterySaver);
+    }
+
+    [Fact]
+    public async Task Reset_RefreshesEverySectionBeforeRestartWithoutSavingDisplayedValues()
+    {
+        await _autoUpdate.UpdateAsync(s => s with
+        {
+            Enabled = true, Interval = AutoUpdateInterval.Weekly,
+            SkipOnMeteredConnection = false, SkipOnBatterySaver = false,
+        });
+        var page = CreatePage();
+        _preferences.OnRestart = () => AssertResetPreferencesAreShown(page);
+
+        await ResetAsync();
+
+        Assert.Empty(_dialogs.Messages);
+        AssertResetPreferencesAreShown(page);
+        Assert.Equal(["theme", "locale", "architecture", "proxy", "restart"], _preferences.Calls);
+        Assert.Equal(["/Create", "/Delete"], _schtasks.Calls.Select(call => call[0]).Where(command => command != "/Query"));
+    }
+
+    [Fact]
+    public async Task Reset_WaitsForQueuedProxySavesBeforeResettingPreferences()
+    {
+        var page = CreatePage();
+        _preferences.GateAt = "save-proxy";
+        _preferences.Gate = new TaskCompletionSource();
+        page.Proxy.SelectedModeIndex = (int)ProxyMode.None;
+        page.Proxy.SelectedModeIndex = (int)ProxyMode.System;
+
+        var reset = ResetAsync();
+        try
+        {
+            Assert.False(reset.IsCompleted);
+            Assert.Equal(["save-proxy"], _preferences.Calls);
+        }
+        finally
+        {
+            _preferences.Gate.SetResult();
+        }
+        await reset;
+        await page.Proxy.PendingSave;
+
+        AssertResetPreferencesAreShown(page);
+        Assert.Equal(["save-proxy", "save-proxy", "theme", "locale", "architecture", "proxy", "restart"], _preferences.Calls);
+    }
+
+    [Fact]
+    public async Task PartialResetFailure_ShowsWhatWasSavedWithoutApplyingUntouchedSettings()
+    {
+        await _autoUpdate.UpdateAsync(s => s with { Enabled = true, Interval = AutoUpdateInterval.Weekly });
+        var page = CreatePage();
+        _preferences.ThrowAt = "proxy";
+
+        await ResetAsync();
+
+        Assert.Equal(AppTheme.Default, page.Appearance.Theme);
+        Assert.Equal("United States", page.Store.AllMarketNames[page.Store.SelectedMarketIndex]);
+        Assert.Equal("English", page.Store.AllLanguageNames[page.Store.SelectedLanguageIndex]);
+        Assert.False(page.Store.ShowRelaunchPrompt);
+        Assert.Equal("X64", page.Architecture.AllArchitectureNames[page.Architecture.SelectedArchitectureIndex]);
+        Assert.Equal((int)ProxyMode.Custom, page.Proxy.SelectedModeIndex);
+        Assert.Equal("saved.proxy", page.Proxy.Host);
+        Assert.True(page.AutoUpdate.IsEnabled);
+        Assert.Equal(2, page.AutoUpdate.SelectedIntervalIndex);
+        Assert.Equal(["theme", "locale", "architecture", "proxy"], _preferences.Calls);
+        Assert.Equal(["/Create"], _schtasks.Calls.Select(call => call[0]).Where(command => command != "/Query"));
+        Assert.Equal(["Settings_ResetErrorTitle: Settings_ResetPartialFailedContent"], _dialogs.Messages);
+    }
+
+    [Fact]
+    public async Task RestartFailure_ShowsResetPreferencesAndExplainsManualRestart()
+    {
+        await _autoUpdate.UpdateAsync(s => s with { Enabled = true });
+        var page = CreatePage();
+        _preferences.ThrowAt = "restart";
+
+        await ResetAsync();
+
+        AssertResetPreferencesAreShown(page);
+        Assert.Equal(["theme", "locale", "architecture", "proxy", "restart"], _preferences.Calls);
+        Assert.Equal(["Settings_ResetErrorTitle: Settings_ResetRestartFailedContent"], _dialogs.Messages);
+    }
+
     [Fact]
     public async Task SuccessfulReset_RestoresPreferencesThenRestarts()
     {
@@ -221,14 +408,14 @@ public sealed class StorageSettingsViewModelTests : IDisposable
     {
         await _autoUpdate.UpdateAsync(s => s with { Enabled = true, ExcludedPackageFamilies = ["Contoso.App_8wekyb3d8bbwe"] });
         var deletedBeforeRestart = false;
-        _preferences.OnRestart = () => deletedBeforeRestart = _schtasks.Calls[^1][0] == "/Delete";
+        _preferences.OnRestart = () => deletedBeforeRestart = _schtasks.Calls.Any(call => call[0] == "/Delete");
 
         await ResetAsync();
 
         var saved = await _settings.GetAsync(RavenSettings.AutoUpdate);
         Assert.False(saved.Enabled);
         Assert.Empty(saved.ExcludedPackageFamilies);
-        Assert.Equal("/Delete", _schtasks.Calls[^1][0]);
+        Assert.Contains(_schtasks.Calls, call => call[0] == "/Delete");
         Assert.True(deletedBeforeRestart);
         Assert.Contains("restart", _preferences.Calls);
     }

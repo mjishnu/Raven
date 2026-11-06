@@ -3,17 +3,10 @@ using Raven.Contracts.Services;
 
 namespace Raven.Services;
 
-public sealed partial class AppLifetime(DownloadManagerService downloads) : IAppLifetime
+public sealed partial class AppLifetime(AppShutdownService shutdown) : IAppLifetime
 {
-    public async Task ExitAsync()
-    {
-        await downloads.FlushAsync();
-        Application.Current.Exit();
-    }
+    public Task ExitAsync() => shutdown.RunAsync(() => Application.Current.Exit());
 
-    public async Task RestartAsync()
-    {
-        await downloads.FlushAsync();
-        RequestRestart(() => Microsoft.Windows.AppLifecycle.AppInstance.Restart(string.Empty));
-    }
+    public Task RestartAsync() => shutdown.RunAsync(() =>
+        RequestRestart(() => Microsoft.Windows.AppLifecycle.AppInstance.Restart(string.Empty)));
 }

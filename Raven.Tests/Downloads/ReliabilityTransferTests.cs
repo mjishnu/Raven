@@ -195,6 +195,81 @@ public sealed class ReliabilityTransferTests : IDisposable
         Assert.Equal("old", File.ReadAllText(target));
     }
 
+    [Fact]
+    public async Task BlockmapCabTransferReportsActivityBeforeCompletion()
+    {
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        using var source = new PausingMetadataStream();
+        using var handler = new MetadataHandler(() => new StreamContent(source));
+        using var http = new HttpClient(handler);
+        var activity = 0;
+        var transfer = DeltaDownloadHelper.ApplyDeltaUsingBlockmapAsync(http, "https://example.test/pkg",
+            Path.Combine(_root, "app.msix"), "https://example.test/map", null, Path.Combine(_root, "cache"),
+            cancel.Token, onLocalBlockHashed: () => Interlocked.Increment(ref activity));
+
+        await source.Paused.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        var activityDuringTransfer = Volatile.Read(ref activity);
+        await cancel.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => transfer);
+
+        Assert.True(activityDuringTransfer > 0, "Incoming CAB bytes must keep the attempt's stall timer alive.");
+    }
+
+    [Fact]
+    public async Task CachedBlockmapCabHashReportsActivity()
+    {
+        var cache = Directory.CreateDirectory(Path.Combine(_root, "cache")).FullName;
+        byte[] cab = new byte[256 * 1024];
+        new Random(1).NextBytes(cab);
+        File.WriteAllBytes(Path.Combine(cache, "blockmap.cab"), cab);
+#pragma warning disable CA5350 // FE3 supplies SHA1 CAB digests.
+        var digest = Convert.ToBase64String(SHA1.HashData(cab));
+#pragma warning restore CA5350
+        using var handler = new MetadataHandler(() => new ByteArrayContent([1, 2, 3]));
+        using var http = new HttpClient(handler);
+        var activity = 0;
+
+        await DeltaDownloadHelper.ApplyDeltaUsingBlockmapAsync(http, "https://example.test/pkg",
+            Path.Combine(_root, "app.msix"), "https://example.test/map", digest, cache,
+            TestContext.Current.CancellationToken, onLocalBlockHashed: () => activity++);
+
+        Assert.True(activity > 0, "Hashing a cached CAB must keep the attempt's stall timer alive.");
+    }
+
+    private sealed class MetadataHandler(Func<HttpContent> content) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = content() });
+    }
+
+    private sealed class PausingMetadataStream : Stream
+    {
+        private bool _firstRead = true;
+        public TaskCompletionSource Paused { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (_firstRead)
+            {
+                _firstRead = false;
+                buffer.Span[0] = 1;
+                return 1;
+            }
+            Paused.TrySetResult();
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return 0;
+        }
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override void Flush() => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
     private sealed class CancelMetadataHandler(CancellationTokenSource cancel) : HttpMessageHandler
     {
         public List<string> Requests { get; } = [];

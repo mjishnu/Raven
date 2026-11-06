@@ -17,6 +17,7 @@ internal sealed class FakeResolver : IDownloadUrlResolver
     public bool WasCalled { get; private set; }
     public string? LastArchRid { get; private set; }
     public PackageVersionTarget? LastVersionTarget { get; private set; }
+    public string? LastVersionsArchRid { get; private set; }
     public VersionListResult VersionsResult { get; set; } = new([]);
     public Func<Task<VersionListResult>>? OnGetVersions { get; set; }
 
@@ -25,8 +26,13 @@ internal sealed class FakeResolver : IDownloadUrlResolver
         InstallerType installerType,
         Market market,
         Lang language,
+        string? archRid = null,
         CancellationToken cancellationToken = default
-    ) => OnGetVersions?.Invoke() ?? Task.FromResult(VersionsResult);
+    )
+    {
+        LastVersionsArchRid = archRid;
+        return OnGetVersions?.Invoke() ?? Task.FromResult(VersionsResult);
+    }
     public CancellationToken LastToken { get; private set; }
     public bool LastIgnoreDependencyFilter { get; private set; }
     public int Calls { get; private set; }

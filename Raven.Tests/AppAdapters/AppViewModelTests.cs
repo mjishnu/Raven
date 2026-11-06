@@ -41,7 +41,7 @@ public sealed partial class AppViewModelTests : IDisposable
     public async Task ManualUpdateCheckFailureHonorsPageLifetime(bool networkError, bool unload)
     {
         var architecture = new FixedArchitecture("x64");
-        var installed = new EmptyInstalledPackages();
+        var installed = new EmptyInstalledPackages { Version = "1.0.0.0" };
         var response = new TaskCompletionSource<Result<IEnumerable<DCATPackage>>>(TaskCreationOptions.RunContinuationsAsynchronously);
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var catalog = new StoreCatalogService(architecture, installed,
@@ -75,7 +75,7 @@ public sealed partial class AppViewModelTests : IDisposable
     public async Task ManualUpdateCheckFeedbackHonorsUnloadDuringActionRefresh(bool catalogFailure, bool unload)
     {
         var architecture = new FixedArchitecture("x64");
-        var installed = new EmptyInstalledPackages();
+        var installed = new EmptyInstalledPackages { Version = "1.0.0.0" };
         var package = UpdateDetectorTests.Catalog("2.0.0.0");
         package.AppVersion = null;
         var catalog = new StoreCatalogService(architecture, installed,
@@ -147,7 +147,7 @@ public sealed partial class AppViewModelTests : IDisposable
     }
 
     private AppViewModel CreateModel(IInstalledPackages? installedPackages = null, DownloadManagerService? downloads = null,
-        StoreCatalogService? catalog = null)
+        StoreCatalogService? catalog = null, PackageJobRunner? runner = null)
     {
         var architecture = new FixedArchitecture("x64");
         var installed = installedPackages ?? new EmptyInstalledPackages();
@@ -156,7 +156,7 @@ public sealed partial class AppViewModelTests : IDisposable
                 new UpdateDetector(fe3, architecture, _h.Registration), new DcatPrefetchCache(TimeProvider.System)),
             installed, _h.Registration, new Win32AppDiscovery(),
             new PackagedAppLauncher(NullLogger<PackagedAppLauncher>.Instance), new ShellLauncher(NullLogger<ShellLauncher>.Instance),
-            _runner, downloads ?? _downloads, new TestLocale(), _dialogs, NullLogger<AppViewModel>.Instance, _dispatcher, TestLocalizer.Instance, _h.Resolver, _autoUpdate);
+            runner ?? _runner, downloads ?? _downloads, new TestLocale(), _dialogs, NullLogger<AppViewModel>.Instance, _dispatcher, TestLocalizer.Instance, _h.Resolver, _autoUpdate);
     }
 
     [Theory]
@@ -325,6 +325,47 @@ public sealed partial class AppViewModelTests : IDisposable
             Assert.True(item.WasDownloadOnly);
             Assert.Equal(DownloadStatus.Completed, item.Status);
             Assert.False(_h.Installer.WasCalled);
+        }
+        finally { model.Unload(); }
+    }
+
+    [Fact]
+    public async Task MissingDependencyOnInstallRetry_RedownloadsWithoutAnotherRetryPrompt()
+    {
+        var item = _downloads.AddDownload(_product);
+        var mainPath = Path.Combine(_h.WorkDir, Harness.MainFileName);
+        Directory.CreateDirectory(_downloader.DependenciesDirectory);
+        var dependencyPath = Path.Combine(_downloader.DependenciesDirectory, Harness.DependencyFileName);
+        var verified = System.Text.Encoding.UTF8.GetBytes("verified payload");
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(verified));
+        foreach (var path in new[] { mainPath, dependencyPath })
+        {
+            File.WriteAllBytes(path, verified);
+            _downloads.FileVerified(Harness.ProductId, path, hash, path == mainPath);
+        }
+        File.Delete(dependencyPath);
+        item.LastInstallError = new InvalidOperationException("Install failed");
+        _downloads.SetStatus(item, DownloadStatus.Failed);
+        _dispatcher.Drain();
+        _dialogs.InstallRetryResult = new PackageInstallOptions();
+        var model = CreateModel();
+        try
+        {
+            Task load = Task.CompletedTask;
+            _dispatcher.Execute(() => load = model.LoadAsync(_product));
+            await load;
+            var deadline = DateTime.UtcNow.AddSeconds(5);
+            while (item.Status != DownloadStatus.Completed && DateTime.UtcNow < deadline)
+            {
+                await Task.Delay(10, TestContext.Current.CancellationToken);
+                _dispatcher.Drain();
+            }
+
+            Assert.Equal(1, _dialogs.InstallRetryCalls);
+            Assert.Empty(_dialogs.ConfirmTitles);
+            Assert.Equal(1, _h.Resolver.Calls);
+            Assert.Equal(DownloadStatus.Completed, item.Status);
+            Assert.Equal([dependencyPath], _h.Installer.LastDependencies);
         }
         finally { model.Unload(); }
     }
@@ -769,10 +810,201 @@ public sealed partial class AppViewModelTests : IDisposable
         finally { model.Unload(); }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task VersionPicker_LatestMatchesAutomaticInstallForNonNativeInstalledPackage(bool retry)
+    {
+        _product.PackageFamilyName = "Contoso_pfn";
+        _product.Version = "1.0.0.0"; // Catalog correctly describes the installed architecture.
+        if (retry)
+        {
+            var item = _downloads.AddDownload(_product);
+            item.VersionTarget = X86Target;
+            item.Status = DownloadStatus.Failed;
+        }
+        var model = CreateModel(new EmptyInstalledPackages { Version = "1.0.0.0", Architecture = "x86" });
+        _h.Resolver.OnGetVersions = () => Task.FromResult(DownloadUrlResolver.GetPackagedVersions(
+            PickerContext(_h.Resolver.LastVersionsArchRid ?? "x64")));
+        _h.Resolver.OnResolve = () =>
+        {
+            var context = PickerContext(_h.Resolver.LastArchRid ?? "x64");
+            _h.Resolver.Entry = DownloadUrlResolver.ResolvePackagedAsync(context, false, _h.Resolver.LastVersionTarget,
+                (update, dependencies) => Task.FromResult<FileEntry?>(new(update.FileName, "https://example.test/main", dependencies)))
+                .GetAwaiter().GetResult().Entry;
+        };
+        try
+        {
+            await model.LoadAsync(_product);
+            await model.SelectVersionCommand.ExecuteAsync(null);
+            var latest = _dialogs.VersionChoices![0];
+            Assert.True(latest.IsLatest);
+            Assert.Equal("1.0.0.0", latest.Target.Version);
+            Assert.Equal("x86", latest.Target.Architecture);
+
+            _dialogs.VersionResult = latest.Target;
+            await model.SelectVersionCommand.ExecuteAsync(null);
+            Assert.Null(model.SelectedVersion);
+            Assert.False(model.HasVersionTarget);
+            model.SelectActionCommand.Execute(AppAction.Install);
+            Task job = Task.CompletedTask;
+            _dispatcher.Execute(() => job = model.PrimaryActionCommand.ExecuteAsync(null));
+            await job;
+            _dispatcher.Drain();
+
+            Assert.Null(_h.Resolver.LastVersionTarget);
+            Assert.Equal("x86", _h.Resolver.LastArchRid);
+            Assert.Equal(latest.Target.FileName, _h.Resolver.Entry!.FileName);
+        }
+        finally { model.Unload(); }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task VersionPicker_ModeSwitchRefreshesAutomaticArchitectureAndCachesMatchingList(bool retry)
+    {
+        if (retry)
+        {
+            var item = _downloads.AddDownload(_product);
+            item.VersionTarget = X86Target;
+            item.WasDownloadOnly = true;
+            item.Status = DownloadStatus.Failed;
+        }
+        var model = CreateModel(new EmptyInstalledPackages { Version = "1.0.0.0", Architecture = "x86" });
+        var lookups = 0;
+        _h.Resolver.OnGetVersions = () =>
+        {
+            lookups++;
+            return Task.FromResult(DownloadUrlResolver.GetPackagedVersions(
+                PickerContext(_h.Resolver.LastVersionsArchRid ?? "x64")));
+        };
+        try
+        {
+            await model.LoadAsync(_product);
+            if (!retry) model.SelectActionCommand.Execute(AppAction.Download);
+            await model.SelectVersionCommand.ExecuteAsync(null);
+            Assert.Equal("x64", _dialogs.VersionChoices![0].Target.Architecture);
+            Assert.Equal(retry ? X86Target : null, _dialogs.PreselectedVersion);
+            await model.SelectVersionCommand.ExecuteAsync(null);
+            Assert.Equal(1, lookups);
+
+            model.SelectActionCommand.Execute(AppAction.Install);
+            await model.SelectVersionCommand.ExecuteAsync(null);
+            Assert.Equal("x86", _dialogs.VersionChoices![0].Target.Architecture);
+            Assert.Equal(2, lookups);
+            await model.SelectVersionCommand.ExecuteAsync(null);
+            Assert.Equal(2, lookups);
+
+            model.SelectActionCommand.Execute(AppAction.Download);
+            await model.SelectVersionCommand.ExecuteAsync(null);
+            Assert.Equal("x64", _dialogs.VersionChoices![0].Target.Architecture);
+            Assert.Equal(3, lookups);
+        }
+        finally { model.Unload(); }
+    }
+
+    [Fact]
+    public async Task VersionPicker_LatestKeepsDownloadModeAfterAnExplicitVersion()
+    {
+        var model = CreateModel(new EmptyInstalledPackages { Version = "1.0.0.0", Architecture = "x86" });
+        _h.Resolver.OnGetVersions = () => Task.FromResult(DownloadUrlResolver.GetPackagedVersions(
+            PickerContext(_h.Resolver.LastVersionsArchRid ?? "x64")));
+        try
+        {
+            await model.LoadAsync(_product);
+            model.SelectedVersion = X86Target;
+            model.SelectActionCommand.Execute(AppAction.Download);
+            await model.SelectVersionCommand.ExecuteAsync(null);
+            _dialogs.VersionResult = _dialogs.VersionChoices![0].Target;
+            await model.SelectVersionCommand.ExecuteAsync(null);
+
+            Assert.Null(model.SelectedVersion);
+            Assert.Equal(AppAction.Download, model.PrimaryAction);
+            Task job = Task.CompletedTask;
+            _dispatcher.Execute(() => job = model.PrimaryActionCommand.ExecuteAsync(null));
+            await job;
+            _dispatcher.Drain();
+            Assert.Null(_h.Resolver.LastVersionTarget);
+            Assert.Null(_h.Resolver.LastArchRid);
+            Assert.True(_downloads.GetDownload(Harness.ProductId)!.WasDownloadOnly);
+        }
+        finally { model.Unload(); }
+    }
+
+    [Fact]
+    public async Task VersionPicker_UnloadDuringInstalledLookupDiscardsTheResult()
+    {
+        var installed = new EmptyInstalledPackages { Version = "1.0.0.0", Architecture = "x86" };
+        var model = CreateModel(installed);
+        var response = new TaskCompletionSource<InstalledPackage?>();
+        CancellationToken lookupToken = default;
+        Task picking = Task.CompletedTask;
+        try
+        {
+            await model.LoadAsync(_product);
+            installed.OnFind = token => { lookupToken = token; return response.Task; };
+            _h.Resolver.VersionsResult = new([OtherTarget]);
+            picking = model.SelectVersionCommand.ExecuteAsync(null);
+            Assert.Null(_dialogs.VersionChoices);
+            Assert.True(lookupToken.CanBeCanceled);
+            model.Unload();
+            Assert.True(lookupToken.IsCancellationRequested);
+            response.SetResult(new("Contoso_pfn", "Contoso", new System.Version("1.0.0.0"), "x86"));
+            await picking;
+            Assert.Null(_dialogs.VersionChoices);
+            Assert.False(model.IsLoading);
+        }
+        finally { response.TrySetResult(null); await picking; model.Unload(); }
+    }
+
+    [Fact]
+    public async Task VersionPicker_ModeChangeDuringLookupDiscardsStaleRows()
+    {
+        var model = CreateModel(new EmptyInstalledPackages { Version = "1.0.0.0", Architecture = "x86" });
+        var response = new TaskCompletionSource<VersionListResult>();
+        Task picking = Task.CompletedTask;
+        try
+        {
+            await model.LoadAsync(_product);
+            _h.Resolver.OnGetVersions = () => response.Task;
+            picking = model.SelectVersionCommand.ExecuteAsync(null);
+            model.SelectActionCommand.Execute(AppAction.Download);
+            response.SetResult(DownloadUrlResolver.GetPackagedVersions(PickerContext("x86")));
+            await picking;
+            Assert.Null(_dialogs.VersionChoices);
+
+            _h.Resolver.OnGetVersions = () => Task.FromResult(DownloadUrlResolver.GetPackagedVersions(
+                PickerContext(_h.Resolver.LastVersionsArchRid ?? "x64")));
+            await model.SelectVersionCommand.ExecuteAsync(null);
+            Assert.Equal("x64", _dialogs.VersionChoices![0].Target.Architecture);
+        }
+        finally { response.TrySetResult(new([])); await picking; model.Unload(); }
+    }
+
+    private static Fe3CatalogClient.PackagedSelectionContext PickerContext(string architecture)
+    {
+        var updates = new[] { ("x64", "2.0.0.0"), ("x86", "1.0.0.0") }.Select(build =>
+            new FE3Handler.SyncUpdatesResponse.Update
+            {
+                UpdateID = build.Item1 + "-picker",
+                RevisionNumber = "1",
+                Digest = "digest",
+                IsFramework = false,
+                FileName = $"Contoso_{build.Item2}_{build.Item1}__publisher.msix",
+                PackageIdentityName = "Contoso",
+                Version = StoreListings.Library.Version.Parse(build.Item2, null),
+                TargetPlatforms = [],
+            }).ToArray();
+        var cookie = new FE3Handler.Cookie { CookieData = "cookie", Expiration = "" };
+        return new(updates, cookie, FE3OSArch.AMD64, StoreListings.Library.Version.Parse("10.0.26100.0", null),
+            architecture, new() { Updates = updates, Bundles = [], NewCookie = cookie });
+    }
+
     [Fact]
     public async Task VersionPicker_AppliesNonLatestChoiceAndLatestRestoresAutomaticMode()
     {
-        var model = CreateModel();
+        var model = CreateModel(new EmptyInstalledPackages { Version = "1.0.0.0" });
         try
         {
             await model.LoadAsync(_product);
@@ -872,7 +1104,7 @@ public sealed partial class AppViewModelTests : IDisposable
     public async Task SelectedVersion_PreventsUpdateChecksUntilLatestIsChosen()
     {
         var architecture = new FixedArchitecture("x64");
-        var installed = new EmptyInstalledPackages();
+        var installed = new EmptyInstalledPackages { Version = "1.0.0.0" };
         var calls = 0;
         var catalog = new StoreCatalogService(architecture, installed,
             new UpdateDetector(new FakeVersionLookup(), architecture, _h.Registration), new DcatPrefetchCache(TimeProvider.System))
@@ -987,7 +1219,7 @@ public sealed partial class AppViewModelTests : IDisposable
     public async Task VersionPicker_ExplicitUpdateCheckDiscardsTheListEvenIfCheckFails()
     {
         var architecture = new FixedArchitecture("x64");
-        var installed = new EmptyInstalledPackages();
+        var installed = new EmptyInstalledPackages { Version = "1.0.0.0" };
         var checks = 0;
         var catalog = new StoreCatalogService(architecture, installed,
             new UpdateDetector(new FakeVersionLookup(), architecture, _h.Registration), new DcatPrefetchCache(TimeProvider.System))
@@ -1139,11 +1371,12 @@ public sealed partial class AppViewModelTests : IDisposable
     {
         public IReadOnlyList<InstalledPackage> Apps { get; set; } = [];
         public string? Version { get; set; }
+        public string Architecture { get; set; } = "x64";
         public Func<CancellationToken, Task<InstalledPackage?>>? OnFind { get; set; }
         public Task<IReadOnlyList<InstalledPackage>> GetStoreAppsAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(Apps);
         public Task<InstalledPackage?> FindAsync(string? packageFamilyName, CancellationToken cancellationToken = default) =>
-            OnFind?.Invoke(cancellationToken) ?? Task.FromResult(Version is null ? null : new InstalledPackage("Contoso_pfn", "Contoso", System.Version.Parse(Version), "x64"));
+            OnFind?.Invoke(cancellationToken) ?? Task.FromResult(Version is null ? null : new InstalledPackage("Contoso_pfn", "Contoso", System.Version.Parse(Version), Architecture));
     }
 
     private sealed class AppDialogs : IDialogService
@@ -1160,6 +1393,7 @@ public sealed partial class AppViewModelTests : IDisposable
             return VersionGate ?? Task.FromResult(VersionResult);
         }
         public int InstallRetryCalls { get; private set; }
+        public List<string> ConfirmTitles { get; } = [];
         public bool ConfirmResult { get; set; }
         public Action? OnConfirm { get; set; }
         public PackageInstallOptions? InstallRetryResult { get; set; }
@@ -1170,7 +1404,7 @@ public sealed partial class AppViewModelTests : IDisposable
         public Task ShowMessageAsync(string title, string message)
         { LastTitle = title; return Task.CompletedTask; }
         public Task<bool> ConfirmAsync(string title, string message, string primaryButtonText, string closeButtonText, bool isDestructive = false)
-        { LastTitle = title; OnConfirm?.Invoke(); return Task.FromResult(ConfirmResult); }
+        { LastTitle = title; ConfirmTitles.Add(title); OnConfirm?.Invoke(); return Task.FromResult(ConfirmResult); }
         public Task<PackageInstallOptions?> AskInstallRetryAsync(Exception error, PackageInstallOptions current)
         { InstallRetryCalls++; OnInstallRetry?.Invoke(); return Task.FromResult(InstallRetryResult); }
         public Task ShowInstallErrorAsync(Exception error) => Task.CompletedTask;

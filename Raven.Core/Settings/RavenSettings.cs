@@ -21,7 +21,10 @@ public static class RavenSettings
     /// <summary><c>x64</c>, <c>x86</c> or <c>arm64</c>.</summary>
     public static Setting<string?> PreferredArchitecture { get; } = new("PreferredArchitectureRid", null, CoreJsonContext.Default.String);
 
-    /// <summary>A <c>ProxyMode</c> name: <c>System</c>, <c>None</c> or <c>Custom</c>.</summary>
+    /// <summary>Atomic proxy configuration; legacy fields below are read until this is first saved.</summary>
+    internal static Setting<SavedProxySettings?> Proxy { get; } = new("Proxy", null, CoreJsonContext.Default.SavedProxySettings);
+
+    /// <summary>A legacy <c>ProxyMode</c> name: <c>System</c>, <c>None</c> or <c>Custom</c>.</summary>
     public static Setting<string?> ProxyMode { get; } = new("ProxyMode", null, CoreJsonContext.Default.String);
 
     /// <summary>The custom proxy, e.g. <c>http://127.0.0.1:8080</c>; kept while another mode is chosen.</summary>

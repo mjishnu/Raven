@@ -42,6 +42,7 @@ public sealed partial class GitHubUpdaterService(HttpClient client, SelfUpdateOp
         var expected = ParseDigest(release.Digest); // Fail closed before creating or downloading anything.
         var workspace = Path.Combine(options.WorkspaceRoot, Guid.NewGuid().ToString("N"));
         FileStream? lease = null;
+        FileStream? runnerLease = null;
         var handedOff = false;
         try
         {
@@ -81,28 +82,19 @@ public sealed partial class GitHubUpdaterService(HttpClient client, SelfUpdateOp
                 || !File.Exists(files.ResolveFile(source, "Raven.Updater.exe")))
                 throw new InvalidDataException("The release is missing Raven or its updater.");
 
-            var runner = Path.Combine(workspace, "runner");
-            Directory.CreateDirectory(runner);
-            foreach (var file in Directory.EnumerateFiles(options.ApplicationDirectory, "Raven.Updater*", SearchOption.TopDirectoryOnly))
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                var destination = Path.Combine(runner, Path.GetFileName(file));
-                File.Copy(file, destination);
-                try { File.Delete(destination + ":Zone.Identifier"); }
-                catch (IOException) { }
-                catch (UnauthorizedAccessException) { }
-            }
-            if (!File.Exists(Path.Combine(runner, "Raven.Updater.exe")))
-                throw new FileNotFoundException("The installed updater is missing.");
+            // Launch the installed helper, never an executable copied into writable temporary staging.
+            var runner = files.ResolveFile(options.ApplicationDirectory, "Raven.Updater.exe");
+            runnerLease = new FileStream(runner, FileMode.Open, FileAccess.Read, FileShare.Read);
             progress?.Report(1);
             handedOff = true;
-            return new PreparedSelfUpdate(workspace, source, lease, files);
+            return new PreparedSelfUpdate(workspace, source, lease, files, runner, runnerLease);
         }
         finally
         {
             if (!handedOff)
             {
                 if (lease is not null) await lease.DisposeAsync().ConfigureAwait(false);
+                if (runnerLease is not null) await runnerLease.DisposeAsync().ConfigureAwait(false);
                 files.TryDeleteWorkspace(workspace);
             }
         }

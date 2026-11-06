@@ -19,7 +19,8 @@ public sealed class AutoUpdateSettingsViewModelTests
     private readonly MemoryHistoryStore _history = new();
     private readonly ListLogger<AutoUpdateSettingsViewModel> _logger = new();
 
-    private static string[] Commands(FakeSchtasks fake) => [.. fake.Calls.Select(call => call[0])];
+    // Preference changes may read the retired task definition; these assertions track mutations.
+    private static string[] Commands(FakeSchtasks fake) => [.. fake.Calls.Where(call => call[0] != "/Query").Select(call => call[0])];
 
     private async Task<(AutoUpdateService Service, AutoUpdateSettingsViewModel Model)> CreateAsync(AutoUpdateSettings? saved = null)
     {

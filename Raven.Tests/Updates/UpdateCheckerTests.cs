@@ -1,0 +1,115 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using System.Reflection;
+using Raven.Core.Packages;
+using StoreListings.Library;
+
+namespace Raven.Tests.Updates;
+
+public sealed class UpdateCheckerTests
+{
+    [Fact]
+    public async Task MissingProducts_CountEveryRequestedFamilyAsUnchecked()
+    {
+        var (checker, progress, _) = Create(["Alpha_pfn", "Beta_pfn"], []);
+
+        var result = await checker.CheckForUpdatesAsync(progress, TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, result.TotalCount);
+        Assert.Equal(2, result.FailedCount);
+        Assert.Empty(result.Updates);
+        Assert.Equal((2, 2), progress.Values[^1]);
+    }
+
+    [Fact]
+    public async Task DuplicateProducts_DoNotHideAnUnmatchedFamily()
+    {
+        var alpha = Product("Alpha_pfn");
+        var (checker, progress, _) = Create(["Alpha_pfn", "Beta_pfn"], [alpha, alpha]);
+
+        var result = await checker.CheckForUpdatesAsync(progress, TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, result.FailedCount);
+        Assert.Equal((2, 2), progress.Values[^1]);
+        Assert.All(progress.Values, value => Assert.InRange(value.Completed, 0, value.Total));
+    }
+
+    [Fact]
+    public async Task UnrequestedProducts_DoNotAddFailuresOrCatalogQueries()
+    {
+        var (checker, progress, catalogIds) = Create(["Alpha_pfn"], [Product("Alpha_pfn"), Product("Other_pfn")]);
+
+        var result = await checker.CheckForUpdatesAsync(progress, TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, result.FailedCount);
+        Assert.Equal(["Alpha_pfn"], catalogIds);
+        Assert.Equal((1, 1), progress.Values[^1]);
+    }
+
+    [Fact]
+    public async Task DuplicateProducts_DoNotDuplicateAnAvailableUpdate()
+    {
+        var alpha = Product("Alpha_pfn");
+        var (checker, progress, _) = Create(["Alpha_pfn"], [alpha, alpha], hasUpdate: true);
+
+        var result = await checker.CheckForUpdatesAsync(progress, TestContext.Current.CancellationToken);
+
+        Assert.Equal("Alpha_pfn", Assert.Single(result.Updates).PackageFamilyName);
+        Assert.Equal(0, result.FailedCount);
+        Assert.Equal((1, 1), progress.Values[^1]);
+    }
+
+    [Fact]
+    public async Task FamilyMatching_IsCaseInsensitive()
+    {
+        var (checker, progress, _) = Create(["Alpha_pfn"], [Product("ALPHA_PFN")]);
+
+        var result = await checker.CheckForUpdatesAsync(progress, TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, result.FailedCount);
+        Assert.Equal((1, 1), progress.Values[^1]);
+    }
+
+    private static (UpdateChecker Checker, RecordingProgress Progress, List<string> CatalogIds) Create(
+        string[] families, List<StoreEdgeFDProduct> products, bool hasUpdate = false)
+    {
+        var catalogIds = new List<string>();
+        var detector = new UpdateDetector(new FakeVersionLookup { Version = "2.0.0.0" },
+            new FixedArchitecture("x64"), new FakeRegistrationState());
+        var checker = new UpdateChecker(detector, new Installed(families), NullLogger<UpdateChecker>.Instance)
+        {
+            LoadProducts = (_, _, _, _) => Task.FromResult(Result<List<StoreEdgeFDProduct>>.Success(products)),
+            LoadPackages = (ids, _, _, _) =>
+            {
+                catalogIds.AddRange(ids);
+                return Task.FromResult(Result<IEnumerable<DCATPackage.DCATProduct>>.Success(
+                    catalogIds.Distinct(StringComparer.OrdinalIgnoreCase).Select(id => new DCATPackage.DCATProduct
+                    {
+                        ProductId = id,
+                        Packages = [UpdateDetectorTests.Catalog(hasUpdate ? "2.0.0.0" : "1.0.0.0")],
+                    }).ToList()));
+            },
+        };
+        return (checker, new RecordingProgress(), catalogIds);
+    }
+
+    private static StoreEdgeFDProduct Product(string family) =>
+        (StoreEdgeFDProduct)typeof(StoreEdgeFDProduct).GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic).Single()
+            .Invoke([family, family, new Image("", "Transparent", 0, 0), new List<Image>(), "", "", "Contoso", "1",
+                0d, 0L, 0L, InstallerType.Packaged, false, family]);
+
+    private sealed class Installed(string[] families) : IInstalledPackages
+    {
+        public Task<IReadOnlyList<InstalledPackage>> GetStoreAppsAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<InstalledPackage>>([.. families.Select(family =>
+                new InstalledPackage(family, family, new System.Version(1, 0, 0, 0), "x64"))]);
+
+        public Task<InstalledPackage?> FindAsync(string? packageFamilyName, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+    }
+
+    private sealed class RecordingProgress : IProgress<(int Completed, int Total)>
+    {
+        public List<(int Completed, int Total)> Values { get; } = [];
+        public void Report((int Completed, int Total) value) => Values.Add(value);
+    }
+}

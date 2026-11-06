@@ -164,6 +164,23 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.False(Directory.Exists(_dir));
     }
 
+    [Fact]
+    public async Task FailedWrite_KeepsTheLastPersistedSettingsInMemoryAndOnDisk()
+    {
+        var store = new SettingsStore(FilePath);
+        await store.SetAsync(RavenSettings.Market, "US");
+        var before = await File.ReadAllBytesAsync(FilePath, TestContext.Current.CancellationToken);
+
+        using (new FileStream(FilePath, FileMode.Open, FileAccess.Read, FileShare.Read))
+            await Assert.ThrowsAnyAsync<IOException>(() => store.SetAsync(RavenSettings.Market, "GB"));
+
+        Assert.Equal("US", await store.GetAsync(RavenSettings.Market));
+        Assert.Equal(before, await File.ReadAllBytesAsync(FilePath, TestContext.Current.CancellationToken));
+        Assert.False(File.Exists(FilePath + ".backup"));
+        await store.SetAsync(RavenSettings.Theme, "Dark");
+        Assert.Equal("US", await new SettingsStore(FilePath).GetAsync(RavenSettings.Market));
+    }
+
     private async Task WriteTwiceAsync()
     {
         var store = new SettingsStore(FilePath);

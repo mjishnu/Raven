@@ -183,6 +183,10 @@ public sealed class ReliabilityCorrectionTests : IDisposable
 
     private sealed class RunningTargetRuntime : IUpdaterRuntime
     {
+        public bool IsPrivileged => false;
+        public void ValidateTarget(UpdateOptions options) { }
+        public IDisposable OpenMaintenanceSignal() => new MemoryStream();
+        public IUpdatePayload OpenPayload(UpdateOptions options) => throw new InvalidOperationException("not used");
         public int ProcessChecks { get; private set; }
         public IDisposable AcquireInterlock() => new Nothing();
         public bool WaitForRavenExit(UpdateOptions options, TimeSpan timeout) { ProcessChecks++; return false; }

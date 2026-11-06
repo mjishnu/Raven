@@ -169,6 +169,7 @@ public sealed partial class AppViewModelTests
             await model.LoadAsync(AutoUpdateProduct("Contoso_family"));
 
             Assert.False(model.CanAutoUpdate);
+            Assert.False(model.CheckForUpdatesCommand.CanExecute(null));
             model.IsAutoUpdateEnabled = true;
             await _autoUpdate.PendingSave;
 
@@ -188,6 +189,7 @@ public sealed partial class AppViewModelTests
         {
             await model.LoadAsync(AutoUpdateProduct("Contoso_family"));
             Assert.True(model.CanAutoUpdate);
+            Assert.True(model.CanCheckForUpdates);
             model.SelectActionCommand.Execute(AppAction.Install);
             Assert.True(model.CanAutoUpdate);
             model.SelectActionCommand.Execute(AppAction.Open);
@@ -195,11 +197,18 @@ public sealed partial class AppViewModelTests
             installed.Version = null;
             await model.PrimaryActionCommand.ExecuteAsync(null);
             Assert.False(model.CanAutoUpdate);
+            Assert.False(model.CanCheckForUpdates);
+            Assert.False(model.CheckForUpdatesCommand.CanExecute(null));
             Assert.False(model.IsAutoUpdateEnabled);
 
             installed.Version = "1.0.0.0";
             await model.PrimaryActionCommand.ExecuteAsync(null);
             Assert.True(model.CanAutoUpdate);
+            Assert.True(model.CanCheckForUpdates);
+            Assert.True(model.CheckForUpdatesCommand.CanExecute(null));
+            model.Unload();
+            Assert.False(model.CanCheckForUpdates);
+            Assert.False(model.CheckForUpdatesCommand.CanExecute(null));
         }
         finally { model.Unload(); }
     }
@@ -219,6 +228,7 @@ public sealed partial class AppViewModelTests
 
             olderLoad = model.LoadAsync(AutoUpdateProduct("Uninstalled_family"));
             Assert.False(model.CanAutoUpdate);
+            Assert.False(model.CanCheckForUpdates);
 
             installed.OnFind = null;
             await model.LoadAsync(AutoUpdateProduct("Installed_family"));
@@ -228,6 +238,7 @@ public sealed partial class AppViewModelTests
 
             Assert.Equal("Installed_family", model.Product!.PackageFamilyName);
             Assert.True(model.CanAutoUpdate);
+            Assert.True(model.CanCheckForUpdates);
         }
         finally
         {
@@ -254,6 +265,7 @@ public sealed partial class AppViewModelTests
             Assert.True(model.IsBusy);
             Assert.Same(item, model.ActiveDownload);
             Assert.True(model.CanAutoUpdate);
+            Assert.True(model.CanCheckForUpdates);
         }
         finally
         {

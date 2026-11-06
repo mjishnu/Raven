@@ -215,6 +215,12 @@ public sealed class CustomAppPackageInstaller(
         Directory.CreateDirectory(destination);
         try
         {
+            cancellationToken.ThrowIfCancellationRequested();
+            foreach (var directory in Directory.EnumerateDirectories(source, "*", SearchOption.AllDirectories))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                Directory.CreateDirectory(Path.Combine(destination, Path.GetRelativePath(source, directory)));
+            }
             foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
             {
                 cancellationToken.ThrowIfCancellationRequested();

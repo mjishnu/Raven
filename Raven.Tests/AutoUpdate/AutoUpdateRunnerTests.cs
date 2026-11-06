@@ -63,7 +63,7 @@ public sealed class AutoUpdateRunnerTests : IDisposable
         var locale = new LocaleService(_settings, new RecordingLanguageOverride());
         await locale.InitializeAsync();
         return new AutoUpdateRunner(_settings, locale, _conditions, Lease ?? AcquireLeaseAsync, CheckAsync, JobAsync,
-            _history, _paths, new FixedTime(Now), _logger);
+            () => _history, _paths, new FixedTime(Now), _logger);
     }
 
     private async Task<AutoUpdateRunSummary?> RunAsync() =>

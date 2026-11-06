@@ -179,11 +179,29 @@ public sealed class PackageJobRunner
         reporter.InstallStarted();
 
         var record = EnsureRecord(request);
-        var files = record.Files.Where(f => File.Exists(f.Path)).ToList();
+        var files = record.Files;
         var mainPackagePath = files.FirstOrDefault(f => f.IsMainPackage)?.Path;
 
         if (mainPackagePath is null)
             return MissingMainPackage();
+
+        foreach (var file in files)
+        {
+            if (!File.Exists(file.Path))
+            {
+                _records.ForgetFile(request.ProductId, file.Path);
+                return new(PackageJobOutcome.Failed, PackageJobStage.Install,
+                    Error: new PackageDownloadException(PackageDownloadFailure.MissingPackage,
+                        $"The downloaded file '{Path.GetFileName(file.Path)}' is missing."));
+            }
+            if (!await FileHash.MatchesAsync(file.Path, file.Hash, null, cancellationToken).ConfigureAwait(false))
+            {
+                _records.ForgetFile(request.ProductId, file.Path);
+                return new(PackageJobOutcome.Failed, PackageJobStage.Download,
+                    Error: new PackageDownloadException(PackageDownloadFailure.HashMismatch,
+                        $"'{Path.GetFileName(file.Path)}' no longer matches its downloaded hash."));
+            }
+        }
 
         var dependencyPaths = files.Where(f => !f.IsMainPackage).Select(f => f.Path).ToList();
 

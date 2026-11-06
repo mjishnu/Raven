@@ -78,7 +78,7 @@ public sealed class ProxyManagerTests : IDisposable
 
         ProxyManager.SetProxy("http://host:8080", new NetworkCredential("me", "pw"));
         Assert.Equal(new Uri("http://host:8080"), ProxyManager.SharedProxy.GetProxy(s_target));
-        Assert.Equal("pw", credentials.GetCredential(s_target, "Basic")!.Password);
+        Assert.Equal("pw", credentials.GetCredential(new Uri("http://host:8080"), "Basic")!.Password);
 
         ProxyManager.UseDirect();
         Assert.True(ProxyManager.SharedProxy.IsBypassed(s_target));

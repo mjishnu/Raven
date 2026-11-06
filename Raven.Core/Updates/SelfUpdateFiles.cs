@@ -1,14 +1,89 @@
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
+using Microsoft.Win32.SafeHandles;
+using System.Security.AccessControl;
+using System.Security.Principal;
+
 namespace Raven.Core.Updates;
 
 /// <summary>UI-free filesystem rules shared with the standalone updater.</summary>
-public sealed class SelfUpdateFiles
+public sealed partial class SelfUpdateFiles
 {
     public const string ManifestName = "raven-release-files.txt";
     public const string WorkspaceMarker = ".raven-update";
     public const string FailureMarker = "self-update-failed.txt";
 
-    /// <summary>The mutex the updater holds while it replaces files; a background run must not start or continue then.</summary>
-    public const string InterlockName = @"Local\Raven.SelfUpdate";
+    /// <summary>Machine-wide maintenance: no session may launch Raven while an updater replaces its files.</summary>
+    public const string InterlockName = @"Global\Raven.SelfUpdate";
+    public const string TransactionsFolder = ".raven-updates";
+
+    public static bool IsUpdateActive()
+    {
+        if (!OperatingSystem.IsWindows()) return false;
+        try
+        {
+            // Presence needs no write access, including when an elevated updater created the signal.
+            if (!MutexAcl.TryOpenExisting(InterlockName, MutexRights.Synchronize, out var mutex)) return false;
+            mutex.Dispose();
+            return true;
+        }
+        catch (Exception error) when (error is UnauthorizedAccessException or IOException or ArgumentException)
+        {
+            return true;
+        }
+    }
+
+    /// <summary>Keeps the maintenance signal alive across sessions, users and elevation handoffs.</summary>
+    public static Mutex OpenMaintenanceSignal()
+    {
+        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("Self-update maintenance requires Windows.");
+        return OpenWindowsMaintenanceSignal();
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static Mutex OpenWindowsMaintenanceSignal()
+    {
+        using var identity = WindowsIdentity.GetCurrent();
+        var user = identity.User?.Value ?? throw new InvalidOperationException("The current Windows user has no SID.");
+        var security = new MutexSecurity();
+        // Only coordination rights cross accounts; owners, administrators and SYSTEM retain control.
+        security.SetSecurityDescriptorSddlForm($"D:P(A;;GA;;;{user})(A;;GA;;;BA)(A;;GA;;;SY)(A;;0x00100001;;;AU)");
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                var mutex = MutexAcl.Create(false, InterlockName, out var created, security);
+                if (!created) return mutex;
+                try
+                {
+                    // Setting LABEL information needs WRITE_OWNER, not the audit privilege that
+                    // MutexAcl.Create requests for a SACL. Lower even an elevated creator to Medium.
+                    var descriptor = new RawSecurityDescriptor("S:(ML;;NW;;;ME)");
+                    var bytes = new byte[descriptor.BinaryLength];
+                    descriptor.GetBinaryForm(bytes, 0);
+                    if (!SetKernelObjectSecurity(mutex.SafeWaitHandle, 0x10, bytes)) // LABEL_SECURITY_INFORMATION
+                        throw new Win32Exception(Marshal.GetLastPInvokeError());
+                    return mutex;
+                }
+                catch { mutex.Dispose(); throw; }
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // An existing signal may grant only synchronization, rather than full control.
+                try { return MutexAcl.OpenExisting(InterlockName, MutexRights.Synchronize | MutexRights.Modify); }
+                catch (WaitHandleCannotBeOpenedException) when (attempt < 2)
+                {
+                    // Its last owner closed it between creation and opening; retry creation.
+                }
+            }
+        }
+    }
+
+    [LibraryImport("advapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool SetKernelObjectSecurity(SafeWaitHandle handle, uint securityInformation,
+        [In] byte[] securityDescriptor);
 
     public string ResolveSourceDirectory(string extractPath)
     {
@@ -30,8 +105,7 @@ public sealed class SelfUpdateFiles
             if ((File.Exists(current) || Directory.Exists(current))
                 && (File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
                 throw new InvalidDataException("Update paths must not contain links.");
-            if (string.Equals(current.TrimEnd(Path.DirectorySeparatorChar), fullRoot.TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase))
-                break;
+            // A junction above the install/workspace root can redirect the whole transaction too.
         }
         return path;
     }

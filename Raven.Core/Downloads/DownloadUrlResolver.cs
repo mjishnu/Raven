@@ -179,15 +179,17 @@ public sealed class DownloadUrlResolver : IDownloadUrlResolver
         InstallerType installerType,
         Market market,
         Lang language,
+        string? archRid = null,
         CancellationToken cancellationToken = default
     )
     {
+        archRid ??= _architecture.SelectedArchRid;
         switch (installerType)
         {
             case InstallerType.Packaged:
                 var packaged = await _fe3.GetPackagedSelectionContextAsync(
                     productId,
-                    new Fe3QueryOptions(market, language, _architecture.SelectedArchRid, _prefetch.TryGet(productId, market, language)),
+                    new Fe3QueryOptions(market, language, archRid, _prefetch.TryGet(productId, market, language)),
                     cancellationToken
                 ).ConfigureAwait(false);
                 return packaged.Value is { } packagedContext
@@ -197,7 +199,7 @@ public sealed class DownloadUrlResolver : IDownloadUrlResolver
             case InstallerType.Unpackaged:
                 var unpackaged = await _fe3.GetUnpackagedSelectionContextAsync(
                     productId,
-                    new Fe3QueryOptions(market, language, _architecture.SelectedArchRid),
+                    new Fe3QueryOptions(market, language, archRid),
                     cancellationToken
                 ).ConfigureAwait(false);
                 return unpackaged.Value is { } unpackagedContext

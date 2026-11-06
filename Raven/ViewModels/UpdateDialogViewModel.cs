@@ -2,7 +2,6 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
 using Raven.Contracts.Services;
-using Raven.Helpers;
 
 namespace Raven.ViewModels;
 
@@ -18,6 +17,11 @@ public sealed partial class UpdateDialogViewModel(
     private bool _cancelled;
     private bool _closed;
     private bool _preferenceLoaded;
+    private bool _showingPreference;
+    private bool _savedCheckOnStartup = true;
+    private int _preferenceRevision;
+    private Task _preferenceSave = Task.CompletedTask;
+    internal Task PendingPreferenceSave => _preferenceSave;
     public Task Completion { get; private set; } = Task.CompletedTask;
 
     [ObservableProperty]
@@ -29,6 +33,11 @@ public sealed partial class UpdateDialogViewModel(
     /// <summary>The "check for updates on startup" choice, shown in the dialog while it is idle.</summary>
     [ObservableProperty]
     public partial bool CheckOnStartup { get; set; } = true;
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasStartupPreferenceError))]
+    public partial string? StartupPreferenceErrorMessage { get; private set; }
+
+    public bool HasStartupPreferenceError => StartupPreferenceErrorMessage is not null;
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ProgressText))]
     public partial int Progress { get; private set; }
@@ -83,16 +92,58 @@ public sealed partial class UpdateDialogViewModel(
 
     private async Task LoadStartupPreferenceAsync()
     {
+        await WaitForPreferenceSavesAsync();
         _preferenceLoaded = false;
-        try { CheckOnStartup = await settings.GetAsync(RavenSettings.CheckForAppUpdatesOnStartup); }
+        StartupPreferenceErrorMessage = null;
+        try
+        {
+            _savedCheckOnStartup = await settings.GetAsync(RavenSettings.CheckForAppUpdatesOnStartup);
+            CheckOnStartup = _savedCheckOnStartup;
+        }
         catch (Exception error) { logger.LogError(error, "Failed to read startup update preference"); }
         _preferenceLoaded = true;
     }
 
     partial void OnCheckOnStartupChanged(bool value)
     {
-        if (_preferenceLoaded)
-            _ = settings.SetAsync(RavenSettings.CheckForAppUpdatesOnStartup, value).RunAndLog(logger, "Save startup update preference");
+        if (!_preferenceLoaded || _showingPreference)
+            return;
+
+        StartupPreferenceErrorMessage = null;
+        _preferenceSave = SaveStartupPreferenceAsync(_preferenceSave, value, ++_preferenceRevision);
+    }
+
+    private async Task SaveStartupPreferenceAsync(Task previous, bool value, int revision)
+    {
+        await previous;
+        try
+        {
+            await settings.SetAsync(RavenSettings.CheckForAppUpdatesOnStartup, value);
+            _savedCheckOnStartup = value;
+        }
+        catch (Exception error)
+        {
+            logger.LogError(error, "Failed to save startup update preference");
+            if (revision != _preferenceRevision)
+                return;
+
+            // Restore only the latest edit, without saving the rollback as another user choice.
+            _showingPreference = true;
+            try { CheckOnStartup = _savedCheckOnStartup; }
+            finally { _showingPreference = false; }
+            StartupPreferenceErrorMessage = localizer.Get("Settings_PreferenceSaveFailed");
+        }
+    }
+
+    private async Task WaitForPreferenceSavesAsync()
+    {
+        Task saving;
+        do
+        {
+            saving = _preferenceSave;
+            await saving;
+        }
+        while (!ReferenceEquals(saving, _preferenceSave));
     }
 
     [RelayCommand(CanExecute = nameof(CanAct))]
@@ -139,6 +190,7 @@ public sealed partial class UpdateDialogViewModel(
         try
         {
             await updater.StartUpdateAsync(_release!, progress, operation.Token);
+            await WaitForPreferenceSavesAsync();
             await lifetime.ExitAsync();
         }
         catch (OperationCanceledException) when (operation.IsCancellationRequested)
@@ -168,6 +220,7 @@ public sealed partial class UpdateDialogViewModel(
         _closed = true;
         Cancel();
         await Completion;
+        await WaitForPreferenceSavesAsync();
         _operation?.Dispose();
         _operation = null;
     }

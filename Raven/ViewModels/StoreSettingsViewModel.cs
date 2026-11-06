@@ -17,6 +17,12 @@ public sealed partial class StoreSettingsViewModel : ObservableObject
     private readonly List<(string DisplayName, Market Value)> _marketItems;
     private readonly List<(string DisplayName, Lang Value)> _languageItems;
     private bool _ready;
+    private int _marketRevision;
+    private int _languageRevision;
+    private bool _marketSaveFailed;
+    private bool _languageSaveFailed;
+
+    internal Task PendingSave { get; private set; } = Task.CompletedTask;
 
     public StoreSettingsViewModel(ILocaleService localeService, IAppLifetime lifetime, IDialogService dialogs, ILogger<StoreSettingsViewModel> logger)
     {
@@ -56,23 +62,84 @@ public sealed partial class StoreSettingsViewModel : ObservableObject
     [ObservableProperty]
     public partial int SelectedLanguageIndex { get; set; }
 
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ErrorMessage))]
+    public partial bool HasError { get; private set; }
+
+    public string ErrorMessage => HasError ? "Settings_PreferenceSaveFailed".GetLocalized() : string.Empty;
+
+    public void Refresh()
+    {
+        ++_marketRevision;
+        ++_languageRevision;
+        _marketSaveFailed = _languageSaveFailed = false;
+        HasError = false;
+        _ready = false;
+        try
+        {
+            SelectedMarketIndex = Math.Max(0, _marketItems.FindIndex(item => item.Value == _localeService.Market));
+            SelectedLanguageIndex = Math.Max(0, _languageItems.FindIndex(item => item.Value == _localeService.Language));
+            OnPropertyChanged(nameof(ShowRelaunchPrompt));
+        }
+        finally
+        {
+            _ready = true;
+        }
+    }
+
     partial void OnSelectedMarketIndexChanged(int value)
     {
         if (_ready && value >= 0 && value < _marketItems.Count)
-            _ = _localeService.SetMarketAsync(_marketItems[value].Value).RunAndLog(_logger, "Save Store market");
+        {
+            _marketSaveFailed = false;
+            UpdateSaveError();
+            PendingSave = Task.WhenAll(PendingSave, SetMarketAsync(_marketItems[value].Value, ++_marketRevision));
+        }
     }
 
     partial void OnSelectedLanguageIndexChanged(int value)
     {
         if (_ready && value >= 0 && value < _languageItems.Count)
-            _ = SetLanguageAsync(_languageItems[value].Value).RunAndLog(_logger, "Save Store language");
+        {
+            _languageSaveFailed = false;
+            UpdateSaveError();
+            PendingSave = Task.WhenAll(PendingSave, SetLanguageAsync(_languageItems[value].Value, ++_languageRevision));
+        }
     }
 
-    private async Task SetLanguageAsync(Lang language)
+    private async Task SetMarketAsync(Market market, int revision)
+    {
+        try { await _localeService.SetMarketAsync(market); }
+        catch (Exception error)
+        {
+            _logger.LogError(error, "Failed to save Store market");
+            if (revision != _marketRevision)
+                return;
+            _ready = false;
+            try { SelectedMarketIndex = Math.Max(0, _marketItems.FindIndex(item => item.Value == _localeService.Market)); }
+            finally { _ready = true; }
+            _marketSaveFailed = true;
+            UpdateSaveError();
+        }
+    }
+
+    private async Task SetLanguageAsync(Lang language, int revision)
     {
         try { await _localeService.SetLanguageAsync(language); }
+        catch (Exception error)
+        {
+            _logger.LogError(error, "Failed to save Store language");
+            if (revision != _languageRevision)
+                return;
+            _ready = false;
+            try { SelectedLanguageIndex = Math.Max(0, _languageItems.FindIndex(item => item.Value == _localeService.Language)); }
+            finally { _ready = true; }
+            _languageSaveFailed = true;
+            UpdateSaveError();
+        }
         finally { OnPropertyChanged(nameof(ShowRelaunchPrompt)); }
     }
+
+    private void UpdateSaveError() => HasError = _marketSaveFailed || _languageSaveFailed;
 
     [RelayCommand]
     private async Task RelaunchAsync()

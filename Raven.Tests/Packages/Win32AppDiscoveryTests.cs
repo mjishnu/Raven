@@ -9,6 +9,9 @@ public class Win32AppDiscoveryTests
         "C:\Program Files\App\app.exe",0
         """, @"C:\Program Files\App\app.exe")]
     [InlineData(@"C:\App\app.exe,1", @"C:\App\app.exe")]
+    [InlineData("""
+        "C:\App, Inc\app.EXE",-1
+        """, @"C:\App, Inc\app.EXE")]
     [InlineData(@"  C:\App\app.exe  ", @"C:\App\app.exe")]
     [InlineData("""
         "C:\App\app.exe"
@@ -17,6 +20,29 @@ public class Win32AppDiscoveryTests
     [InlineData(null, null)]
     public void TheDisplayIcon_IsCleanedToAnExecutablePath(string? raw, string? expected) =>
         Assert.Equal(expected, Win32AppDiscovery.CleanExePath(raw));
+
+    [Theory]
+    [InlineData(".ico")]
+    [InlineData(".dll")]
+    [InlineData(".lnk")]
+    [InlineData(".url")]
+    [InlineData(".exe.config")]
+    public void DisplayIconFallback_RejectsNonExecutablesEvenWhenTheFileExists(string extension)
+    {
+        var directory = Directory.CreateTempSubdirectory("raven-icon-tests-");
+        var path = Path.Combine(directory.FullName, "app" + extension);
+        try
+        {
+            File.WriteAllText(path, "icon resource");
+
+            Assert.Null(Win32AppDiscovery.CleanExePath($"\"{path}\",0"));
+        }
+        finally
+        {
+            File.Delete(path);
+            directory.Delete();
+        }
+    }
 
     [Theory]
     [InlineData("Notepads", "Notepads App", true)]

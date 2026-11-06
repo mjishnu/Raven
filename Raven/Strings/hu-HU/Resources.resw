@@ -279,6 +279,12 @@
   <data name="Settings_ResetDialogCancel" xml:space="preserve">
     <value>Mégse</value>
   </data>
+  <data name="Settings_ResetPartialFailedContent" xml:space="preserve">
+    <value>Az alkalmazás egyes adatai vagy beállításai visszaálltak, de az alaphelyzetbe állítás nem fejeződött be. Ellenőrizze a jelenlegi beállításokat, majd próbálja újra.</value>
+  </data>
+  <data name="Settings_ResetRestartFailedContent" xml:space="preserve">
+    <value>Az alkalmazás adatai és beállításai visszaálltak, de a Raven nem tudott újraindulni. Zárja be, majd nyissa meg újra a Ravent.</value>
+  </data>
   <data name="Settings_ResetErrorTitle" xml:space="preserve">
     <value>Nem sikerült visszaállítani az alkalmazás adatait</value>
   </data>
@@ -1224,5 +1230,8 @@ A Windows beállításokban a Fejlesztői mód bekapcsolásával engedélyezheti
   </data>
   <data name="AutoUpdate_IntervalWeekly" xml:space="preserve">
     <value>Hetente</value>
+  </data>
+  <data name="Settings_PreferenceSaveFailed" xml:space="preserve">
+    <value>A beállítás mentése nem sikerült. Továbbra is a korábbi beállítás érvényes. Próbálja újra.</value>
   </data>
 </root>

@@ -25,6 +25,8 @@ public partial class App : Application
     }
 
     private readonly ILogger<App> _logger;
+    private readonly StartupNotification _startupNotification;
+    private bool _closePrepared;
     public Task ShutdownTask { get; private set; } = Task.CompletedTask;
 
     public static IServiceProvider? Services
@@ -54,6 +56,7 @@ public partial class App : Application
 
     public App()
     {
+        _startupNotification = new StartupNotification(OpenUpdatesFromNotification);
         InitializeComponent();
 
         Host = RavenHost.BuildUi(DispatcherQueue.GetForCurrentThread());
@@ -67,12 +70,9 @@ public partial class App : Application
     {
         if (_logger.IsEnabled(LogLevel.Information))
             _logger.LogInformation("Activation redirected | Kind={ActivationKind}", args.Kind);
-        if (MainWindow is null)
-            return; // OnLaunched will activate the window once startup is ready.
-
         if (args.Kind == ExtendedActivationKind.AppNotification)
-            OpenUpdatesFromNotification();
-        else
+            _startupNotification.Request();
+        else if (MainWindow is not null)
             BringToFront();
     }
 
@@ -96,12 +96,24 @@ public partial class App : Application
         base.OnLaunched(args);
 
         MainWindow = new MainWindow();
-        MainWindow.Closed += async (_, _) =>
+        var shutdown = Host.Services.GetRequiredService<AppShutdownService>();
+        MainWindow.AppWindow.Closing += (_, args) =>
         {
-            Host.Services.GetRequiredService<AppNotifications>().Unregister();
-            ShutdownTask = Host.Services.GetRequiredService<DownloadManagerService>().FlushAsync().RunAndLog(_logger, "Close flush");
-            await ShutdownTask;
+            if (_closePrepared)
+                return;
+
+            // Closed is too late to await preference continuations that need the UI dispatcher.
+            args.Cancel = true;
+            if (shutdown.IsClosing)
+                return;
+
+            ShutdownTask = shutdown.CloseWindowAsync(() =>
+            {
+                _closePrepared = true;
+                MainWindow.Close();
+            }).RunAndLog(_logger, "Close flush");
         };
+        MainWindow.Closed += (_, _) => Host.Services.GetRequiredService<AppNotifications>().Unregister();
 
         LogStartupDetails();
 
@@ -129,12 +141,13 @@ public partial class App : Application
         // handler runs on a thread-pool thread, so it must not read the window's dispatcher itself.
         var dispatcher = MainWindow.DispatcherQueue;
         Host.Services.GetRequiredService<AppNotifications>()
-            .RegisterForUi(() => dispatcher.TryEnqueue(OpenUpdatesFromNotification));
+            .RegisterForUi(() => dispatcher.TryEnqueue(_startupNotification.Request));
         if (AppInstance.GetCurrent().GetActivatedEventArgs().Kind == ExtendedActivationKind.AppNotification)
-            dispatcher.TryEnqueue(OpenUpdatesFromNotification);
+            _startupNotification.Request();
         MainWindow.Activate();
         await theme.SetRequestedThemeAsync();
-
+        // No startup navigation may overwrite notification intent after this point.
+        _startupNotification.CompleteStartup();
     }
 
     private void OnShellLoaded(object sender, RoutedEventArgs args)

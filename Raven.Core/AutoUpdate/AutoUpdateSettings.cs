@@ -31,7 +31,7 @@ public sealed record AutoUpdateSettings
     public bool SkipOnBatterySaver { get; set; } = true;
 
     /// <summary>Legacy opt-out list, used when no explicit selection has been saved.</summary>
-    public IReadOnlyList<string> ExcludedPackageFamilies { get; set; } = [];
+    public IReadOnlyList<string> ExcludedPackageFamilies { get; set => field = value ?? []; } = [];
 
     /// <summary>When present, only these families are updated; unlisted and newly installed apps are excluded.</summary>
     public IReadOnlyList<string>? IncludedPackageFamilies { get; set; }

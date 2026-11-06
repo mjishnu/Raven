@@ -5,8 +5,8 @@ namespace Raven.Core.Downloads;
 /// <summary>
 /// Downloads a resolved file tree (dependencies first) into a main-package folder within each app folder under
 /// <see cref="PackageDownloaderOptions.DownloadsRoot"/>: the <see cref="DownloadPlanner"/> decides
-/// what each file needs, and the <see cref="FileFetcher"/> fetches it. Files whose stored hash
-/// matches the published digest are reused; otherwise a block-map delta is applied when available,
+/// what each file needs, and the <see cref="FileFetcher"/> fetches it. Files whose current bytes
+/// match the published digest are reused; otherwise a block-map delta is applied when available,
 /// else a full download.
 /// </summary>
 internal sealed class PackageDownloader(IDownloadRecordStore records, DownloadPlanner planner, FileFetcher fetcher)
@@ -36,8 +36,20 @@ internal sealed class PackageDownloader(IDownloadRecordStore records, DownloadPl
 
             if (file.Action == PlannedAction.Reuse)
             {
-                records.FileVerified(record.ProductId, file.TargetPath, file.StoredHash, file.IsMain);
-                continue;
+                // The record describes the last successful download, not necessarily the bytes
+                // still on disk. Check again before bypassing the fetcher's hash verification.
+                try
+                {
+                    if (await FileHash.MatchesAsync(file.TargetPath, file.ExpectedHash, null, cancellationToken).ConfigureAwait(false))
+                    {
+                        records.FileVerified(record.ProductId, file.TargetPath, file.StoredHash, file.IsMain);
+                        continue;
+                    }
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    return Stopped(PackageDownloadOutcome.Cancelled);
+                }
             }
 
             // The file is about to be overwritten: clear any previously persisted hash, so a past

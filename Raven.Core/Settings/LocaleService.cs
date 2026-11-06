@@ -42,26 +42,34 @@ public sealed class LocaleService(ISettingsStore settings, ILanguageOverride lan
 
     public async Task SetMarketAsync(Market market)
     {
-        Market = market;
         await settings.SetAsync(RavenSettings.Market, market.ToString());
+        Market = market;
         Changed();
     }
 
     public async Task SetLanguageAsync(Lang language)
     {
-        Language = language;
         await settings.SetAsync(RavenSettings.Language, language.ToString());
+        Language = language;
         Changed();
     }
 
     public async Task ResetToDefaultAsync()
     {
-        Market = DetectMarketFromSystem();
-        Language = DetectLanguageFromSystem();
-
-        await settings.SetAsync(RavenSettings.Market, Market.ToString());
-        await settings.SetAsync(RavenSettings.Language, Language.ToString());
-        Changed();
+        var market = DetectMarketFromSystem();
+        var language = DetectLanguageFromSystem();
+        await settings.SetAsync(RavenSettings.Market, market.ToString());
+        Market = market;
+        try
+        {
+            await settings.SetAsync(RavenSettings.Language, language.ToString());
+            Language = language;
+        }
+        finally
+        {
+            // A partial reset still publishes only the values that reached persistence.
+            Changed();
+        }
     }
 
     private void Changed()

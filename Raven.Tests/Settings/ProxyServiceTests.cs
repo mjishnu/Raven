@@ -25,6 +25,10 @@ public sealed class ProxyServiceTests : IDisposable
     [Theory]
     [InlineData(null)]
     [InlineData("ftp://host:21")]
+    [InlineData("http://alice:secret@extra@host:8080")]
+    [InlineData("http://alice:sec#ret@host:8080")]
+    [InlineData("http://alice:sec/ret@host:8080")]
+    [InlineData("http://alice:sec?ret@host:8080")]
     public void Normalize_RejectsAMissingOrInvalidCustomUrl(string? typed) =>
         Assert.Throws<FormatException>(() => ProxyService.Normalize(new(ProxyMode.Custom, typed)));
 
@@ -45,6 +49,57 @@ public sealed class ProxyServiceTests : IDisposable
         Assert.Equal(
             new ProxyConfig(ProxyMode.Custom, "socks4://host:1080", "me"),
             ProxyService.Normalize(new(ProxyMode.Custom, "socks4://me@host")));
+    }
+
+    [Theory]
+    [InlineData(ProxyMode.System)]
+    [InlineData(ProxyMode.None)]
+    public void Normalize_MovesCredentialsOutOfInactiveDraftUrls(ProxyMode mode)
+    {
+        Assert.Equal(
+            new ProxyConfig(mode, "http://host:8080", "me@corp", "p:ss"),
+            ProxyService.Normalize(new(mode, " http://me%40corp:p%3Ass@host:8080 ")));
+        Assert.Equal(
+            new ProxyConfig(mode, "ftp://unfinished host:bad", "me", "secret"),
+            ProxyService.Normalize(new(mode, "ftp://me:secret@unfinished host:bad")));
+        Assert.Equal(
+            new ProxyConfig(mode, "host:8080", "me", "secret"),
+            ProxyService.Normalize(new(mode, "me:secret@host:8080")));
+        Assert.Equal(
+            new ProxyConfig(mode, "//host:8080", "me", "secret"),
+            ProxyService.Normalize(new(mode, "//me:secret@host:8080")));
+    }
+
+    [Theory]
+    [InlineData(ProxyMode.System)]
+    [InlineData(ProxyMode.None)]
+    public void Normalize_InactiveDraftsPreferTypedCredentials(ProxyMode mode)
+    {
+        Assert.Equal(
+            new ProxyConfig(mode, "http://host:8080", "typed", "typed-secret"),
+            ProxyService.Normalize(new(mode, "http://url:pw@host:8080", " typed ", "typed-secret")));
+    }
+
+    [Theory]
+    [InlineData(ProxyMode.System)]
+    [InlineData(ProxyMode.None)]
+    [InlineData(ProxyMode.Custom)]
+    public void ToString_RemovesInlineCredentialsEvenBeforeNormalization(ProxyMode mode)
+    {
+        Assert.Equal($"{mode} http://host:8080", new ProxyConfig(mode, "http://alice:secret@host:8080").ToString());
+        Assert.Equal($"{mode} ftp://unfinished host:bad", new ProxyConfig(mode, "ftp://alice:secret@unfinished host:bad").ToString());
+        Assert.Equal($"{mode} //host:8080", new ProxyConfig(mode, " //alice:secret@host:8080 ").ToString());
+    }
+
+    [Theory]
+    [InlineData("http://alice:sec#ret@proxy:8080", "http://proxy:8080")]
+    [InlineData("http://alice:sec/ret@proxy:8080", "http://proxy:8080")]
+    [InlineData("http://alice:sec?ret@proxy:8080", "http://proxy:8080")]
+    [InlineData("alice:sec://ret@proxy:8080", "proxy:8080")]
+    public void ToString_RemovesMalformedInlineCredentialsInEveryMode(string url, string sanitized)
+    {
+        foreach (var mode in Enum.GetValues<ProxyMode>())
+            Assert.Equal($"{mode} {sanitized}", new ProxyConfig(mode, url).ToString());
     }
 
     [Fact]

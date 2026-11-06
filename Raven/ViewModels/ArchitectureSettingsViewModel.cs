@@ -11,6 +11,9 @@ public sealed partial class ArchitectureSettingsViewModel : ObservableObject
     private readonly ILogger<ArchitectureSettingsViewModel> _logger;
     private readonly StoreEdgeFDArch[] _values = Enum.GetValues<StoreEdgeFDArch>();
     private bool _ready;
+    private int _editRevision;
+
+    internal Task PendingSave { get; private set; } = Task.CompletedTask;
 
     public ArchitectureSettingsViewModel(IArchitectureSelectorService architecture, ILogger<ArchitectureSettingsViewModel> logger)
     {
@@ -25,9 +28,45 @@ public sealed partial class ArchitectureSettingsViewModel : ObservableObject
     [ObservableProperty]
     public partial int SelectedArchitectureIndex { get; set; }
 
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ErrorMessage))]
+    public partial bool HasError { get; private set; }
+
+    public string ErrorMessage => HasError ? "Settings_PreferenceSaveFailed".GetLocalized() : string.Empty;
+
+    public void Refresh()
+    {
+        ++_editRevision;
+        HasError = false;
+        _ready = false;
+        try
+        {
+            SelectedArchitectureIndex = Math.Max(0, Array.IndexOf(_values, _architecture.SelectedStoreEdgeArchitecture));
+        }
+        finally
+        {
+            _ready = true;
+        }
+    }
+
     partial void OnSelectedArchitectureIndexChanged(int value)
     {
         if (_ready && value >= 0 && value < _values.Length)
-            _ = _architecture.SetSelectedArchitectureAsync(_values[value]).RunAndLog(_logger, "Save architecture");
+        {
+            HasError = false;
+            PendingSave = Task.WhenAll(PendingSave, SaveAsync(_values[value], ++_editRevision));
+        }
+    }
+
+    private async Task SaveAsync(StoreEdgeFDArch architecture, int revision)
+    {
+        try { await _architecture.SetSelectedArchitectureAsync(architecture); }
+        catch (Exception error)
+        {
+            _logger.LogError(error, "Failed to save architecture");
+            if (revision != _editRevision)
+                return;
+            Refresh();
+            HasError = true;
+        }
     }
 }

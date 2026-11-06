@@ -13,6 +13,7 @@ namespace Raven.Core.Persistence;
 [JsonSerializable(typeof(Raven.Core.AutoUpdate.AutoUpdateSettings))]
 [JsonSerializable(typeof(List<Raven.Core.AutoUpdate.AutoUpdateRunSummary>))]
 // Setting values
+[JsonSerializable(typeof(Raven.Core.Settings.SavedProxySettings))]
 [JsonSerializable(typeof(string))]
 [JsonSerializable(typeof(bool))]
 [JsonSerializable(typeof(DateTimeOffset?))]

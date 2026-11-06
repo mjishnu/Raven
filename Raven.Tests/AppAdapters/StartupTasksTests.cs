@@ -53,6 +53,7 @@ public class StartupTasksTests
         var first = service.InitializeAsync();
         var second = service.InitializeAsync();
         Assert.Same(first, second);
+        await dialogs.ConfirmShown.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         Assert.Equal(1, dialogs.ConfirmCalls);
         Assert.Equal(0, dialogs.UpdateChecks);
         dialogs.Confirm.SetResult(false);
@@ -113,11 +114,12 @@ public class StartupTasksTests
     private sealed class StartupDialogs : IDialogService
     {
         public TaskCompletionSource<bool> Confirm { get; } = new();
+        public TaskCompletionSource ConfirmShown { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public int ConfirmCalls { get; private set; }
         public int UpdateChecks { get; private set; }
         public int Messages { get; private set; }
         public Task<bool> ConfirmAsync(string title, string message, string primaryButtonText, string closeButtonText, bool isDestructive = false)
-        { ConfirmCalls++; return Confirm.Task; }
+        { ConfirmCalls++; ConfirmShown.TrySetResult(); return Confirm.Task; }
         public Task CheckForAppUpdatesOnStartupAsync() { UpdateChecks++; return Task.CompletedTask; }
         public Task ShowAppUpdatesAsync() => Task.CompletedTask;
         public Task ShowLicenseAsync() => Task.CompletedTask;

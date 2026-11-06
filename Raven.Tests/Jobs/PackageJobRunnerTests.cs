@@ -353,6 +353,61 @@ public sealed class PackageJobRunnerTests : IDisposable
     }
 
     [Fact]
+    public async Task InstallDownloaded_DeletedDependency_RequiresRedownloadWithoutInstalling()
+    {
+        var mainPath = Path.Combine(_h.WorkDir, Harness.MainFileName);
+        Directory.CreateDirectory(_h.Downloader.DependenciesDirectory);
+        var dependencyPath = Path.Combine(_h.Downloader.DependenciesDirectory, Harness.DependencyFileName);
+        var verified = System.Text.Encoding.UTF8.GetBytes("verified payload");
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(verified));
+        foreach (var path in new[] { mainPath, dependencyPath })
+        {
+            File.WriteAllBytes(path, verified);
+            _h.Records.FileVerified(Harness.ProductId, path, hash, path == mainPath);
+        }
+        File.Delete(dependencyPath);
+
+        var result = await _h.InstallDownloadedAsync(_h.Request, TestContext.Current.CancellationToken);
+
+        Assert.Equal(PackageJobOutcome.Failed, result.Outcome);
+        Assert.Equal(PackageJobStage.Install, result.Stage);
+        Assert.Equal(PackageDownloadFailure.MissingPackage, Assert.IsType<PackageDownloadException>(result.Error).Failure);
+        Assert.False(_h.Installer.WasCalled);
+        Assert.False(_h.Resolver.WasCalled);
+        Assert.DoesNotContain(dependencyPath, _h.Records.PathsOf(Harness.ProductId));
+        Assert.Contains(mainPath, _h.Records.PathsOf(Harness.ProductId));
+        Assert.Equal(["InstallStarted", "Finished"], _h.Reporter.Calls);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task InstallDownloaded_AlteredRecordedBytes_RequireRedownloadWithoutInstalling(bool mainPackage)
+    {
+        var mainPath = Path.Combine(_h.WorkDir, Harness.MainFileName);
+        Directory.CreateDirectory(_h.Downloader.DependenciesDirectory);
+        var dependencyPath = Path.Combine(_h.Downloader.DependenciesDirectory, Harness.DependencyFileName);
+        var damagedPath = mainPackage ? mainPath : dependencyPath;
+        var verified = System.Text.Encoding.UTF8.GetBytes("verified payload");
+        var damaged = System.Text.Encoding.UTF8.GetBytes("truncated");
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(verified));
+        foreach (var path in new[] { mainPath, dependencyPath })
+        {
+            File.WriteAllBytes(path, path == damagedPath ? damaged : verified);
+            _h.Records.FileVerified(Harness.ProductId, path, hash, path == mainPath);
+        }
+
+        var result = await _h.InstallDownloadedAsync(_h.Request, TestContext.Current.CancellationToken);
+
+        Assert.Equal(PackageJobOutcome.Failed, result.Outcome);
+        Assert.Equal(PackageJobStage.Download, result.Stage);
+        Assert.Equal(PackageDownloadFailure.HashMismatch, Assert.IsType<PackageDownloadException>(result.Error).Failure);
+        Assert.False(_h.Installer.WasCalled);
+        Assert.False(_h.Resolver.WasCalled);
+        Assert.DoesNotContain(damagedPath, _h.Records.PathsOf(Harness.ProductId));
+    }
+
+    [Fact]
     public async Task InstallDownloaded_Failure_IsOnTheResult()
     {
         await _h.RunAsync(cancellationToken: TestContext.Current.CancellationToken);

@@ -1,6 +1,7 @@
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml.Media;
 using Raven.Helpers;
+using System.Runtime.InteropServices;
 
 namespace Raven;
 
@@ -8,6 +9,13 @@ namespace Raven;
 // metadata for WinUIEx's obsolete Icon type, which surfaced as a CS0618 warning.
 public sealed partial class MainWindow : WindowEx
 {
+    [LibraryImport("user32.dll")]
+    private static partial int EnableWindow(nint window, int enable);
+
+    // Disable the HWND so PopupRoot-hosted dialogs cannot accept edits during the final save.
+    internal void SetInputEnabled(bool enabled) =>
+        _ = EnableWindow(WinRT.Interop.WindowNative.GetWindowHandle(this), enabled ? 1 : 0);
+
     public MainWindow()
     {
         ExtendsContentIntoTitleBar = true;

@@ -27,6 +27,10 @@ public sealed record AutoUpdateRunSummary(
     IReadOnlyList<string> Failed,
     int UncheckedCount = 0)
 {
+    // Missing or null collections in a saved row contain no recorded app names.
+    public IReadOnlyList<string> Updated { get; init => field = value ?? []; } = Updated ?? [];
+    public IReadOnlyList<string> Failed { get; init => field = value ?? []; } = Failed ?? [];
+
     public static JsonTypeInfo<List<AutoUpdateRunSummary>> JsonTypeInfo { get; } =
         CoreJsonContext.Default.ListAutoUpdateRunSummary;
 }

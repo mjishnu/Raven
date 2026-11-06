@@ -279,6 +279,12 @@
   <data name="Settings_ResetDialogCancel" xml:space="preserve">
     <value>Cancel</value>
   </data>
+  <data name="Settings_ResetPartialFailedContent" xml:space="preserve">
+    <value>Some app data or preferences were reset, but the reset could not finish. Review the current settings and try again.</value>
+  </data>
+  <data name="Settings_ResetRestartFailedContent" xml:space="preserve">
+    <value>App data and preferences were reset, but Raven could not restart. Close and reopen Raven manually.</value>
+  </data>
   <data name="Settings_ResetErrorTitle" xml:space="preserve">
     <value>Couldn't reset app data</value>
   </data>
@@ -1226,5 +1232,8 @@ You can enable it by turning on Developer Mode in Windows Settings.</value>
   </data>
   <data name="AutoUpdate_IntervalWeekly" xml:space="preserve">
     <value>Every week</value>
+  </data>
+  <data name="Settings_PreferenceSaveFailed" xml:space="preserve">
+    <value>Couldn't save this setting. Your previous choice is still active. Please try again.</value>
   </data>
 </root>

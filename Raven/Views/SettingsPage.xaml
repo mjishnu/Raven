@@ -1,7 +1,9 @@
 <Page x:Class="Raven.Views.SettingsPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:models="using:Raven.Models">
+    xmlns:models="using:Raven.Models"
+    xmlns:local="using:Raven.Views"
+    IsEnabled="{x:Bind local:SettingsPage.CanEdit(ViewModel.LoadCommand.IsRunning, ViewModel.Storage.ResetAppCommand.IsRunning), Mode=OneWay}">
   <Page.Resources>
     <Style x:Key="SettingsSectionStyle" TargetType="StackPanel">
       <Setter Property="Padding" Value="20" />
@@ -41,6 +43,10 @@
                 CommandParameter="Default" Command="{x:Bind ViewModel.Appearance.SwitchThemeCommand}"
                 IsChecked="{x:Bind ViewModel.Appearance.IsDefault, Mode=OneWay}" />
           </StackPanel>
+          <InfoBar x:Name="ThemePreferenceErrorInfoBar" Severity="Error" IsClosable="False"
+              IsOpen="{x:Bind ViewModel.Appearance.HasError, Mode=OneWay}"
+              Visibility="{x:Bind ViewModel.Appearance.HasError, Mode=OneWay}"
+              Message="{x:Bind ViewModel.Appearance.ErrorMessage, Mode=OneWay}" />
         </StackPanel>
         <StackPanel Style="{StaticResource SettingsSectionStyle}">
           <TextBlock x:Uid="Settings_General" Style="{StaticResource SettingsHeadingStyle}" />
@@ -53,6 +59,14 @@
           <ComboBox x:Name="ArchitectureSelector" x:Uid="Settings_Architecture" Margin="0,4,0,0" Style="{StaticResource SettingsComboBoxStyle}"
               ItemsSource="{x:Bind ViewModel.Architecture.AllArchitectureNames}"
               SelectedIndex="{x:Bind ViewModel.Architecture.SelectedArchitectureIndex, Mode=TwoWay}" />
+          <InfoBar x:Name="StorePreferenceErrorInfoBar" Severity="Error" IsClosable="False"
+              IsOpen="{x:Bind ViewModel.Store.HasError, Mode=OneWay}"
+              Visibility="{x:Bind ViewModel.Store.HasError, Mode=OneWay}"
+              Message="{x:Bind ViewModel.Store.ErrorMessage, Mode=OneWay}" />
+          <InfoBar x:Name="ArchitecturePreferenceErrorInfoBar" Severity="Error" IsClosable="False"
+              IsOpen="{x:Bind ViewModel.Architecture.HasError, Mode=OneWay}"
+              Visibility="{x:Bind ViewModel.Architecture.HasError, Mode=OneWay}"
+              Message="{x:Bind ViewModel.Architecture.ErrorMessage, Mode=OneWay}" />
           <InfoBar x:Name="RelaunchInfoBar" x:Uid="Settings_RelaunchInfoBar" Margin="0,4,0,0" IsClosable="False"
               IsOpen="{x:Bind ViewModel.Store.ShowRelaunchPrompt, Mode=OneWay}"
               Visibility="{x:Bind ViewModel.Store.ShowRelaunchPrompt, Mode=OneWay}">
@@ -81,7 +95,7 @@
             <Expander x:Name="AutoUpdateAppsExpander" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                 Header="{x:Bind ViewModel.AutoUpdate.AppsHeader, Mode=OneWay}">
               <ScrollViewer MaxHeight="320">
-                <ItemsRepeater ItemsSource="{x:Bind ViewModel.AutoUpdate.Apps}">
+                <ItemsRepeater x:Name="AutoUpdateAppsRepeater" ItemsSource="{x:Bind ViewModel.AutoUpdate.Apps}">
                   <ItemsRepeater.ItemTemplate>
                     <DataTemplate x:DataType="models:AutoUpdateAppItem">
                       <CheckBox Content="{x:Bind Name}" IsChecked="{x:Bind IsIncluded, Mode=TwoWay}" />
@@ -91,7 +105,7 @@
               </ScrollViewer>
             </Expander>
             <Expander x:Name="AutoUpdateHistoryExpander" x:Uid="Settings_AutoUpdateHistory" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
-              <ItemsRepeater ItemsSource="{x:Bind ViewModel.AutoUpdate.History}">
+              <ItemsRepeater x:Name="AutoUpdateHistoryRepeater" ItemsSource="{x:Bind ViewModel.AutoUpdate.History}">
                 <ItemsRepeater.ItemTemplate>
                   <DataTemplate x:DataType="models:AutoUpdateRunRow">
                     <StackPanel Margin="0,4">

@@ -52,6 +52,22 @@ public sealed class PersistentListStoreTests : IDisposable
         new(FilePath, DownloadRecord.JsonTypeInfo, readOnly);
 
     [Fact]
+    public async Task BulkUpdateOrigin_SurvivesSavingAndReloading()
+    {
+        var item = new DownloadItem(TestLocalizer.Instance)
+        {
+            ProductId = "bulk-update", Status = DownloadStatus.Failed, IsFromUpdateFlow = true,
+            LastInstallError = new IOException("Update failed"),
+        };
+        await CreateStore().SaveAsync([item.ToRecord()]);
+
+        var restored = DownloadItem.FromRecord(Assert.Single(await CreateStore().LoadAsync()), TestLocalizer.Instance);
+
+        Assert.True(restored.IsFromUpdateFlow);
+        Assert.Equal("Update failed", restored.LastInstallError!.Message);
+    }
+
+    [Fact]
     public async Task FailedDownloadStage_SurvivesSavingAndReloading()
     {
         var record = new DownloadRecord
@@ -100,6 +116,7 @@ public sealed class PersistentListStoreTests : IDisposable
         Assert.Equal("Instagram", item.Title);
         Assert.Equal(DownloadStatus.Completed, item.Status);
         Assert.Equal(InstallerType.Packaged, item.InstallerType);
+        Assert.False(item.IsFromUpdateFlow);
         Assert.Equal("Facebook.InstagramBeta_8xx8rvfyw5nnt", item.PackageFamilyName);
         var file = Assert.Single(item.DownloadedFiles);
         Assert.Equal("CGwoSgSLC0hZv3XqC2FND/x/aXM=", file.Hash);
@@ -119,8 +136,10 @@ public sealed class PersistentListStoreTests : IDisposable
         expected[0]!.AsObject().Remove("StoreVersion"); // R2.3 removes this obsolete field.
         var actual = JsonNode.Parse(await File.ReadAllTextAsync(FilePath, TestContext.Current.CancellationToken))!;
         Assert.True(actual[0]!.AsObject().TryGetPropertyValue("VersionTarget", out var target));
-        Assert.Null(target); // Legacy jobs stay automatic; this is the one newly persisted field.
+        Assert.Null(target); // Legacy jobs stay automatic.
         actual[0]!.AsObject().Remove("VersionTarget");
+        Assert.False(actual[0]!["IsFromUpdateFlow"]!.GetValue<bool>());
+        actual[0]!.AsObject().Remove("IsFromUpdateFlow");
         Assert.Equal(expected.ToJsonString(), actual.ToJsonString());
     }
 
@@ -133,6 +152,21 @@ public sealed class PersistentListStoreTests : IDisposable
         await File.WriteAllTextAsync(FilePath, "[{\"ProductId\":", TestContext.Current.CancellationToken);
 
         Assert.Equal("a", Assert.Single(await CreateStore().LoadAsync()).ProductId);
+    }
+
+    [Fact]
+    public async Task FailedSave_KeepsTheLastPersistedListInMemoryAndOnDisk()
+    {
+        var store = CreateStore();
+        await store.SaveAsync([new DownloadRecord { ProductId = "saved" }]);
+        var before = await File.ReadAllBytesAsync(FilePath, TestContext.Current.CancellationToken);
+
+        using (new FileStream(FilePath, FileMode.Open, FileAccess.Read, FileShare.Read))
+            await Assert.ThrowsAnyAsync<IOException>(() => store.SaveAsync([new DownloadRecord { ProductId = "failed" }]));
+
+        Assert.Equal("saved", Assert.Single(await store.LoadAsync()).ProductId);
+        Assert.Equal(before, await File.ReadAllBytesAsync(FilePath, TestContext.Current.CancellationToken));
+        Assert.False(File.Exists(FilePath + ".backup"));
     }
 
     [Fact]

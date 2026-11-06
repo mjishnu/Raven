@@ -45,7 +45,17 @@ public sealed class SettingsStore : PersistentJsonStoreBase<Dictionary<string, s
     public Task SetAsync<T>(Setting<T> setting, T value)
     {
         var json = JsonSerializer.Serialize(value, setting.TypeInfo);
-        return UpdateCacheAsync(values => values[setting.Key] = json);
+        return UpdateCacheAsync(values =>
+        {
+            values[setting.Key] = json;
+            if (setting.Key == RavenSettings.Proxy.Key)
+            {
+                // The atomic proxy record supersedes these fields, which may contain old URL passwords.
+                values.Remove(RavenSettings.ProxyMode.Key);
+                values.Remove(RavenSettings.ProxyUrl.Key);
+                values.Remove(RavenSettings.ProxyUsername.Key);
+            }
+        });
     }
 
     protected override Dictionary<string, string> CreateEmptyCache() => [];

@@ -20,44 +20,25 @@ public static partial class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        var launch = LaunchArgs.Parse(args);
+        if (!launch.BackgroundUpdate && launch.WaitForPid is { } parent)
+        {
+            WaitForProcessExit(parent);
+            launch = launch with { WaitForPid = null };
+        }
+        // A raced double-click must exit, rather than keep mapped app files alive during replacement.
+        // The updater's own relaunch waits for its parent before checking maintenance again.
+        if (!launch.BackgroundUpdate && Raven.Core.Updates.SelfUpdateFiles.IsUpdateActive())
+            return;
         WinRT.ComWrappersSupport.InitializeComWrappers();
 
-        // Background updates bypass the PID wait and both UI single-instance checks.
-        var launch = LaunchArgs.Parse(args);
-        if (launch.BackgroundUpdate)
-        {
-            BackgroundUpdate.Run();
-            return;
-        }
-
-        if (launch.WaitForPid is { } pid)
-        {
-            try
-            {
-                using var process = Process.GetProcessById(pid);
-                process.WaitForExit(10000);
-            }
-            catch
-            {
-                // Ignore, process might have already exited.
-            }
-        }
-
-        // Let AppInstance redirect launches that share its application identity.
-        if (DecideRedirection())
-            return;
-
-        // Different unpackaged copies can have separate AppInstance registrations.
-        using var instanceGuard = UiInstanceGuard.TryAcquire();
+        using var instanceGuard = LaunchFlow.EnterUi(
+            launch, BackgroundUpdate.Run, WaitForProcessExit,
+            DecideRedirection, UiInstanceGuard.TryAcquire,
+            () => _ = MessageBoxW(0, LaunchFlow.DuplicateWarning, LaunchFlow.WarningCaption, LaunchFlow.WarningFlags),
+            Raven.Core.Updates.SelfUpdateFiles.IsUpdateActive);
         if (instanceGuard is null)
-        {
-            _ = MessageBoxW(
-                0,
-                "Another instance of Raven is already running.\nPlease close it before launching this one.",
-                "Raven",
-                0x00000030); // MB_OK | MB_ICONWARNING, matching the original duplicate-launch warning.
             return;
-        }
 
         try
         {
@@ -80,6 +61,19 @@ public static partial class Program
             {
                 Serilog.Log.CloseAndFlush();
             }
+        }
+    }
+
+    private static void WaitForProcessExit(int pid)
+    {
+        try
+        {
+            using var process = Process.GetProcessById(pid);
+            process.WaitForExit(LaunchFlow.ParentExitTimeoutMilliseconds);
+        }
+        catch
+        {
+            // The parent may already have exited, matching the original relaunch flow.
         }
     }
 

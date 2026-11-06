@@ -5,7 +5,7 @@ namespace Raven.Core.Downloads;
 
 internal enum PlannedAction
 {
-    /// <summary>The file on disk matches the published digest.</summary>
+    /// <summary>The record matches the published digest; verify current bytes before reusing them.</summary>
     Reuse,
 
     /// <summary>Fetch the file, using a block map when an attempt can reuse local data.</summary>
@@ -93,7 +93,7 @@ internal sealed class DownloadPlanner
             var targetPath = TargetPath(file);
             var expectedHash = isUnpackaged ? file.Sha256 : file.Digest;
 
-            // A file on disk whose recorded hash is the published one is reused.
+            // A matching record makes this a reuse candidate; the downloader checks current bytes.
             string? storedHash = null;
             var reuse = false;
             if (File.Exists(targetPath) && !string.IsNullOrWhiteSpace(expectedHash))

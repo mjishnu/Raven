@@ -3,6 +3,17 @@ namespace Raven.Tests.Updates;
 public sealed class SelfUpdateFilesTests
 {
     [Fact]
+    public void ReparseAncestorAboveInstallRoot_IsRejected()
+    {
+        using var fixture = new SelfUpdateFixture();
+        var parent = fixture.DirectoryPath("physical-parent");
+        Directory.CreateDirectory(Path.Combine(parent, "install"));
+        var link = fixture.Junction("linked-parent", parent);
+
+        Assert.Throws<InvalidDataException>(() => new SelfUpdateFiles().ResolveFile(Path.Combine(link, "install"), "Raven.exe"));
+    }
+
+    [Fact]
     public void LinkedWorkspace_ReturnsFalse_AndLeavesTargetAlone()
     {
         using var fixture = new SelfUpdateFixture();

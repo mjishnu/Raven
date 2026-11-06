@@ -10,6 +10,18 @@ namespace Raven.Tests.Updates;
 
 public sealed class GitHubUpdaterServiceTests
 {
+    [Fact]
+    public async Task PreparedRunner_CannotBeChangedBeforeProcessHandoff()
+    {
+        using var fixture = new SelfUpdateFixture();
+        var bytes = Payload();
+        using var client = Client(bytes);
+        var service = new GitHubUpdaterService(client, Options(fixture), NullLogger<GitHubUpdaterService>.Instance, new SelfUpdateFiles());
+        using var prepared = await service.PrepareUpdateAsync(Release(bytes), null, TestContext.Current.CancellationToken);
+
+        Assert.Throws<IOException>(() => File.WriteAllText(prepared.UpdaterPath, "replaced runner"));
+    }
+
     [Theory]
     [InlineData("v0.9", false)]
     [InlineData("v1.0", false)]

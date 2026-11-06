@@ -23,6 +23,10 @@
         <CheckBox x:Name="CheckForUpdatesOnStartup" x:Uid="Settings_CheckOnStartup"
             IsChecked="{x:Bind ViewModel.CheckOnStartup, Mode=TwoWay}"
             Visibility="{x:Bind ViewModel.CanAct, Mode=OneWay}" />
+        <InfoBar x:Name="StartupPreferenceErrorInfoBar" Severity="Error" IsClosable="False"
+            IsOpen="{x:Bind ViewModel.HasStartupPreferenceError, Mode=OneWay}"
+            Visibility="{x:Bind ViewModel.HasStartupPreferenceError, Mode=OneWay}"
+            Message="{x:Bind ViewModel.StartupPreferenceErrorMessage, Mode=OneWay}" />
         <ProgressBar x:Name="StatusProgress" Minimum="0" Maximum="100" Height="6"
             Value="{x:Bind ViewModel.Progress, Mode=OneWay}"
             IsIndeterminate="{x:Bind ViewModel.IsIndeterminate, Mode=OneWay}"

@@ -20,6 +20,12 @@ public sealed partial class UpdateChecker
     private readonly IInstalledPackages _installed;
     private readonly ILogger<UpdateChecker> _logger;
 
+    internal Func<List<string>, Market, Lang, CancellationToken, Task<Result<List<StoreEdgeFDProduct>>>> LoadProducts { get; init; } =
+        (families, market, language, ct) => StoreEdgeFDProduct.GetProductsByIdTypeAsync(
+            families, StoreIdType.PackageFamilyName, DeviceFamily.Desktop, market, language, ct);
+    internal Func<IEnumerable<string>, Market, Lang, CancellationToken, Task<Result<IEnumerable<DCATPackage.DCATProduct>>>> LoadPackages { get; init; } =
+        (ids, market, language, ct) => DCATPackage.GetMultiplePackagesAsync(ids, market, language, true, ct);
+
     public UpdateChecker(UpdateDetector detector, IInstalledPackages installed, ILogger<UpdateChecker> logger)
     {
         _detector = detector;
@@ -70,10 +76,8 @@ public sealed partial class UpdateChecker
                         Result<List<StoreEdgeFDProduct>> batchResult;
                         try
                         {
-                            batchResult = await StoreEdgeFDProduct.GetProductsByIdTypeAsync(
+                            batchResult = await LoadProducts(
                                     batch,
-                                    StoreIdType.PackageFamilyName,
-                                    DeviceFamily.Desktop,
                                     market,
                                     language,
                                     ct
@@ -116,12 +120,19 @@ public sealed partial class UpdateChecker
                     continue;
                 }
 
-                var products = batchResult.Value;
+                // Responses can omit families, duplicate products, or include other listings.
+                // Match identities first so every requested family is counted exactly once.
+                var requestedFamilies = batch.ToHashSet(StringComparer.OrdinalIgnoreCase);
+                var productsByPfn = batchResult.Value
+                    .Where(product => product.PackageFamilyName is { } family && requestedFamilies.Contains(family))
+                    .GroupBy(product => product.PackageFamilyName!, StringComparer.OrdinalIgnoreCase)
+                    .ToDictionary(group => group.Key, group => group.First(), StringComparer.OrdinalIgnoreCase);
 
                 // Batch-fetch DCAT packages for all packaged products in one request.
-                var packagedIds = products
+                var packagedIds = productsByPfn.Values
                     .Where(p => p.InstallerType == InstallerType.Packaged)
                     .Select(p => p.ProductId)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
                     .ToList();
 
                 var dcatLookup = new Dictionary<string, IEnumerable<StoreListings.Library.DCATPackage>>(
@@ -132,11 +143,10 @@ public sealed partial class UpdateChecker
                     try
                     {
                         var dcatResult =
-                            await DCATPackage.GetMultiplePackagesAsync(
+                            await LoadPackages(
                                 packagedIds,
                                 market,
                                 language,
-                                true,
                                 ct
                             ).ConfigureAwait(false);
                         ct.ThrowIfCancellationRequested();
@@ -157,23 +167,24 @@ public sealed partial class UpdateChecker
                 }
 
                 // Version checks are sequential to avoid overwhelming the FE3 endpoint.
-                // Per-product progress is reported as each check completes so the UI
-                // stays responsive. Non-packaged products are counted inline.
-                foreach (var product in products)
+                // Report progress by requested family, including missing Store results.
+                foreach (var pfn in batch)
                 {
                     ct.ThrowIfCancellationRequested();
 
-                    if (product.InstallerType != InstallerType.Packaged)
+                    var product = productsByPfn.GetValueOrDefault(pfn);
+                    if (product is null || product.InstallerType != InstallerType.Packaged)
                     {
+                        // An absent or non-packaged listing cannot establish this package's version.
+                        failed++;
                         completed++;
                         progress?.Report((completed, total));
                         continue;
                     }
 
-                    string? pfn = product.PackageFamilyName;
-                    var installed = !string.IsNullOrWhiteSpace(pfn) ? installedByPfn.GetValueOrDefault(pfn) : null;
+                    var installed = installedByPfn[pfn];
 
-                    if (installed is not null && dcatLookup.TryGetValue(product.ProductId, out var pkgs))
+                    if (dcatLookup.TryGetValue(product.ProductId, out var pkgs))
                     {
                         var check = await _detector.CheckAsync(product.ProductId, installed, pkgs.ToList(), market, language, ct).ConfigureAwait(false);
 
@@ -184,7 +195,7 @@ public sealed partial class UpdateChecker
                         {
                             results.Add(
                                 new AvailableUpdate(
-                                    PackageFamilyName: pfn!,
+                                    PackageFamilyName: pfn,
                                     ProductId: product.ProductId,
                                     Title: product.Title,
                                     LogoUrl: product.Logo?.Url,
@@ -206,14 +217,6 @@ public sealed partial class UpdateChecker
                     }
 
                     completed++;
-                    progress?.Report((completed, total));
-                }
-
-                // Account for PFNs in the batch that returned no product.
-                int unmatched = batch.Count - products.Count;
-                if (unmatched > 0)
-                {
-                    completed += unmatched;
                     progress?.Report((completed, total));
                 }
             }

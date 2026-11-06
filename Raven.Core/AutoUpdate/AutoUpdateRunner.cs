@@ -27,7 +27,7 @@ public sealed partial class AutoUpdateRunner
     private readonly Func<CancellationToken, Task<IAsyncDisposable>> _acquireLease;
     private readonly Func<Market, Lang, CancellationToken, Task<UpdateCheckResult>> _checkForUpdates;
     private readonly Func<PackageJobRequest, CancellationToken, Task<PackageJobResult>> _runJob;
-    private readonly IPersistentListStore<AutoUpdateRunSummary> _history;
+    private readonly Func<IPersistentListStore<AutoUpdateRunSummary>> _historyStoreFactory;
     private readonly RavenPaths _paths;
     private readonly TimeProvider _time;
     private readonly ILogger<AutoUpdateRunner> _logger;
@@ -39,7 +39,6 @@ public sealed partial class AutoUpdateRunner
         UpdateSessionLock sessionLock,
         UpdateChecker checker,
         PackageJobRunner jobs,
-        IPersistentListStore<AutoUpdateRunSummary> history,
         RavenPaths paths,
         TimeProvider time,
         ILogger<AutoUpdateRunner> logger)
@@ -50,7 +49,7 @@ public sealed partial class AutoUpdateRunner
             sessionLock.AcquireAsync,
             (market, language, ct) => checker.CheckForUpdatesAsync(null, ct, market, language),
             (request, ct) => jobs.RunAsync(request, SilentReporter.Instance, ct),
-            history,
+            () => new PersistentListStore<AutoUpdateRunSummary>(paths.AutoUpdateHistoryFile, AutoUpdateRunSummary.JsonTypeInfo),
             paths,
             time,
             logger)
@@ -64,7 +63,7 @@ public sealed partial class AutoUpdateRunner
         Func<CancellationToken, Task<IAsyncDisposable>> acquireLease,
         Func<Market, Lang, CancellationToken, Task<UpdateCheckResult>> checkForUpdates,
         Func<PackageJobRequest, CancellationToken, Task<PackageJobResult>> runJob,
-        IPersistentListStore<AutoUpdateRunSummary> history,
+        Func<IPersistentListStore<AutoUpdateRunSummary>> historyStoreFactory,
         RavenPaths paths,
         TimeProvider time,
         ILogger<AutoUpdateRunner> logger)
@@ -75,7 +74,7 @@ public sealed partial class AutoUpdateRunner
         _acquireLease = acquireLease;
         _checkForUpdates = checkForUpdates;
         _runJob = runJob;
-        _history = history;
+        _historyStoreFactory = historyStoreFactory;
         _paths = paths;
         _time = time;
         _logger = logger;
@@ -268,10 +267,21 @@ public sealed partial class AutoUpdateRunner
     /// <summary>Puts the run first in the history and keeps the newest runs. Never throws.</summary>
     private async Task RecordAsync(AutoUpdateRunSummary summary)
     {
+        // Skipped/cancelled runs do not hold the update-session lease, and another process may
+        // finish after that lease is released. Serialize every read-modify-write separately.
+        var historyLease = await AcquireHistoryLeaseAsync().ConfigureAwait(false);
+        if (historyLease is null)
+            return;
+        await using var leaseScope = historyLease.ConfigureAwait(false);
+
+        IPersistentListStore<AutoUpdateRunSummary> history;
         List<AutoUpdateRunSummary> runs;
         try
         {
-            runs = await _history.LoadAsync().ConfigureAwait(false);
+            // Each append opens a fresh store under the lease; an instance cache can be stale
+            // even if all writers take the same file lock.
+            history = _historyStoreFactory();
+            runs = await history.LoadAsync().ConfigureAwait(false);
         }
         catch (Exception error)
         {
@@ -281,16 +291,46 @@ public sealed partial class AutoUpdateRunner
         }
 
         runs.Insert(0, summary);
-        if (runs.Count > HistoryLimit)
-            runs.RemoveRange(HistoryLimit, runs.Count - HistoryLimit);
+        // Lease waiters can acquire out of finish order. Keep the newest timestamps even when
+        // an older summary only obtains the history lease after a later run was recorded.
+        runs = [.. runs.Where(run => run is not null).OrderByDescending(run => run.FinishedAt).Take(HistoryLimit)];
 
         try
         {
-            await _history.SaveAsync(runs).ConfigureAwait(false);
+            await history.SaveAsync(runs).ConfigureAwait(false);
         }
         catch (Exception error)
         {
             LogHistorySaveFailed(error);
+        }
+    }
+
+    private async Task<FileStream?> AcquireHistoryLeaseAsync()
+    {
+        // Recording survives a caller cancellation, but a locked/unwritable history cannot keep
+        // the headless process alive indefinitely.
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10), _time);
+        try
+        {
+            Directory.CreateDirectory(_paths.ApplicationDataDirectory);
+            while (true)
+            {
+                timeout.Token.ThrowIfCancellationRequested();
+                try
+                {
+                    return new FileStream(_paths.AutoUpdateHistoryFile + ".lock", FileMode.OpenOrCreate,
+                        FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                {
+                    await Task.Delay(TimeSpan.FromMilliseconds(50), _time, timeout.Token).ConfigureAwait(false);
+                }
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or OperationCanceledException)
+        {
+            LogHistorySaveFailed(error);
+            return null;
         }
     }
 
