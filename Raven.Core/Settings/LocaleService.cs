@@ -3,9 +3,11 @@ using StoreListings.Library;
 namespace Raven.Core.Settings;
 
 /// <summary>
-/// The Store market and language Raven queries with. Saved choices win; with none saved, both come
-/// from the Windows region and display language. Initializing never writes settings; only the
-/// user's choices (and Reset) do. Every change is passed to <see cref="ILanguageOverride"/>.
+/// The Store market, language and release ring Raven queries with. Saved choices win; with none
+/// saved, market and language come from the Windows region and display language, and the ring is
+/// <see cref="StoreRing.Retail"/>. Initializing never writes settings; only the
+/// user's choices (and Reset) do. Every market or language change is passed to
+/// <see cref="ILanguageOverride"/>.
 /// Awaits stay on the caller's context: <see cref="LocaleChanged"/> subscribers update UI state.
 /// </summary>
 public sealed class LocaleService(ISettingsStore settings, ILanguageOverride languageOverride) : ILocaleService
@@ -17,12 +19,15 @@ public sealed class LocaleService(ISettingsStore settings, ILanguageOverride lan
     private Lang? _startupLanguage;
     public Lang StartupLanguage => _startupLanguage ?? Language;
 
+    public StoreRing Ring { get; private set; } = StoreRing.Retail;
+
     public event EventHandler? LocaleChanged;
 
     public async Task InitializeAsync()
     {
         var savedMarket = await settings.GetAsync(RavenSettings.Market);
         var savedLang = await settings.GetAsync(RavenSettings.Language);
+        var savedRing = await settings.GetAsync(RavenSettings.StoreRing);
 
         var hasExistingSettings = savedMarket != null || savedLang != null;
 
@@ -35,6 +40,8 @@ public sealed class LocaleService(ISettingsStore settings, ILanguageOverride lan
             Language = lang;
         else if (!hasExistingSettings)
             Language = DetectLanguageFromSystem();
+
+        Ring = Enum.TryParse<StoreRing>(savedRing, out var ring) && Enum.IsDefined(ring) ? ring : StoreRing.Retail;
 
         _startupLanguage ??= Language;
         languageOverride.Apply(Language, Market);
@@ -54,6 +61,13 @@ public sealed class LocaleService(ISettingsStore settings, ILanguageOverride lan
         Changed();
     }
 
+    /// <summary>Only update queries read the ring, so it raises no <see cref="LocaleChanged"/>.</summary>
+    public async Task SetRingAsync(StoreRing ring)
+    {
+        await settings.SetAsync(RavenSettings.StoreRing, ring.ToString());
+        Ring = ring;
+    }
+
     public async Task ResetToDefaultAsync()
     {
         var market = DetectMarketFromSystem();
@@ -64,6 +78,7 @@ public sealed class LocaleService(ISettingsStore settings, ILanguageOverride lan
         {
             await settings.SetAsync(RavenSettings.Language, language.ToString());
             Language = language;
+            await SetRingAsync(StoreRing.Retail);
         }
         finally
         {
@@ -83,13 +98,19 @@ public sealed class LocaleService(ISettingsStore settings, ILanguageOverride lan
     {
         try
         {
-            var region = Windows.System.UserProfile.GlobalizationPreferences.HomeGeographicRegion;
-            if (!string.IsNullOrEmpty(region) && Enum.TryParse<Market>(region, true, out var market))
-                return market;
+            return MarketFromRegion(Windows.System.UserProfile.GlobalizationPreferences.HomeGeographicRegion);
         }
         catch { }
         return Market.US;
     }
+
+    // A region with no letter code comes back as a number ("001" World, "419" Latin America), which
+    // Enum.TryParse would read as an enum position.
+    internal static Market MarketFromRegion(string? region) =>
+        !string.IsNullOrEmpty(region) && !char.IsAsciiDigit(region[0])
+        && Enum.TryParse<Market>(region, true, out var market) && Enum.IsDefined(market)
+            ? market
+            : Market.US;
 
     /// <summary>The first Windows display language as a Store language, else <see cref="Lang.en"/>.</summary>
     public static Lang DetectLanguageFromSystem()

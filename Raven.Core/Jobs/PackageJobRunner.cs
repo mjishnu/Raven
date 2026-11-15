@@ -7,7 +7,7 @@ namespace Raven.Core.Jobs;
 
 /// <summary>
 /// The one fetch → download → install pipeline. Used by AppPage's Install button, the Updates
-/// page and (later) the background auto-updater; each passes its own <see cref="IPackageJobReporter"/>.
+/// page and the background auto-updater; each passes its own <see cref="IPackageJobReporter"/>.
 /// </summary>
 public sealed class PackageJobRunner
 {

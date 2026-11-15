@@ -20,7 +20,7 @@ public enum UpdateState
 
 /// <param name="Installed">The installed package, when there is one.</param>
 /// <param name="StoreVersion">The FE3-verified version when <paramref name="IsVerified"/>; otherwise the catalog's.</param>
-/// <param name="IsVerified">FE3 returned a version after the catalog looked newer than the installed one.</param>
+/// <param name="IsVerified">FE3 was asked (the catalog looked newer, or an Insider ring is on) and returned a version.</param>
 public sealed record UpdateCheck(UpdateState State, InstalledPackage? Installed, string? StoreVersion, bool IsVerified)
 {
     public bool HasUpdate => State is UpdateState.Available or UpdateState.PendingRestart;
@@ -29,6 +29,12 @@ public sealed record UpdateCheck(UpdateState State, InstalledPackage? Installed,
 /// <summary>The latest version FE3 offers for a packaged product.</summary>
 public interface IStoreVersionLookup
 {
+    /// <summary>
+    /// Queries ask for an Insider ring, whose builds the catalog (DCAT) doesn't list, so a catalog
+    /// version that isn't newer can't rule an update out.
+    /// </summary>
+    bool IsFlighted { get; }
+
     /// <param name="archRid">The architecture to look for; null means the user's preferred one.</param>
     Task<Fe3CatalogClient.Fe3Result<string>> GetLatestPackagedVersionAsync(
         string productId,
@@ -43,8 +49,8 @@ public interface IStoreVersionLookup
 /// <summary>
 /// The one rule for "is there an update?", used by the Updates page, product pages and the background
 /// updater (through <see cref="UpdateChecker"/>). The catalog (DCAT) version of the build that fits
-/// this device is a cheap pre-filter; only when it is newer than the installed version is FE3 asked,
-/// and only a version FE3 confirms counts. A confirmed update that is already staged (registration
+/// this device is a cheap pre-filter; only when it is newer than the installed version is FE3 asked
+/// (always, on an Insider ring, where the catalog lags), and only a version FE3 confirms counts. A confirmed update that is already staged (registration
 /// pending) is reported as <see cref="UpdateState.PendingRestart"/>.
 /// </summary>
 public sealed class UpdateDetector(
@@ -73,7 +79,7 @@ public sealed class UpdateDetector(
         if (!System.Version.TryParse(catalogVersion, out _))
             return new(UpdateState.CheckFailed, installed, null, IsVerified: false);
 
-        if (!VersionComparison.IsStoreNewer(catalogVersion, installed.Version))
+        if (!fe3.IsFlighted && !VersionComparison.IsStoreNewer(catalogVersion, installed.Version))
             return new(UpdateState.UpToDate, installed, catalogVersion, IsVerified: false);
 
         var result = await fe3

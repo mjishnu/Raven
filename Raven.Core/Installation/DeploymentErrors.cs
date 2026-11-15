@@ -6,7 +6,7 @@ namespace Raven.Core.Installation;
 
 /// <summary>
 /// Classifies package deployment failures by HRESULT. Pure logic — the localized messages and
-/// dialogs built on top of it live in the app's <c>InstallHelper</c>.
+/// dialogs built on top of it live in the app's <c>InstallErrorMessages</c> and <c>DialogService</c>.
 /// </summary>
 public static partial class DeploymentErrors
 {

@@ -16,15 +16,19 @@ namespace Raven.Core.Updates;
 public sealed partial class Fe3CatalogClient : IStoreVersionLookup
 {
     private readonly IArchitectureSelectorService _architecture;
+    private readonly ILocaleService _locale;
     private readonly ILogger<Fe3CatalogClient> _logger;
     private readonly TimeProvider _time;
 
-    public Fe3CatalogClient(IArchitectureSelectorService architecture, ILogger<Fe3CatalogClient> logger, TimeProvider time)
+    public Fe3CatalogClient(IArchitectureSelectorService architecture, ILocaleService locale, ILogger<Fe3CatalogClient> logger, TimeProvider time)
     {
         _architecture = architecture;
+        _locale = locale;
         _logger = logger;
         _time = time;
     }
+
+    public bool IsFlighted => _locale.Ring != StoreRing.Retail;
 
     internal sealed record PackagedSelectionContext(
         IReadOnlyList<FE3Handler.SyncUpdatesResponse.Update> Candidates,
@@ -32,7 +36,8 @@ public sealed partial class Fe3CatalogClient : IStoreVersionLookup
         FE3OSArch OsArch,
         StoreListings.Library.Version OsVersion,
         string ArchRid,
-        FE3Handler.SyncUpdatesResponse SyncResponse
+        FE3Handler.SyncUpdatesResponse SyncResponse,
+        StoreRing Ring
     );
 
     /// <summary>An FE3 query's outcome: the value, or why there isn't one.</summary>
@@ -112,6 +117,8 @@ public sealed partial class Fe3CatalogClient : IStoreVersionLookup
         var resolvedOsVersion = SystemInfo.GetExactWindowsVersion();
         var resolvedArchRid = options.ArchRid ?? _architecture.SelectedArchRid;
         const DeviceFamily deviceFamily = Fe3Defaults.DeviceFamily;
+        var ring = _locale.Ring;
+        var (flightRing, flightingBranchName) = Fe3Defaults.GetFlight(ring);
 
         IReadOnlyList<DCATPackage> packages;
         if (prefetchedPackages != null)
@@ -172,8 +179,8 @@ public sealed partial class Fe3CatalogClient : IStoreVersionLookup
             language,
             market,
             Fe3Defaults.CurrentBranch,
-            Fe3Defaults.FlightRing,
-            Fe3Defaults.FlightingBranchName,
+            flightRing,
+            flightingBranchName,
             resolvedOsVersion,
             deviceFamily,
             cancellationToken,
@@ -203,8 +210,8 @@ public sealed partial class Fe3CatalogClient : IStoreVersionLookup
                 language,
                 market,
                 Fe3Defaults.CurrentBranch,
-                Fe3Defaults.FlightRing,
-                Fe3Defaults.FlightingBranchName,
+                flightRing,
+                flightingBranchName,
                 resolvedOsVersion,
                 deviceFamily,
                 cancellationToken,
@@ -241,7 +248,8 @@ public sealed partial class Fe3CatalogClient : IStoreVersionLookup
                 osArch,
                 resolvedOsVersion,
                 resolvedArchRid,
-                fe3sync.Value
+                fe3sync.Value,
+                ring
             )
         );
     }

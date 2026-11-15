@@ -151,7 +151,7 @@ public sealed partial class AppViewModelTests : IDisposable
     {
         var architecture = new FixedArchitecture("x64");
         var installed = installedPackages ?? new EmptyInstalledPackages();
-        var fe3 = new Fe3CatalogClient(architecture, NullLogger<Fe3CatalogClient>.Instance, TimeProvider.System);
+        var fe3 = new Fe3CatalogClient(architecture, new TestLocale(), NullLogger<Fe3CatalogClient>.Instance, TimeProvider.System);
         return new(catalog ?? new StoreCatalogService(architecture, installed,
                 new UpdateDetector(fe3, architecture, _h.Registration), new DcatPrefetchCache(TimeProvider.System)),
             installed, _h.Registration, new Win32AppDiscovery(),
@@ -998,7 +998,7 @@ public sealed partial class AppViewModelTests : IDisposable
             }).ToArray();
         var cookie = new FE3Handler.Cookie { CookieData = "cookie", Expiration = "" };
         return new(updates, cookie, FE3OSArch.AMD64, StoreListings.Library.Version.Parse("10.0.26100.0", null),
-            architecture, new() { Updates = updates, Bundles = [], NewCookie = cookie });
+            architecture, new() { Updates = updates, Bundles = [], NewCookie = cookie }, StoreRing.Retail);
     }
 
     [Fact]

@@ -60,9 +60,9 @@ public class Win32AppDiscoveryTests
         Assert.Equal(match, Win32AppDiscovery.IsAppNameMatch(expected, actual));
 
     [Fact]
-    public async Task ALaunchWithoutAName_FailsWithoutTouchingTheRegistry()
+    public void ALaunchWithoutAName_FailsWithoutTouchingTheRegistry()
     {
-        var result = await new Win32AppDiscovery().TryLaunchDetailedAsync(" ");
+        var result = new Win32AppDiscovery().TryLaunch(" ");
 
         Assert.False(result.Success);
         Assert.Equal(Win32AppDiscovery.LaunchFailureReason.AppNameMissing, result.FailureReason);

@@ -31,7 +31,7 @@ public static class CabExtractor
         ).ConfigureAwait(false);
 
         if (exitCode != 0)
-            throw new CabExtractionException($"CAB extraction failed (exit {exitCode}): {output}", exitCode);
+            throw new CabExtractionException($"CAB extraction failed (exit {exitCode}): {output}");
 
         // expand.exe writes to destDir (and may preserve subfolders). Find the extracted file.
         var found = Directory.EnumerateFiles(destDir, fileNameInCab, SearchOption.AllDirectories).FirstOrDefault();

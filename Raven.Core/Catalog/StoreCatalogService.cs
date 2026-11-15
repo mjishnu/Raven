@@ -74,7 +74,7 @@ public sealed class StoreCatalogService
             var packages = dcatResult.Value.Where(p => p != null).ToList();
 
             if (packages.Count == 0)
-                throw new StoreCatalogException(StoreCatalogFailure.NoPackages, "No packages found for this product.");
+                throw new StoreCatalogException("No packages found for this product.");
 
             // Remember this catalog response so an Install/Update click on the page we are
             // about to open can skip re-fetching the identical DCAT data (5-minute TTL).
@@ -89,10 +89,7 @@ public sealed class StoreCatalogService
             );
 
             if (best == null)
-                throw new StoreCatalogException(
-                    StoreCatalogFailure.NoSuitablePackage,
-                    "Unable to determine a valid package for this product."
-                );
+                throw new StoreCatalogException("Unable to determine a valid package for this product.");
 
             // ---------------------------------------------------------
             // Product Construction
@@ -164,7 +161,6 @@ public sealed class StoreCatalogService
         // Show the version the detector compared (the installed architecture's build, verified by FE3
         // when it looked newer), so the page never offers an update the detector didn't confirm.
         var check = await _updates.CheckAsync(productData.ProductId, installed, prefetchedPackages, market, language, cancellationToken).ConfigureAwait(false);
-        if (check.State == UpdateState.CheckFailed || check.IsVerified || check.StoreVersion is not null)
-            productData.Version = check.StoreVersion;
+        productData.Version = check.StoreVersion;
     }
 }

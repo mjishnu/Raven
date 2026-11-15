@@ -47,6 +47,22 @@ public sealed class PreferenceSaveFailureTests
     }
 
     [Fact]
+    public async Task FailedRingSave_RestoresTheSavedRing()
+    {
+        var store = new ControlledStore { FailKey = RavenSettings.StoreRing.Key };
+        var locale = new LocaleService(store, new NoLanguageOverride());
+        await locale.InitializeAsync();
+        var model = new StoreSettingsViewModel(locale, null!, null!, NullLogger<StoreSettingsViewModel>.Instance);
+
+        model.SelectedRingIndex = (int)StoreRing.Fast;
+        await model.PendingSave;
+
+        Assert.Equal((int)StoreRing.Retail, model.SelectedRingIndex);
+        Assert.Equal(StoreRing.Retail, locale.Ring);
+        Assert.True(model.HasError);
+    }
+
+    [Fact]
     public async Task EarlierArchitectureFailure_DoesNotOverwriteANewerChoice()
     {
         var store = new ControlledStore();

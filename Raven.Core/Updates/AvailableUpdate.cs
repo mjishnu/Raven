@@ -4,7 +4,7 @@ namespace Raven.Core.Updates;
 /// <param name="InstalledArchRid">The installed package's architecture (null when neutral); the update
 /// is downloaded for it.</param>
 /// <param name="IsRegistrationPending">A newer version is already staged and registers when the app next
-/// starts. The Updates page still lists it (E5 decides how to show it).</param>
+/// starts. The Updates page still lists it.</param>
 public sealed record AvailableUpdate(
     string PackageFamilyName,
     string ProductId,

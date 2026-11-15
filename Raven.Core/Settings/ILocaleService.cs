@@ -10,6 +10,8 @@ public interface ILocaleService
 
     Lang StartupLanguage { get; }
 
+    StoreRing Ring { get; }
+
     event EventHandler? LocaleChanged;
 
     Task InitializeAsync();
@@ -17,6 +19,8 @@ public interface ILocaleService
     Task SetMarketAsync(Market market);
 
     Task SetLanguageAsync(Lang language);
+
+    Task SetRingAsync(StoreRing ring);
 
     Task ResetToDefaultAsync();
 }

@@ -35,7 +35,8 @@ public sealed class Win32AppDiscovery(ILogger<Win32AppDiscovery>? logger = null)
             : new InstalledAppInfo(false, null);
     }
 
-    public async Task<Win32LaunchResult> TryLaunchDetailedAsync(string? appName)
+    /// <summary>Finds and starts the app; synchronous, it scans the registry and the Start Menu on the caller's thread.</summary>
+    public Win32LaunchResult TryLaunch(string? appName)
     {
         if (string.IsNullOrWhiteSpace(appName))
         {
@@ -85,7 +86,7 @@ public sealed class Win32AppDiscovery(ILogger<Win32AppDiscovery>? logger = null)
                 );
             }
 
-            var ok = await TryStartProcessAsync(displayIconExe).ConfigureAwait(false);
+            var ok = TryStartProcess(displayIconExe);
             return ok
                 ? new Win32LaunchResult(
                     true,
@@ -110,16 +111,10 @@ public sealed class Win32AppDiscovery(ILogger<Win32AppDiscovery>? logger = null)
         );
     }
 
-    private static Task<bool> TryStartProcessAsync(string? exePath)
+    private static bool TryStartProcess(string exePath)
     {
-        if (string.IsNullOrWhiteSpace(exePath))
-            return Task.FromResult(false);
-
         try
         {
-            if (!File.Exists(exePath))
-                return Task.FromResult(false);
-
             Process.Start(
                 new ProcessStartInfo
                 {
@@ -130,11 +125,11 @@ public sealed class Win32AppDiscovery(ILogger<Win32AppDiscovery>? logger = null)
                         Path.GetDirectoryName(exePath) ?? Environment.CurrentDirectory,
                 }
             );
-            return Task.FromResult(true);
+            return true;
         }
         catch (Exception)
         {
-            return Task.FromResult(false);
+            return false;
         }
     }
 
@@ -152,26 +147,13 @@ public sealed class Win32AppDiscovery(ILogger<Win32AppDiscovery>? logger = null)
         string? displayVersion = null;
         string? displayIcon = null;
 
-        var found = TryFindInstalledWin32AppByRegistryPredicate(
-            p => ContainsAppName(p, appName),
-            appName,
-            out _,
-            out displayVersion,
-            out displayIcon
-        );
+        var found = TryFindInRegistry(appName, out displayVersion, out displayIcon);
 
         return new RegistryInstallInfo(found, displayVersion, displayIcon);
     }
 
-    private bool TryFindInstalledWin32AppByRegistryPredicate(
-        Func<RegistryKey, bool> match,
-        string? appName,
-        out string? exePath,
-        out string? displayVersion,
-        out string? displayIcon
-    )
+    private bool TryFindInRegistry(string appName, out string? displayVersion, out string? displayIcon)
     {
-        exePath = null;
         displayVersion = null;
         displayIcon = null;
 
@@ -199,12 +181,10 @@ public sealed class Win32AppDiscovery(ILogger<Win32AppDiscovery>? logger = null)
                     if (sub == null)
                         continue;
 
-                    if (!match(sub))
+                    if (!ContainsAppName(sub, appName))
                         continue;
 
-                    // Don't attempt to derive an exe from InstallLocation. Launch is based on DisplayIcon
-                    // (preferred) or Start Menu shortcuts.
-                    exePath = null;
+                    // Launch uses Start Menu shortcuts, then DisplayIcon; never an exe guessed from InstallLocation.
                     displayVersion = sub.GetValue("DisplayVersion") as string;
                     displayIcon = sub.GetValue("DisplayIcon") as string;
 

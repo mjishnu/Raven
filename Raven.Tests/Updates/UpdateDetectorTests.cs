@@ -15,6 +15,7 @@ internal sealed class FakeRegistrationState : IPackageRegistrationState
 internal sealed class FakeVersionLookup : IStoreVersionLookup
 {
     public string? Version { get; set; }
+    public bool IsFlighted { get; set; }
     public int Calls { get; private set; }
     public string? LastArchRid { get; private set; }
     public Action? OnLookup { get; set; }
@@ -132,6 +133,19 @@ public class UpdateDetectorTests
 
         Assert.Equal((UpdateState.Available, "2.0.0.0", true), (confirmed.State, confirmed.StoreVersion, confirmed.IsVerified));
         Assert.Equal((UpdateState.UpToDate, "1.0.0.0", true), (refuted.State, refuted.StoreVersion, refuted.IsVerified));
+    }
+
+    // The catalog only knows retail builds, so on an Insider ring it can't rule an update out.
+    [Fact]
+    public async Task OnAnInsiderRing_FlightBuildsNewerThanTheCatalogAreFound()
+    {
+        _fe3.IsFlighted = true;
+        _fe3.Version = "1.2.0.0";
+
+        var check = await CheckAsync(Installed("1.1.0.0"), Catalog("1.1.0.0"));
+
+        Assert.Equal((UpdateState.Available, "1.2.0.0", true), (check.State, check.StoreVersion, check.IsVerified));
+        Assert.Equal(1, _fe3.Calls);
     }
 
     // UpdateChecker took the highest AppVersion of every package, Xbox builds included.

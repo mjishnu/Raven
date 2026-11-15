@@ -44,11 +44,13 @@ namespace Raven.Tests.AppAdapters
         public StoreListings.Library.Market Market => StoreListings.Library.Market.US;
         public StoreListings.Library.Lang Language => StoreListings.Library.Lang.en;
         public StoreListings.Library.Lang StartupLanguage => StoreListings.Library.Lang.en;
+        public StoreRing Ring => StoreRing.Retail;
         public event EventHandler? LocaleChanged;
         public void ChangeLocale() => LocaleChanged?.Invoke(this, EventArgs.Empty);
         public Task InitializeAsync() => Task.CompletedTask;
         public Task SetMarketAsync(StoreListings.Library.Market market) => Task.CompletedTask;
         public Task SetLanguageAsync(StoreListings.Library.Lang language) => Task.CompletedTask;
+        public Task SetRingAsync(StoreRing ring) => Task.CompletedTask;
         public Task ResetToDefaultAsync() => Task.CompletedTask;
     }
 }

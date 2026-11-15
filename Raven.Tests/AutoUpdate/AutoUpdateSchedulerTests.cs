@@ -116,19 +116,6 @@ public sealed class AutoUpdateSchedulerTests
         Assert.False(File.Exists(Assert.Single(fake.Calls)[4]));
     }
 
-    [Theory]
-    [InlineData(0, true)]
-    [InlineData(1, false)]
-    public async Task IsRegistered_IsTheQueryExitCode(int exitCode, bool expected)
-    {
-        var fake = new FakeSchtasks { ExitCodes = { ["/Query"] = exitCode } };
-
-        var registered = await fake.CreateScheduler().IsRegisteredAsync(TestContext.Current.CancellationToken);
-
-        Assert.Equal(expected, registered);
-        Assert.Equal(["/Query", "/TN", TaskName], Assert.Single(fake.Calls));
-    }
-
     [Fact]
     public async Task Unregister_DeletesTheTask()
     {

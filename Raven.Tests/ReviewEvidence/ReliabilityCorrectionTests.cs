@@ -344,6 +344,7 @@ public sealed class ReliabilityCorrectionTests : IDisposable
         public Market Market => Market.US;
         public Lang Language => Lang.en;
         public Lang StartupLanguage => Lang.en;
+        public StoreRing Ring => StoreRing.Retail;
         public string SelectedArchRid => "x64";
         public StoreEdgeFDArch SelectedStoreEdgeArchitecture => StoreEdgeFDArch.X64;
         public event EventHandler? LocaleChanged { add { } remove { } }
@@ -352,6 +353,7 @@ public sealed class ReliabilityCorrectionTests : IDisposable
         public Task SetThemeAsync(AppTheme theme) { ThemeEntered.TrySetResult(); return Record("theme"); }
         public Task SetMarketAsync(Market market) => Task.CompletedTask;
         public Task SetLanguageAsync(Lang language) => Task.CompletedTask;
+        public Task SetRingAsync(StoreRing ring) => Task.CompletedTask;
         Task ILocaleService.ResetToDefaultAsync() => Record("locale");
         Task IArchitectureSelectorService.ResetToDefaultAsync() => Record("architecture");
         public ProxyConfig Current => new(ProxyMode.System);

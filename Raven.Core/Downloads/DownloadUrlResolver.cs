@@ -266,6 +266,7 @@ public sealed class DownloadUrlResolver : IDownloadUrlResolver
                         IReadOnlyList<FileEntry> dependencies
                     )
                     {
+                        var (flightRing, flightingBranchName) = Fe3Defaults.GetFlight(selectionContext.Ring);
                         var info = await FE3Handler.GetPackageDownloadInfo(
                             selectionContext.NewCookie,
                             update.UpdateID,
@@ -274,8 +275,8 @@ public sealed class DownloadUrlResolver : IDownloadUrlResolver
                             language,
                             market,
                             Fe3Defaults.CurrentBranch,
-                            Fe3Defaults.FlightRing,
-                            Fe3Defaults.FlightingBranchName,
+                            flightRing,
+                            flightingBranchName,
                             selectionContext.OsVersion,
                             Fe3Defaults.DeviceFamily,
                             cancellationToken,

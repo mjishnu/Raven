@@ -16,11 +16,14 @@ public sealed partial class StoreSettingsViewModel : ObservableObject
     private readonly ILogger<StoreSettingsViewModel> _logger;
     private readonly List<(string DisplayName, Market Value)> _marketItems;
     private readonly List<(string DisplayName, Lang Value)> _languageItems;
+    private readonly StoreRing[] _rings = Enum.GetValues<StoreRing>();
     private bool _ready;
     private int _marketRevision;
     private int _languageRevision;
+    private int _ringRevision;
     private bool _marketSaveFailed;
     private bool _languageSaveFailed;
+    private bool _ringSaveFailed;
 
     internal Task PendingSave { get; private set; } = Task.CompletedTask;
 
@@ -50,17 +53,23 @@ public sealed partial class StoreSettingsViewModel : ObservableObject
             _languageItems.FindIndex(x => x.Value == _localeService.Language)
         );
 
+        AllRingNames = _rings.Select(ring => $"Settings_StoreRing_{ring}".GetLocalized()).ToList();
+        SelectedRingIndex = Math.Max(0, Array.IndexOf(_rings, _localeService.Ring));
+
         _ready = true;
     }
 
     public List<string> AllMarketNames { get; }
     public List<string> AllLanguageNames { get; }
+    public List<string> AllRingNames { get; }
     public bool ShowRelaunchPrompt => _localeService.Language != _localeService.StartupLanguage;
 
     [ObservableProperty]
     public partial int SelectedMarketIndex { get; set; }
     [ObservableProperty]
     public partial int SelectedLanguageIndex { get; set; }
+    [ObservableProperty]
+    public partial int SelectedRingIndex { get; set; }
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ErrorMessage))]
     public partial bool HasError { get; private set; }
@@ -71,13 +80,15 @@ public sealed partial class StoreSettingsViewModel : ObservableObject
     {
         ++_marketRevision;
         ++_languageRevision;
-        _marketSaveFailed = _languageSaveFailed = false;
+        ++_ringRevision;
+        _marketSaveFailed = _languageSaveFailed = _ringSaveFailed = false;
         HasError = false;
         _ready = false;
         try
         {
             SelectedMarketIndex = Math.Max(0, _marketItems.FindIndex(item => item.Value == _localeService.Market));
             SelectedLanguageIndex = Math.Max(0, _languageItems.FindIndex(item => item.Value == _localeService.Language));
+            SelectedRingIndex = Math.Max(0, Array.IndexOf(_rings, _localeService.Ring));
             OnPropertyChanged(nameof(ShowRelaunchPrompt));
         }
         finally
@@ -103,6 +114,16 @@ public sealed partial class StoreSettingsViewModel : ObservableObject
             _languageSaveFailed = false;
             UpdateSaveError();
             PendingSave = Task.WhenAll(PendingSave, SetLanguageAsync(_languageItems[value].Value, ++_languageRevision));
+        }
+    }
+
+    partial void OnSelectedRingIndexChanged(int value)
+    {
+        if (_ready && value >= 0 && value < _rings.Length)
+        {
+            _ringSaveFailed = false;
+            UpdateSaveError();
+            PendingSave = Task.WhenAll(PendingSave, SetRingAsync(_rings[value], ++_ringRevision));
         }
     }
 
@@ -139,7 +160,23 @@ public sealed partial class StoreSettingsViewModel : ObservableObject
         finally { OnPropertyChanged(nameof(ShowRelaunchPrompt)); }
     }
 
-    private void UpdateSaveError() => HasError = _marketSaveFailed || _languageSaveFailed;
+    private async Task SetRingAsync(StoreRing ring, int revision)
+    {
+        try { await _localeService.SetRingAsync(ring); }
+        catch (Exception error)
+        {
+            _logger.LogError(error, "Failed to save Store release ring");
+            if (revision != _ringRevision)
+                return;
+            _ready = false;
+            try { SelectedRingIndex = Math.Max(0, Array.IndexOf(_rings, _localeService.Ring)); }
+            finally { _ready = true; }
+            _ringSaveFailed = true;
+            UpdateSaveError();
+        }
+    }
+
+    private void UpdateSaveError() => HasError = _marketSaveFailed || _languageSaveFailed || _ringSaveFailed;
 
     [RelayCommand]
     private async Task RelaunchAsync()

@@ -27,6 +27,7 @@ public sealed class StorageSettingsViewModelTests : IDisposable
         public Market Market { get; private set; } = Market.GB;
         public Lang Language { get; private set; } = Lang.fr;
         public Lang StartupLanguage => Lang.en;
+        public StoreRing Ring { get; private set; } = StoreRing.Fast;
         public string SelectedArchRid => "x64";
         public StoreEdgeFDArch SelectedStoreEdgeArchitecture { get; private set; } = StoreEdgeFDArch.X86;
         public event EventHandler? LocaleChanged { add { } remove { } }
@@ -35,7 +36,8 @@ public sealed class StorageSettingsViewModelTests : IDisposable
         public Task SetThemeAsync(AppTheme theme) => Record("theme", () => Theme = theme);
         public Task SetMarketAsync(Market market) => Record("market", () => Market = market);
         public Task SetLanguageAsync(Lang language) => Record("language", () => Language = language);
-        Task ILocaleService.ResetToDefaultAsync() => Record("locale", () => { Market = Market.US; Language = Lang.en; });
+        public Task SetRingAsync(StoreRing ring) => Record("ring", () => Ring = ring);
+        Task ILocaleService.ResetToDefaultAsync() => Record("locale", () => { Market = Market.US; Language = Lang.en; Ring = StoreRing.Retail; });
         Task IArchitectureSelectorService.ResetToDefaultAsync() => Record("architecture", () => SelectedStoreEdgeArchitecture = StoreEdgeFDArch.X64);
         public ProxyConfig Current { get; private set; } = new(ProxyMode.Custom, "http://saved.proxy:8080");
         public Task SetAsync(ProxyConfig config) => Record("save-proxy", () => Current = config);

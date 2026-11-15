@@ -72,9 +72,6 @@ public sealed partial class AutoUpdateScheduler
         }
     }
 
-    public async Task<bool> IsRegisteredAsync(CancellationToken cancellationToken = default) =>
-        (await _schtasks(["/Query", "/TN", TaskName], cancellationToken).ConfigureAwait(false)).ExitCode == 0;
-
     /// <exception cref="AutoUpdateScheduleException">schtasks failed (including "task not found").</exception>
     public Task UnregisterAsync(CancellationToken cancellationToken = default) =>
         RunCheckedAsync(["/Delete", "/TN", TaskName, "/F"], cancellationToken);

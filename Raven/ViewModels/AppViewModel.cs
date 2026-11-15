@@ -828,7 +828,7 @@ public sealed partial class AppViewModel : ObservableObject
             return;
         }
 
-        var win32Launch = await _win32.TryLaunchDetailedAsync(product.Title);
+        var win32Launch = _win32.TryLaunch(product.Title);
         if (win32Launch.Success)
             return;
 

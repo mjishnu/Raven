@@ -258,6 +258,21 @@
   <data name="Settings_Architecture.Header" xml:space="preserve">
     <value>Architektúra</value>
   </data>
+  <data name="Settings_StoreRing.Header" xml:space="preserve">
+    <value>Kiadási csatorna</value>
+  </data>
+  <data name="Settings_StoreRing_Retail" xml:space="preserve">
+    <value>Retail</value>
+  </data>
+  <data name="Settings_StoreRing_ReleasePreview" xml:space="preserve">
+    <value>Kiadás előtti verzió (Release Preview)</value>
+  </data>
+  <data name="Settings_StoreRing_Slow" xml:space="preserve">
+    <value>Lassú (Beta)</value>
+  </data>
+  <data name="Settings_StoreRing_Fast" xml:space="preserve">
+    <value>Gyors (Dev)</value>
+  </data>
   <data name="Settings_Troubleshooting.Text" xml:space="preserve">
     <value>Hibaelhárítás</value>
   </data>

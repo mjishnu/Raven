@@ -258,6 +258,21 @@
   <data name="Settings_Architecture.Header" xml:space="preserve">
     <value>아키텍처</value>
   </data>
+  <data name="Settings_StoreRing.Header" xml:space="preserve">
+    <value>릴리스 링</value>
+  </data>
+  <data name="Settings_StoreRing_Retail" xml:space="preserve">
+    <value>Retail</value>
+  </data>
+  <data name="Settings_StoreRing_ReleasePreview" xml:space="preserve">
+    <value>릴리스 미리 보기</value>
+  </data>
+  <data name="Settings_StoreRing_Slow" xml:space="preserve">
+    <value>느림 (Beta)</value>
+  </data>
+  <data name="Settings_StoreRing_Fast" xml:space="preserve">
+    <value>빠름 (Dev)</value>
+  </data>
   <data name="Settings_Troubleshooting.Text" xml:space="preserve">
     <value>문제 해결</value>
   </data>

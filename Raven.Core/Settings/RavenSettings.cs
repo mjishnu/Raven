@@ -18,6 +18,9 @@ public static class RavenSettings
     /// <summary>A <c>Lang</c> name, e.g. <c>en</c>.</summary>
     public static Setting<string?> Language { get; } = new("AppLanguage", null, CoreJsonContext.Default.String);
 
+    /// <summary>A <see cref="Settings.StoreRing"/> name, e.g. <c>Retail</c>.</summary>
+    public static Setting<string?> StoreRing { get; } = new("StoreRing", null, CoreJsonContext.Default.String);
+
     /// <summary><c>x64</c>, <c>x86</c> or <c>arm64</c>.</summary>
     public static Setting<string?> PreferredArchitecture { get; } = new("PreferredArchitectureRid", null, CoreJsonContext.Default.String);
 

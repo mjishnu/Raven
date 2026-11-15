@@ -4,7 +4,6 @@ using Microsoft.Extensions.Options;
 using Raven.Core;
 using Raven.Core.AutoUpdate;
 using Raven.Core.Downloads;
-using Raven.Core.Persistence;
 using Raven.Core.Platform;
 using Raven.Core.Settings;
 
@@ -33,8 +32,6 @@ public static partial class RavenHost
         services.Configure<PackageDownloaderOptions>(options => options.DownloadsRoot = paths.AutoUpdateDownloadsDirectory);
         services.AddSingleton<IDownloadRecordStore, InMemoryDownloadRecordStore>();
         services.AddSingleton<IDeviceConditions, DeviceConditions>();
-        services.AddSingleton<IPersistentListStore<AutoUpdateRunSummary>>(_ =>
-            new PersistentListStore<AutoUpdateRunSummary>(paths.AutoUpdateHistoryFile, AutoUpdateRunSummary.JsonTypeInfo));
         services.AddSingleton<AutoUpdateRunner>();
         return services;
     }

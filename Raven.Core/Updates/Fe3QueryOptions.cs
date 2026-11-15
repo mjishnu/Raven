@@ -1,3 +1,4 @@
+using Raven.Core.Settings;
 using StoreListings.Library;
 
 namespace Raven.Core.Updates;
@@ -12,11 +13,23 @@ public sealed record Fe3QueryOptions(
     IEnumerable<DCATPackage>? CatalogPackages = null
 );
 
-/// <summary>The device family, flight and branch every FE3 request identifies Raven with.</summary>
+/// <summary>The device family, branch and flight FE3 requests identify Raven with.</summary>
 internal static class Fe3Defaults
 {
     public const DeviceFamily DeviceFamily = StoreListings.Library.DeviceFamily.Desktop;
-    public const string FlightRing = "Retail";
-    public const string FlightingBranchName = "Retail";
     public const string CurrentBranch = "ge_release";
+
+    /// <summary>
+    /// The FlightRing and FlightingBranchName device attributes for a ring. The update service
+    /// ignores the legacy WIF/WIS/RP ring names; Insider builds are offered to the External ring,
+    /// per channel branch.
+    /// </summary>
+    public static (string FlightRing, string FlightingBranchName) GetFlight(StoreRing ring) =>
+        ring switch
+        {
+            StoreRing.ReleasePreview => ("External", "ReleasePreview"),
+            StoreRing.Slow => ("External", "Beta"),
+            StoreRing.Fast => ("External", "Dev"),
+            _ => ("Retail", "Retail"),
+        };
 }

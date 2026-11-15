@@ -326,7 +326,7 @@ public sealed class VersionSelectionResolverTests
     {
         var cookie = new FE3Handler.Cookie { CookieData = "cookie", Expiration = "" };
         return new(candidates, cookie, FE3OSArch.AMD64, Version.Parse("10.0.26100.0", null), arch,
-            new() { Updates = candidates, Bundles = [], NewCookie = cookie });
+            new() { Updates = candidates, Bundles = [], NewCookie = cookie }, StoreRing.Retail);
     }
 
     private static Fe3CatalogClient.UnpackagedSelectionContext UnpackagedContext(

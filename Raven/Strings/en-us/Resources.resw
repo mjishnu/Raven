@@ -258,6 +258,21 @@
   <data name="Settings_Architecture.Header" xml:space="preserve">
     <value>Architecture</value>
   </data>
+  <data name="Settings_StoreRing.Header" xml:space="preserve">
+    <value>Release ring</value>
+  </data>
+  <data name="Settings_StoreRing_Retail" xml:space="preserve">
+    <value>Retail</value>
+  </data>
+  <data name="Settings_StoreRing_ReleasePreview" xml:space="preserve">
+    <value>Release Preview</value>
+  </data>
+  <data name="Settings_StoreRing_Slow" xml:space="preserve">
+    <value>Slow (Beta)</value>
+  </data>
+  <data name="Settings_StoreRing_Fast" xml:space="preserve">
+    <value>Fast (Dev)</value>
+  </data>
   <data name="Settings_Troubleshooting.Text" xml:space="preserve">
     <value>Troubleshooting</value>
   </data>

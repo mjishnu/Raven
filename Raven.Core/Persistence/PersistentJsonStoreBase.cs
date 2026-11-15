@@ -89,8 +89,6 @@ public abstract class PersistentJsonStoreBase<TCache>
 
     protected abstract string SerializeCache(TCache cache);
 
-    protected virtual Encoding TextEncoding => Encoding.UTF8;
-
     private void ThrowIfReadOnly()
     {
         if (_readOnly)
@@ -139,7 +137,7 @@ public abstract class PersistentJsonStoreBase<TCache>
                     useAsync: true
                 );
                 await using var streamScope = stream.ConfigureAwait(false);
-                using var reader = new StreamReader(stream, TextEncoding);
+                using var reader = new StreamReader(stream, Encoding.UTF8);
                 return await reader.ReadToEndAsync().ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)

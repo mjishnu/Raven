@@ -54,6 +54,18 @@ public class LocaleServiceTests
         Assert.Empty(_settings.Values);
     }
 
+    // Regions with no letter code come back as UN M49 numbers ("001" World, "419" Latin America),
+    // which Enum.TryParse would read as enum positions.
+    [Theory]
+    [InlineData("001")]
+    [InlineData("419")]
+    public void ANumericHomeRegion_FallsBackToUs(string region) =>
+        Assert.Equal(Market.US, LocaleService.MarketFromRegion(region));
+
+    [Fact]
+    public void ALetterHomeRegion_IsItsMarket() =>
+        Assert.Equal(Market.GB, LocaleService.MarketFromRegion("gb"));
+
     // Once the user has saved either value, an unreadable one falls back to the defaults, not to the system.
     [Fact]
     public async Task Initialize_WithOneUnknownSavedValue_KeepsTheDefaultsForIt()
@@ -102,6 +114,37 @@ public class LocaleServiceTests
 
         Assert.Equal(LocaleService.DetectMarketFromSystem().ToString(), _settings.Values["AppMarket"]);
         Assert.Equal(LocaleService.DetectLanguageFromSystem().ToString(), _settings.Values["AppLanguage"]);
+        Assert.Equal("Retail", _settings.Values["StoreRing"]);
+    }
+
+    [Fact]
+    public async Task SetRing_SavesIt_WithoutRaisingLocaleChanged_AndInitializeRestoresIt()
+    {
+        var service = CreateService();
+        var raised = false;
+        service.LocaleChanged += (_, _) => raised = true;
+
+        await service.SetRingAsync(StoreRing.Fast);
+        Assert.Equal("Fast", _settings.Values["StoreRing"]);
+        Assert.False(raised);
+        Assert.Empty(_override.Applied);
+
+        var restored = CreateService();
+        await restored.InitializeAsync();
+        Assert.Equal(StoreRing.Fast, restored.Ring);
+    }
+
+    [Theory]
+    [InlineData("WIF")]
+    [InlineData("999")]
+    public async Task Initialize_WithAnUnknownSavedRing_UsesRetail(string saved)
+    {
+        _settings.Values["StoreRing"] = saved;
+        var service = CreateService();
+
+        await service.InitializeAsync();
+
+        Assert.Equal(StoreRing.Retail, service.Ring);
     }
 
     // Card view models subscribe to LocaleChanged and touch UI state, so it must be raised on the caller's context

@@ -59,6 +59,9 @@
           <ComboBox x:Name="ArchitectureSelector" x:Uid="Settings_Architecture" Margin="0,4,0,0" Style="{StaticResource SettingsComboBoxStyle}"
               ItemsSource="{x:Bind ViewModel.Architecture.AllArchitectureNames}"
               SelectedIndex="{x:Bind ViewModel.Architecture.SelectedArchitectureIndex, Mode=TwoWay}" />
+          <ComboBox x:Name="StoreRingSelector" x:Uid="Settings_StoreRing" Margin="0,4,0,0" Style="{StaticResource SettingsComboBoxStyle}"
+              ItemsSource="{x:Bind ViewModel.Store.AllRingNames}"
+              SelectedIndex="{x:Bind ViewModel.Store.SelectedRingIndex, Mode=TwoWay}" />
           <InfoBar x:Name="StorePreferenceErrorInfoBar" Severity="Error" IsClosable="False"
               IsOpen="{x:Bind ViewModel.Store.HasError, Mode=OneWay}"
               Visibility="{x:Bind ViewModel.Store.HasError, Mode=OneWay}"
