@@ -22,7 +22,7 @@ public sealed class InMemoryDownloadRecordStore : IDownloadRecordStore
                 _records.Add(productId, record);
             }
 
-            return new DownloadRecordSnapshot(productId, record.Title, record.InstallerType, record.PackageFamilyName, [.. record.Files]);
+            return new DownloadRecordSnapshot(productId, record.Title, record.InstallerType, record.PackageFamilyName, (DownloadedFileInfo[])[.. record.Files]);
         }
     }
 

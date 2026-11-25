@@ -18,6 +18,8 @@
 		<PublishAot>true</PublishAot>
 		<!-- The updater reference is content only; the publish target replaces it with its AOT executable. -->
 		<ValidateExecutableReferencesMatchSelfContained>false</ValidateExecutableReferencesMatchSelfContained>
+		<!-- WinUI depends on WebView2 but Raven has no WebView; WebView2's own switch stops it copying Microsoft.Web.WebView2.Core.dll. -->
+		<WebView2EnableCsWinRTProjectionExcludeCoreRef>true</WebView2EnableCsWinRTProjectionExcludeCoreRef>
 	</PropertyGroup>
 	<PropertyGroup Condition="'$(PublishAot)' != 'true' and '$(PublishTrimmed)' == 'true'">
 		<DynamicCodeSupport>false</DynamicCodeSupport>
@@ -27,8 +29,6 @@
 		<PackageReference Include="Microsoft.Extensions.Hosting" />
         <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" />
 		<PackageReference Include="Microsoft.WindowsAppSDK.Foundation" />
-		<!-- Runtime 2.5.1 requires this exact composition/windowing component patch. -->
-		<PackageReference Include="Microsoft.WindowsAppSDK.InteractiveExperiences" />
 		<PackageReference Include="Microsoft.WindowsAppSDK.Runtime" Condition="'$(WindowsAppSDKSelfContained)' != 'true'" />
 		<PackageReference Include="Serilog" />
 		<PackageReference Include="Serilog.Extensions.Hosting" />

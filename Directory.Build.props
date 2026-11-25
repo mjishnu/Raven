@@ -1,7 +1,7 @@
 <Project>
   <!-- Apply Raven policy only to our projects, never to the StoreListings submodule. -->
   <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Raven' Or '$(MSBuildProjectName)' == 'Raven.Core' Or '$(MSBuildProjectName)' == 'Raven.Tests' Or '$(MSBuildProjectName)' == 'Raven.Updater'">
-    <RavenWindowsTfm>net10.0-windows10.0.26100.0</RavenWindowsTfm>
+    <RavenWindowsTfm>net11.0-windows10.0.26100.0</RavenWindowsTfm>
     <RavenMinWindows>10.0.19041.0</RavenMinWindows>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>

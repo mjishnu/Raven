@@ -20,7 +20,7 @@
 
 Raven is a modern, native Windows application that serves as a fully-featured alternative to the Microsoft Store. It can do everything the official store does — **search, download, install, and update apps** — while also adding powerful capabilities like **sideloading external UWP/MSIX packages**, **exporting Store apps for offline use**, and **bandwidth-saving delta downloads**.
 
-Built with **WinUI 3** and **.NET 10**, Raven delivers a clean, fluent UI that feels right at home on Windows 10 and 11.
+Built with **WinUI 3** and **.NET 11**, Raven delivers a clean, fluent UI that feels right at home on Windows 10 and 11.
 
 <img width="996" height="543" alt="raven" src="https://github.com/user-attachments/assets/40229b36-df5e-419d-aea7-ca374f6e2108" />
 
@@ -108,7 +108,7 @@ Raven.slnx
 
 | Package | Purpose |
 |---|---|
-| Windows App SDK component packages | WinUI 2.3.9, Foundation 2.3.12, InteractiveExperiences 2.1.9; Runtime 2.5.1 in framework mode |
+| Windows App SDK component packages | WinUI 2.7.0, Foundation 2.7.0; Runtime 2.7.0 in framework mode |
 | [CommunityToolkit.Mvvm](https://github.com/CommunityToolkit/dotnet) | MVVM source generators & helpers |
 | [WinUIEx](https://github.com/dotMorten/WinUIEx) | Window management extensions |
 | Microsoft.Extensions.Hosting | Validated DI composition in RavenHost |
@@ -118,7 +118,7 @@ Raven.slnx
 Core owns the former download, block-map, version and installation helpers. One `PackageJobRunner` serves product and batch jobs; the app supplies UI/platform adapters. `Downloader` and XAML Behaviors were removed. Settings currently uses stock controls; there is no SettingsControls dependency. Package versions are centralized in [Directory.Packages.props](Directory.Packages.props).
 ## 📋 Build Prerequisites
 
-- **.NET 10 SDK**
+- **.NET 11 SDK**
 - **Visual Studio 2026** with the following workloads:
   - .NET Desktop Development
   - Windows App SDK / WinUI Development

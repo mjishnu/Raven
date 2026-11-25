@@ -80,7 +80,7 @@ public sealed partial class AutoUpdateSettingsViewModel : ObservableObject
             ? settings with
             {
                 Enabled = true,
-                IncludedPackageFamilies = [packageFamilyName],
+                IncludedPackageFamilies = (string[])[packageFamilyName],
                 ExcludedPackageFamilies = [],
             }
             : settings.WithAppIncluded(packageFamilyName, enabled));

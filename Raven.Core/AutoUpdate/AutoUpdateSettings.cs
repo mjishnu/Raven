@@ -60,7 +60,7 @@ public sealed record AutoUpdateSettings
     }
 
     private static IReadOnlyList<string> UpdateFamilies(IReadOnlyList<string> families, string packageFamilyName, bool add) =>
-        [.. (add
+        (string[])[.. (add
                 ? families.Append(packageFamilyName)
                 : families.Where(family => !string.Equals(family, packageFamilyName, StringComparison.OrdinalIgnoreCase)))
             .Distinct(StringComparer.OrdinalIgnoreCase)];

@@ -397,7 +397,7 @@ public sealed class DownloadUrlResolver : IDownloadUrlResolver
             var selected = candidates.FirstOrDefault(c => c.UpdateID == versionTarget.Id);
             if (selected is null)
                 return DownloadUrlResolution.Fail(DownloadUrlFailureReason.SelectedVersionUnavailable);
-            candidates = [selected];
+            candidates = (FE3Handler.SyncUpdatesResponse.Update[])[selected];
         }
 
         if (candidates.Count == 0)

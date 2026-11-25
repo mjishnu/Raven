@@ -107,7 +107,7 @@ public sealed partial class AutoUpdateScheduler
 
     private async Task<XElement?> QueryDefinitionAsync(string taskName, CancellationToken cancellationToken)
     {
-        var result = await _schtasks(["/Query", "/TN", taskName, "/XML"], cancellationToken).ConfigureAwait(false);
+        var result = await _schtasks((string[])["/Query", "/TN", taskName, "/XML"], cancellationToken).ConfigureAwait(false);
         if (result.ExitCode != 0)
             return null;
         try
