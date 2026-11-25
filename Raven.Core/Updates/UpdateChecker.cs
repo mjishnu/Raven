@@ -5,7 +5,10 @@ using StoreListings.Library;
 
 namespace Raven.Core.Updates;
 
-/// <summary>Updates found and the number of installed apps whose lookup failed.</summary>
+/// <summary>
+/// Updates found, the number of installed apps whose lookup failed, and the number of installed apps
+/// the Store lists. Store-signed packages without a listing (system components) are in neither count.
+/// </summary>
 public sealed record UpdateCheckResult(List<AvailableUpdate> Updates, int FailedCount, int TotalCount);
 
 /// <summary>
@@ -50,6 +53,8 @@ public sealed partial class UpdateChecker
         int completed = 0;
         int total = pfns.Count;
         int failed = 0;
+        int listed = 0;
+        int unlisted = 0;
 
         var batchList = pfns
             .Select((pfn, i) => (pfn, i))
@@ -114,6 +119,8 @@ public sealed partial class UpdateChecker
                 ct.ThrowIfCancellationRequested();
                 if (!batchResult.IsSuccess)
                 {
+                    foreach (var pfn in batch)
+                        LogUnchecked(pfn, "the Store lookup failed");
                     failed += batch.Count;
                     completed += batch.Count;
                     progress?.Report((completed, total));
@@ -135,7 +142,7 @@ public sealed partial class UpdateChecker
                     .Distinct(StringComparer.OrdinalIgnoreCase)
                     .ToList();
 
-                var dcatLookup = new Dictionary<string, IEnumerable<StoreListings.Library.DCATPackage>>(
+                var dcatLookup = new Dictionary<string, IEnumerable<DCATPackage>>(
                     StringComparer.OrdinalIgnoreCase
                 );
                 if (packagedIds.Count > 0)
@@ -172,49 +179,20 @@ public sealed partial class UpdateChecker
                 {
                     ct.ThrowIfCancellationRequested();
 
-                    var product = productsByPfn.GetValueOrDefault(pfn);
-                    if (product is null || product.InstallerType != InstallerType.Packaged)
-                    {
-                        // An absent or non-packaged listing cannot establish this package's version.
-                        failed++;
-                        completed++;
-                        progress?.Report((completed, total));
-                        continue;
-                    }
+                    var (verdict, update) = await CheckFamilyAsync(
+                        installedByPfn[pfn], productsByPfn.GetValueOrDefault(pfn), dcatLookup, market, language, ct
+                    ).ConfigureAwait(false);
 
-                    var installed = installedByPfn[pfn];
-
-                    if (dcatLookup.TryGetValue(product.ProductId, out var pkgs))
-                    {
-                        var check = await _detector.CheckAsync(product.ProductId, installed, pkgs.ToList(), market, language, ct).ConfigureAwait(false);
-
-                        if (check.State == UpdateState.CheckFailed)
-                            failed++;
-
-                        if (check.HasUpdate)
-                        {
-                            results.Add(
-                                new AvailableUpdate(
-                                    PackageFamilyName: pfn,
-                                    ProductId: product.ProductId,
-                                    Title: product.Title,
-                                    LogoUrl: product.Logo?.Url,
-                                    PublisherName: product.PublisherName,
-                                    InstalledVersion: installed.Version.ToString(),
-                                    StoreVersion: check.StoreVersion!,
-                                    RevisionId: product.RevisionId,
-                                    IsBundle: product.IsBundle,
-                                    InstalledArchRid: installed.ArchRid,
-                                    IsRegistrationPending: check.State == UpdateState.PendingRestart
-                                )
-                            );
-                        }
-                    }
+                    if (verdict == FamilyVerdict.Unlisted)
+                        unlisted++;
                     else
-                    {
-                        // A missing/failed DCAT result cannot establish that this app is current.
+                        listed++;
+
+                    if (verdict == FamilyVerdict.Unchecked)
                         failed++;
-                    }
+
+                    if (update is not null)
+                        results.Add(update);
 
                     completed++;
                     progress?.Report((completed, total));
@@ -238,7 +216,88 @@ public sealed partial class UpdateChecker
         }
 
         ct.ThrowIfCancellationRequested();
-        return new(results, failed, total);
+
+        // A Store that lists none of the installed apps gave no answer; that is a failed check, not
+        // a device without Store apps.
+        if (listed == 0 && unlisted > 0)
+        {
+            LogNothingListed(unlisted);
+            failed += unlisted;
+            unlisted = 0;
+        }
+
+        return new(results, failed, total - unlisted);
+    }
+
+    /// <summary>Decides one installed family from its Store listing and catalog packages, logging why it can't be checked.</summary>
+    private async Task<(FamilyVerdict Verdict, AvailableUpdate? Update)> CheckFamilyAsync(
+        InstalledPackage installed,
+        StoreEdgeFDProduct? product,
+        Dictionary<string, IEnumerable<DCATPackage>> catalogPackages,
+        Market market,
+        Lang language,
+        CancellationToken ct
+    )
+    {
+        var family = installed.PackageFamilyName;
+
+        // Store-signed but not a Store product, such as the WinGet sources and Windows Security:
+        // there is nothing to check, now or on a retry.
+        if (product is null)
+        {
+            LogUnlisted(family);
+            return (FamilyVerdict.Unlisted, null);
+        }
+
+        // Only a packaged listing with catalog packages can establish that this app is current.
+        if (product.InstallerType != InstallerType.Packaged)
+        {
+            LogUnchecked(family, "the Store listing is not a packaged app");
+            return (FamilyVerdict.Unchecked, null);
+        }
+
+        if (!catalogPackages.TryGetValue(product.ProductId, out var packages))
+        {
+            LogUnchecked(family, "the catalog returned no packages");
+            return (FamilyVerdict.Unchecked, null);
+        }
+
+        var check = await _detector.CheckAsync(product.ProductId, installed, packages.ToList(), market, language, ct).ConfigureAwait(false);
+
+        if (check.State == UpdateState.CheckFailed)
+        {
+            LogUnchecked(family, "no version could be read for this device");
+            return (FamilyVerdict.Unchecked, null);
+        }
+
+        if (!check.HasUpdate)
+            return (FamilyVerdict.Checked, null);
+
+        return (FamilyVerdict.Checked, new AvailableUpdate(
+            PackageFamilyName: family,
+            ProductId: product.ProductId,
+            Title: product.Title,
+            LogoUrl: product.Logo?.Url,
+            PublisherName: product.PublisherName,
+            InstalledVersion: installed.Version.ToString(),
+            StoreVersion: check.StoreVersion!,
+            RevisionId: product.RevisionId,
+            IsBundle: product.IsBundle,
+            InstalledArchRid: installed.ArchRid,
+            IsRegistrationPending: check.State == UpdateState.PendingRestart
+        ));
+    }
+
+    /// <summary>What the check came to for one installed family.</summary>
+    private enum FamilyVerdict
+    {
+        /// <summary>The Store has no listing for it; not a Store app.</summary>
+        Unlisted,
+
+        /// <summary>Listed, but no version could be established.</summary>
+        Unchecked,
+
+        Checked,
     }
 
     [LoggerMessage(EventId = 1, Level = LogLevel.Warning, Message = "Update check: Store lookup failed for a batch of {Count} apps")]
@@ -249,4 +308,13 @@ public sealed partial class UpdateChecker
 
     [LoggerMessage(EventId = 3, Level = LogLevel.Error, Message = "Update check: Store lookup producer failed")]
     private partial void LogStoreLookupProducerFailed(Exception exception);
+
+    [LoggerMessage(EventId = 4, Level = LogLevel.Information, Message = "Update check: couldn't check {PackageFamilyName}: {Reason}")]
+    private partial void LogUnchecked(string packageFamilyName, string reason);
+
+    [LoggerMessage(EventId = 5, Level = LogLevel.Debug, Message = "Update check: {PackageFamilyName} has no Store listing; skipped")]
+    private partial void LogUnlisted(string packageFamilyName);
+
+    [LoggerMessage(EventId = 6, Level = LogLevel.Warning, Message = "Update check: the Store listed none of the {Count} installed apps it was asked about")]
+    private partial void LogNothingListed(int count);
 }

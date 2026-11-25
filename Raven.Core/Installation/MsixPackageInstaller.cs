@@ -58,11 +58,18 @@ public sealed class MsixPackageInstaller(ILogger<MsixPackageInstaller> logger, I
         }
         else
         {
+            // Windows already resolves an installed framework. Naming it again makes the whole request
+            // fail with 0x80073D02 when any unpackaged app (Raven itself, unless self-contained) holds a
+            // dynamic dependency on it; deferring the registration does not get past that.
+            var missingDependencyUris = dependencyUris
+                .Where(uri => !deployer.IsInstalled(packageManager, uri.LocalPath))
+                .ToList();
+
             var addPackageOptions = PackageDeployer.BuildAddPackageOptions(
                 forceAppShutdown,
                 options.ForceUpdateFromAnyVersion,
                 deferRegistration,
-                dependencyUris
+                missingDependencyUris
             );
 
             try
@@ -76,7 +83,7 @@ public sealed class MsixPackageInstaller(ILogger<MsixPackageInstaller> logger, I
                     pde,
                     "Package install failed | Path={PackagePath} | Dependencies={DependencyCount} | Error={Error} | HRESULT=0x{HResult:X8} | Extended=0x{ExtendedHResult:X8}",
                     mainPackagePath,
-                    dependencyUris.Count,
+                    missingDependencyUris.Count,
                     pde.Message,
                     pde.OuterHResult,
                     pde.ExtendedHResult ?? 0
@@ -89,7 +96,7 @@ public sealed class MsixPackageInstaller(ILogger<MsixPackageInstaller> logger, I
                     ex,
                     "Package install failed | Path={PackagePath} | Dependencies={DependencyCount} | IgnoreVersion={IgnoreVersion}",
                     mainPackagePath,
-                    dependencyUris.Count,
+                    missingDependencyUris.Count,
                     options.ForceUpdateFromAnyVersion
                 );
                 throw;

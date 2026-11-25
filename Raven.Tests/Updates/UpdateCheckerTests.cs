@@ -8,7 +8,7 @@ namespace Raven.Tests.Updates;
 public sealed class UpdateCheckerTests
 {
     [Fact]
-    public async Task MissingProducts_CountEveryRequestedFamilyAsUnchecked()
+    public async Task NoProductsAtAll_CountEveryRequestedFamilyAsUnchecked()
     {
         var (checker, progress, _) = Create(["Alpha_pfn", "Beta_pfn"], []);
 
@@ -21,14 +21,15 @@ public sealed class UpdateCheckerTests
     }
 
     [Fact]
-    public async Task DuplicateProducts_DoNotHideAnUnmatchedFamily()
+    public async Task UnlistedFamily_IsNotAStoreAppAndNotUnchecked()
     {
         var alpha = Product("Alpha_pfn");
         var (checker, progress, _) = Create(["Alpha_pfn", "Beta_pfn"], [alpha, alpha]);
 
         var result = await checker.CheckForUpdatesAsync(progress, TestContext.Current.CancellationToken);
 
-        Assert.Equal(1, result.FailedCount);
+        Assert.Equal(0, result.FailedCount);
+        Assert.Equal(1, result.TotalCount);
         Assert.Equal((2, 2), progress.Values[^1]);
         Assert.All(progress.Values, value => Assert.InRange(value.Completed, 0, value.Total));
     }

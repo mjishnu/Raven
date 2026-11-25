@@ -88,29 +88,27 @@ public sealed class PackageDeployer(ILogger<PackageDeployer> logger)
         CancellationToken cancellationToken
     )
     {
-        for (var i = 0; i < dependencyUris.Count; i++)
+        // An installed package is neither added again nor offered to the others: Windows resolves it
+        // already, and naming one that an unpackaged app holds in use fails the request (0x80073D02).
+        var pending = skipInstalled
+            ? dependencyUris.Where(uri => !IsInstalled(packageManager, uri.LocalPath)).ToList()
+            : dependencyUris;
+
+        for (var i = 0; i < pending.Count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            var depUri = dependencyUris[i];
-
-            if (skipInstalled && IsInstalled(packageManager, depUri.LocalPath))
-            {
-                onInstalled?.Invoke(i + 1, dependencyUris.Count);
-                continue;
-            }
+            var depUri = pending[i];
 
             var options = BuildAddPackageOptions(
                 forceAppShutdown,
                 forceUpdateFromAnyVersion,
                 deferRegistration,
-                dependencyUris.Where((_, idx) => idx != i).ToList()
+                pending.Where((_, idx) => idx != i).ToList()
             );
 
             try
             {
-                // The installed-package lookup may have taken time since the loop's cancellation check.
-                cancellationToken.ThrowIfCancellationRequested();
                 var result = await packageManager
                     .AddPackageByUriAsync(depUri, options)
                     .AsTask(cancellationToken)
@@ -128,7 +126,7 @@ public sealed class PackageDeployer(ILogger<PackageDeployer> logger)
                 logger.LogWarning(ex, "Dependency add failed or skipped for {Dep}", depUri.LocalPath);
             }
 
-            onInstalled?.Invoke(i + 1, dependencyUris.Count);
+            onInstalled?.Invoke(i + 1, pending.Count);
         }
     }
 
@@ -157,7 +155,8 @@ public sealed class PackageDeployer(ILogger<PackageDeployer> logger)
         return options;
     }
 
-    private bool IsInstalled(PackageManager packageManager, string depPackagePath)
+    /// <summary>The same or a newer version of the package file is installed for the current user.</summary>
+    public bool IsInstalled(PackageManager packageManager, string depPackagePath)
     {
         try
         {
