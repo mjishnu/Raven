@@ -20,10 +20,13 @@ public sealed partial class SettingsPage : Page
     {
         base.OnNavigatedTo(e);
         Bindings.Update();
-        AutoUpdateAppsRepeater.ItemsSource = ViewModel.AutoUpdate.Apps;
+        AutoUpdateAppsRepeater.ItemsSource = ViewModel.AutoUpdate.FilteredApps;
         AutoUpdateHistoryRepeater.ItemsSource = ViewModel.AutoUpdate.History;
         ViewModel.LoadCommand.Execute(null);
     }
+
+    private void AutoUpdateAppsSearchBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args) =>
+        ViewModel.AutoUpdate.AppSearchQuery = sender.Text;
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
     {

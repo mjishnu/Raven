@@ -509,6 +509,29 @@ public sealed class AutoUpdateSettingsViewModelTests
         Assert.Equal(2, _logger.Entries.Count(e => e.Level == LogLevel.Error));
     }
 
+    [Fact]
+    public async Task AppSearchQuery_FiltersVisibleApps_WithoutChangingSelectionOrHeader()
+    {
+        _installed.Apps = [App("Alpha_x", "Alpha"), App("Beta_x", "Beta"), App("Almanac_x", "Almanac")];
+        var (service, model) = await CreateAsync();
+
+        await model.LoadCommand.ExecuteAsync(null);
+        Assert.Equal(["Almanac", "Alpha", "Beta"], model.FilteredApps.Select(a => a.Name));
+
+        model.AppSearchQuery = "  al ";
+        Assert.Equal(["Almanac", "Alpha"], model.FilteredApps.Select(a => a.Name));
+        Assert.Equal(3, model.Apps.Count);
+        Assert.Equal(3, model.Apps.Count(a => a.IsIncluded));
+
+        model.FilteredApps[0].IsIncluded = false;
+        await model.PendingSave;
+        Assert.Contains("Almanac_x", service.Current.ExcludedPackageFamilies);
+        Assert.Equal(2, model.Apps.Count(a => a.IsIncluded));
+
+        model.AppSearchQuery = string.Empty;
+        Assert.Equal(["Almanac", "Alpha", "Beta"], model.FilteredApps.Select(a => a.Name));
+    }
+
     private static InstalledPackage App(string family, string name) => new(family, name, new Version(1, 0, 0, 0), "x64");
 
     private sealed class FakeInstalledPackages : IInstalledPackages

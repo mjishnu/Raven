@@ -97,30 +97,38 @@
             <TextBlock Style="{StaticResource SettingsDescriptionStyle}" Text="{x:Bind ViewModel.AutoUpdate.LastRunText, Mode=OneWay}" />
             <Expander x:Name="AutoUpdateAppsExpander" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                 Header="{x:Bind ViewModel.AutoUpdate.AppsHeader, Mode=OneWay}">
+              <StackPanel Spacing="8">
+                <AutoSuggestBox x:Name="AutoUpdateAppsSearchBox" x:Uid="Settings_AutoUpdateAppsSearch"
+                    HorizontalAlignment="Stretch" QueryIcon="Find"
+                    Text="{x:Bind ViewModel.AutoUpdate.AppSearchQuery, Mode=OneWay}"
+                    TextChanged="AutoUpdateAppsSearchBox_TextChanged" />
+                <ScrollViewer MaxHeight="320">
+                  <ItemsRepeater x:Name="AutoUpdateAppsRepeater" ItemsSource="{x:Bind ViewModel.AutoUpdate.FilteredApps}">
+                    <ItemsRepeater.ItemTemplate>
+                      <DataTemplate x:DataType="models:AutoUpdateAppItem">
+                        <CheckBox Content="{x:Bind Name}" IsChecked="{x:Bind IsIncluded, Mode=TwoWay}" />
+                      </DataTemplate>
+                    </ItemsRepeater.ItemTemplate>
+                  </ItemsRepeater>
+                </ScrollViewer>
+              </StackPanel>
+            </Expander>
+            <Expander x:Name="AutoUpdateHistoryExpander" x:Uid="Settings_AutoUpdateHistory" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
               <ScrollViewer MaxHeight="320">
-                <ItemsRepeater x:Name="AutoUpdateAppsRepeater" ItemsSource="{x:Bind ViewModel.AutoUpdate.Apps}">
+                <ItemsRepeater x:Name="AutoUpdateHistoryRepeater" ItemsSource="{x:Bind ViewModel.AutoUpdate.History}">
                   <ItemsRepeater.ItemTemplate>
-                    <DataTemplate x:DataType="models:AutoUpdateAppItem">
-                      <CheckBox Content="{x:Bind Name}" IsChecked="{x:Bind IsIncluded, Mode=TwoWay}" />
+                    <DataTemplate x:DataType="models:AutoUpdateRunRow">
+                      <StackPanel Margin="0,4">
+                        <TextBlock Style="{StaticResource BodyTextBlockStyle}">
+                          <Run Text="{x:Bind When}" /><Run Text=" &#xB7; " /><Run Text="{x:Bind Result}" />
+                        </TextBlock>
+                        <TextBlock Style="{StaticResource SettingsDescriptionStyle}" Text="{x:Bind Details}"
+                            Visibility="{x:Bind Details, Converter={StaticResource HideElementConverter}}" />
+                      </StackPanel>
                     </DataTemplate>
                   </ItemsRepeater.ItemTemplate>
                 </ItemsRepeater>
               </ScrollViewer>
-            </Expander>
-            <Expander x:Name="AutoUpdateHistoryExpander" x:Uid="Settings_AutoUpdateHistory" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
-              <ItemsRepeater x:Name="AutoUpdateHistoryRepeater" ItemsSource="{x:Bind ViewModel.AutoUpdate.History}">
-                <ItemsRepeater.ItemTemplate>
-                  <DataTemplate x:DataType="models:AutoUpdateRunRow">
-                    <StackPanel Margin="0,4">
-                      <TextBlock Style="{StaticResource BodyTextBlockStyle}">
-                        <Run Text="{x:Bind When}" /><Run Text=" &#xB7; " /><Run Text="{x:Bind Result}" />
-                      </TextBlock>
-                      <TextBlock Style="{StaticResource SettingsDescriptionStyle}" Text="{x:Bind Details}"
-                          Visibility="{x:Bind Details, Converter={StaticResource HideElementConverter}}" />
-                    </StackPanel>
-                  </DataTemplate>
-                </ItemsRepeater.ItemTemplate>
-              </ItemsRepeater>
             </Expander>
           </StackPanel>
           <InfoBar x:Name="AutoUpdateErrorInfoBar" x:Uid="Settings_AutoUpdateErrorInfoBar" Severity="Error"

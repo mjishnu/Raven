@@ -104,7 +104,12 @@ public sealed partial class AutoUpdateSettingsViewModel : ObservableObject
 
     public bool HasError => ErrorMessage is not null;
 
+    [ObservableProperty]
+    public partial string AppSearchQuery { get; set; } = string.Empty;
+
     public ObservableCollection<AutoUpdateAppItem> Apps { get; } = [];
+
+    public ObservableCollection<AutoUpdateAppItem> FilteredApps { get; } = [];
 
     /// <summary>Newest first.</summary>
     public ObservableCollection<AutoUpdateRunRow> History { get; } = [];
@@ -129,6 +134,8 @@ public sealed partial class AutoUpdateSettingsViewModel : ObservableObject
     partial void OnSkipOnMeteredConnectionChanged(bool value) => Save(s => s with { SkipOnMeteredConnection = value });
 
     partial void OnSkipOnBatterySaverChanged(bool value) => Save(s => s with { SkipOnBatterySaver = value });
+
+    partial void OnAppSearchQueryChanged(string value) => ApplyAppFilter();
 
     [RelayCommand]
     private async Task LoadAsync()
@@ -169,6 +176,7 @@ public sealed partial class AutoUpdateSettingsViewModel : ObservableObject
             app.PropertyChanged += OnAppPropertyChanged;
             Apps.Add(app);
         }
+        ApplyAppFilter();
 
         History.Clear();
         foreach (var run in runs.Where(run => run is not null))
@@ -181,6 +189,17 @@ public sealed partial class AutoUpdateSettingsViewModel : ObservableObject
 
         OnPropertyChanged(nameof(AppsHeader));
         OnPropertyChanged(nameof(LastRunText));
+    }
+
+    private void ApplyAppFilter()
+    {
+        var query = AppSearchQuery.Trim();
+        FilteredApps.Clear();
+        foreach (var app in Apps)
+        {
+            if (string.IsNullOrEmpty(query) || app.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase))
+                FilteredApps.Add(app);
+        }
     }
 
     private void OnAppPropertyChanged(object? sender, PropertyChangedEventArgs e)

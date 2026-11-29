@@ -195,6 +195,9 @@
   <data name="Settings_AutoUpdateAppsHeader" xml:space="preserve">
     <value>Apps to update ({0} of {1})</value>
   </data>
+  <data name="Settings_AutoUpdateAppsSearch.PlaceholderText" xml:space="preserve">
+    <value>Search apps</value>
+  </data>
   <data name="Settings_AutoUpdateHistory.Header" xml:space="preserve">
     <value>Recent runs</value>
   </data>
