@@ -34,6 +34,7 @@
 	<!-- Exercise the UI adapters without loading WinUI or the Raven application. -->
 	<ItemGroup>
 		<Compile Include="..\Raven\ViewModels\StoreSettingsViewModel.cs" Link="AppAdapters\StoreSettingsViewModel.cs" />
+		<Compile Include="..\Raven\Helpers\MouseNavigationDebounce.cs" Link="AppAdapters\MouseNavigationDebounce.cs" />
 		<Compile Include="..\Raven\ViewModels\InstallationsViewModel.cs" Link="AppAdapters\InstallationsViewModel.cs" />
 		<Compile Include="..\Raven\Services\ThemeSelectorService.Settings.cs" Link="AppAdapters\ThemeSelectorService.Settings.cs" />
 		<Compile Include="..\Raven\Services\AppLifetime.Restart.cs" Link="AppAdapters\AppLifetime.Restart.cs" />

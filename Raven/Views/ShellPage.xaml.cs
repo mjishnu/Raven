@@ -35,9 +35,12 @@ public sealed partial class ShellPage : Page
         }
     }
 
+    private readonly MouseNavigationDebounce _mouseNavigation = new();
+
     private void OnPagePointerPressed(object sender, PointerRoutedEventArgs e)
     {
-        var properties = e.GetCurrentPoint(this).Properties;
+        var point = e.GetCurrentPoint(this);
+        var properties = point.Properties;
         var result = false;
         // Ignore button chords with the left, right, and middle buttons
         if (
@@ -52,6 +55,12 @@ public sealed partial class ShellPage : Page
         var forwardPressed = properties.IsXButton2Pressed;
         if (backPressed ^ forwardPressed)
         {
+            // A bounce of the press just handled: swallow it rather than navigate again.
+            if (!_mouseNavigation.Accept(point.Timestamp))
+            {
+                e.Handled = true;
+                return;
+            }
             if (backPressed)
             {
                 result = TryGoBack();
