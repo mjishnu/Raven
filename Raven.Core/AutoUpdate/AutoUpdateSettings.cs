@@ -30,6 +30,9 @@ public sealed record AutoUpdateSettings
 
     public bool SkipOnBatterySaver { get; set; } = true;
 
+    /// <summary>Delete an app's downloaded files and its Downloads row once it is updated or already current.</summary>
+    public bool DeleteAfterUpdate { get; set; } = true;
+
     /// <summary>Legacy opt-out list, used when no explicit selection has been saved.</summary>
     public IReadOnlyList<string> ExcludedPackageFamilies { get; set => field = value ?? []; } = [];
 

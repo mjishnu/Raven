@@ -32,13 +32,20 @@ public static partial class Program
             return;
         WinRT.ComWrappersSupport.InitializeComWrappers();
 
-        using var instanceGuard = LaunchFlow.EnterUi(
-            launch, BackgroundUpdate.Run, WaitForProcessExit,
-            DecideRedirection, UiInstanceGuard.TryAcquire,
+        using var signals = OwnerSignals.ForCurrentUser();
+        App.OwnerSignals = signals;
+        var (entry, guard) = LaunchFlow.EnterUi(
+            launch, owner => BackgroundUpdate.Run(owner, signals), WaitForProcessExit,
+            DecideRedirection, OwnerGuard.TryAcquire,
             () => _ = MessageBoxW(0, LaunchFlow.DuplicateWarning, LaunchFlow.WarningCaption, LaunchFlow.WarningFlags),
+            signals.RequestPass, signals.RequestHandover, signals.IsBackgroundOwnerRunning,
             Raven.Core.Updates.SelfUpdateFiles.IsUpdateActive);
-        if (instanceGuard is null)
+        if (entry == UiEntry.Exit)
             return;
+
+        // The wait screen (App) consumes this task while the UI is already visible, and keeps the guard.
+        if (entry == UiEntry.AwaitHandover)
+            App.PendingOwner = OwnerGuard.AcquireAsync(TimeSpan.FromSeconds(15));
 
         try
         {
@@ -60,6 +67,8 @@ public static partial class Program
             finally
             {
                 Serilog.Log.CloseAndFlush();
+                guard?.Dispose();
+                App.HandedOverOwner?.Dispose();
             }
         }
     }

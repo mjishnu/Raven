@@ -280,7 +280,7 @@ public sealed class UpdatesViewModelTests : IDisposable
         using var resolving = new ManualResetEventSlim();
         h.Resolver.OnResolve = () => resolving.Wait(TestContext.Current.CancellationToken);
         using var downloads = new DownloadManagerService(_dispatcher, new MemoryDownloadListStore(), MemoryDownloadListStore.DownloaderOptions, Microsoft.Extensions.Logging.Abstractions.NullLogger<DownloadManagerService>.Instance, TimeProvider.System, TestLocalizer.Instance);
-        var model = CreateModel(downloads, new BatchUpdateService(h.Runner, downloads, NullLogger<BatchUpdateService>.Instance, _dispatcher, new UpdateSessionLock(new Raven.Core.Platform.RavenPaths(h.WorkDir, h.WorkDir), TimeProvider.System)));
+        var model = CreateModel(downloads, new BatchUpdateService(h.Runner, downloads, NullLogger<BatchUpdateService>.Instance, _dispatcher, new JobSlots()));
         model.AvailableUpdates.Add(new UpdateItem(TestLocalizer.Instance){ ProductId = Harness.ProductId, Title = "Contoso App", IsSelected = true });
         model.SelectedCount = 1;
 
@@ -304,7 +304,7 @@ public sealed class UpdatesViewModelTests : IDisposable
         using var downloads = new DownloadManagerService(_dispatcher, new MemoryDownloadListStore(), MemoryDownloadListStore.DownloaderOptions, Microsoft.Extensions.Logging.Abstractions.NullLogger<DownloadManagerService>.Instance, TimeProvider.System, TestLocalizer.Instance);
         downloads.AddDownload(Product(Harness.ProductId, "Contoso App")); // active, like an app page job
         _dispatcher.Drain();
-        var model = CreateModel(downloads, new BatchUpdateService(h.Runner, downloads, NullLogger<BatchUpdateService>.Instance, _dispatcher, new UpdateSessionLock(new Raven.Core.Platform.RavenPaths(h.WorkDir, h.WorkDir), TimeProvider.System)));
+        var model = CreateModel(downloads, new BatchUpdateService(h.Runner, downloads, NullLogger<BatchUpdateService>.Instance, _dispatcher, new JobSlots()));
         var row = new UpdateItem(TestLocalizer.Instance){ ProductId = Harness.ProductId, Title = "Contoso App", IsSelected = true };
         model.AvailableUpdates.Add(row);
         model.SelectedCount = 1;

@@ -2,6 +2,9 @@ using Raven.Models;
 
 namespace Raven.Contracts.Services;
 
+/// <summary>What closing the window does while downloads or an update pass still run.</summary>
+public enum CloseChoice { KeepInBackground, CancelAndExit, Stay }
+
 /// <summary>Shows dialogs over the main window, so view models never touch a XamlRoot.</summary>
 public interface IDialogService
 {
@@ -31,4 +34,13 @@ public interface IDialogService
 
     /// <summary>Explains an install failure without offering a retry (elevation is still offered).</summary>
     Task ShowInstallErrorAsync(Exception error);
+
+    /// <summary>Asks what closing the window does while work runs.</summary>
+    Task<CloseChoice> AskCloseWhileBusyAsync();
+
+    /// <summary>
+    /// Before a restart: true at once when no download or update pass runs; otherwise asks, and on yes
+    /// cancels them and waits for them to end. False when the user keeps them running.
+    /// </summary>
+    Task<bool> ConfirmStopWorkAsync();
 }

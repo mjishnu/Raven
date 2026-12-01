@@ -10,7 +10,7 @@ using Raven.Views.Dialogs;
 
 namespace Raven.Services;
 
-public sealed class DialogService(AppUpdateService appUpdates, UpdateDialogViewModel updateDialog, ShellLauncher shell, IWindowProvider window, DialogCoordinator dialogs, AppShutdownService shutdown, ILocalizer localizer) : IDialogService
+public sealed class DialogService(AppUpdateService appUpdates, UpdateDialogViewModel updateDialog, ShellLauncher shell, IWindowProvider window, DialogCoordinator dialogs, AppShutdownService shutdown, BackgroundWork work, ILocalizer localizer) : IDialogService
 {
     public async Task CheckForAppUpdatesOnStartupAsync()
     {
@@ -110,6 +110,32 @@ public sealed class DialogService(AppUpdateService appUpdates, UpdateDialogViewM
             await ShowMessageAsync(InstallTitle, InstallErrorMessages.GetFriendlyErrorMessage(error, localizer));
     }
 
+    public async Task<CloseChoice> AskCloseWhileBusyAsync()
+    {
+        var dialog = CreateDialog(localizer.Get("BackgroundWork_CloseTitle"),
+            Text(localizer.Get("BackgroundWork_CloseContent")), localizer.Get("BackgroundWork_BackToRaven"));
+        dialog.PrimaryButtonText = localizer.Get("BackgroundWork_KeepRunning");
+        dialog.SecondaryButtonText = localizer.Get("BackgroundWork_CancelAndExit");
+        dialog.DefaultButton = ContentDialogButton.Primary;
+        return await ShowAsync(dialog) switch
+        {
+            ContentDialogResult.Primary => CloseChoice.KeepInBackground,
+            ContentDialogResult.Secondary => CloseChoice.CancelAndExit,
+            _ => CloseChoice.Stay,
+        };
+    }
+
+    public async Task<bool> ConfirmStopWorkAsync()
+    {
+        if (!work.IsBusy)
+            return true;
+        if (!await ConfirmAsync(localizer.Get("BackgroundWork_StopTitle"), localizer.Get("BackgroundWork_StopContent"),
+                localizer.Get("BackgroundWork_Continue"), localizer.Get("BackgroundWork_Back"), isDestructive: true))
+            return false;
+        await work.CancelAllAsync();
+        return true;
+    }
+
     /// <summary>The retry dialog: deferred install when the app is in use, separate dependencies, or plain retry.</summary>
     private async Task<PackageInstallOptions?> AskRetryAsync(Exception error, PackageInstallOptions current)
     {
@@ -179,6 +205,9 @@ public sealed class DialogService(AppUpdateService appUpdates, UpdateDialogViewM
         // The elevated instance takes over.
         if (relaunch)
         {
+            if (!await ConfirmStopWorkAsync())
+                return true;
+
             await shutdown.RunAsync(() =>
             {
                 if (!shell.TryRelaunchAsAdministrator(Environment.GetCommandLineArgs().Skip(1).ToArray()))

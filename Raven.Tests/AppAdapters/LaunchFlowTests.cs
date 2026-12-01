@@ -4,16 +4,36 @@ namespace Raven.Tests.AppAdapters;
 
 public sealed class LaunchFlowTests
 {
+    private sealed class Run
+    {
+        public List<string> Calls { get; } = [];
+        public Lease? Guard { get; set; }
+        public bool Redirect { get; set; }
+        public bool HeadlessRunning { get; set; }
+        public bool Maintenance { get; set; }
+        public IDisposable? BackgroundGuard { get; private set; }
+
+        public (UiEntry Entry, IDisposable? Guard) Enter(LaunchArgs launch) => LaunchFlow.EnterUi(launch,
+            g => { Calls.Add("background"); BackgroundGuard = g; },
+            pid => Calls.Add($"wait:{pid}"),
+            () => { Calls.Add("redirect"); return Redirect; },
+            () => { Calls.Add("guard"); return Guard; },
+            () => Calls.Add("warning"),
+            () => Calls.Add("pass"),
+            () => Calls.Add("handover"),
+            () => HeadlessRunning,
+            () => Maintenance);
+    }
+
     [Fact]
     public void MaintenanceLaunch_ExitsBeforeRedirectionWithoutWarning()
     {
-        var calls = new List<string>();
-        using var guard = LaunchFlow.EnterUi(new(null, false), () => calls.Add("background"),
-            _ => calls.Add("wait"), () => { calls.Add("redirect"); return false; },
-            () => { calls.Add("guard"); return new Lease(); }, () => calls.Add("warning"), () => true);
+        var run = new Run { Maintenance = true };
+        var (entry, guard) = run.Enter(new(null, false));
 
+        Assert.Equal(UiEntry.Exit, entry);
         Assert.Null(guard);
-        Assert.Empty(calls);
+        Assert.Empty(run.Calls);
     }
 
     [Fact]
@@ -21,67 +41,110 @@ public sealed class LaunchFlowTests
     {
         var lease = new Lease();
         var maintenance = false;
-        using var guard = LaunchFlow.EnterUi(new(null, false), () => { }, _ => { }, () => false,
+        var (entry, guard) = LaunchFlow.EnterUi(new(null, false), _ => { }, _ => { }, () => false,
             () => { maintenance = true; return lease; }, () => Assert.Fail("No blocking warning during maintenance"),
-            () => maintenance);
+            () => { }, () => { }, () => false, () => maintenance);
 
+        Assert.Equal(UiEntry.Exit, entry);
         Assert.Null(guard);
         Assert.True(lease.Disposed);
     }
 
     [Fact]
-    public void BackgroundUpdate_BypassesPidWaitRedirectionAndUiGuard()
+    public void Background_LockHeld_RequestsPassAndExits()
     {
-        var calls = new List<string>();
-        using var guard = LaunchFlow.EnterUi(LaunchArgs.Parse(["--wait-for-pid", "42", "--background-update"]),
-            () => calls.Add("background"), _ => calls.Add("wait"),
-            () => { calls.Add("redirect"); return false; },
-            () => { calls.Add("guard"); return null; }, () => calls.Add("warning"));
+        var run = new Run();
+        var (entry, guard) = run.Enter(LaunchArgs.Parse(["--wait-for-pid", "42", "--background-update"]));
 
+        Assert.Equal(UiEntry.Exit, entry);
         Assert.Null(guard);
-        Assert.Equal(["background"], calls);
+        Assert.Equal(["guard", "pass"], run.Calls);
+    }
+
+    [Fact]
+    public void Background_HeadlessOwnerRunning_ExitsWithoutRequestingPass()
+    {
+        var run = new Run { HeadlessRunning = true };
+        var (entry, guard) = run.Enter(LaunchArgs.Parse(["--background-update"]));
+
+        Assert.Equal(UiEntry.Exit, entry);
+        Assert.Null(guard);
+        Assert.Equal(["guard"], run.Calls);
+    }
+
+    [Fact]
+    public void Background_LockFree_RunsBackgroundOwnerWithGuard()
+    {
+        var lease = new Lease();
+        var run = new Run { Guard = lease };
+        var (entry, guard) = run.Enter(LaunchArgs.Parse(["--background-update"]));
+
+        Assert.Equal(UiEntry.Exit, entry);
+        Assert.Null(guard);
+        Assert.Equal(["guard", "background"], run.Calls);
+        Assert.Same(lease, run.BackgroundGuard);
+    }
+
+    [Fact]
+    public void Background_SelfUpdateActive_ExitsWithoutTakingTheLock()
+    {
+        var run = new Run { Maintenance = true, Guard = new Lease() };
+        var (entry, _) = run.Enter(LaunchArgs.Parse(["--background-update"]));
+
+        Assert.Equal(UiEntry.Exit, entry);
+        Assert.Empty(run.Calls);
     }
 
     [Fact]
     public void RedirectedLaunch_WaitsForParentAndExitsWithoutWarningOrMutex()
     {
-        var calls = new List<string>();
-        using var guard = LaunchFlow.EnterUi(new(42, false), () => calls.Add("background"),
-            pid => calls.Add($"wait:{pid}"), () => { calls.Add("redirect"); return true; },
-            () => { calls.Add("guard"); return null; }, () => calls.Add("warning"));
+        var run = new Run { Redirect = true };
+        var (entry, guard) = run.Enter(new(42, false));
 
+        Assert.Equal(UiEntry.Exit, entry);
         Assert.Null(guard);
-        Assert.Equal(["wait:42", "redirect"], calls);
+        Assert.Equal(["wait:42", "redirect"], run.Calls);
         Assert.Equal(10000, LaunchFlow.ParentExitTimeoutMilliseconds);
     }
 
     [Fact]
-    public void SeparateCopy_WhenMutexIsOwned_ShowsOriginalWarningAndExits()
+    public void Ui_UiOwnerElsewhere_NoHandover_WarnsDuplicate()
     {
-        var calls = new List<string>();
-        using var guard = LaunchFlow.EnterUi(new(null, false), () => calls.Add("background"),
-            _ => calls.Add("wait"), () => { calls.Add("redirect"); return false; },
-            () => { calls.Add("guard"); return null; }, () => calls.Add("warning"));
+        var run = new Run();
+        var (entry, guard) = run.Enter(new(null, false));
 
+        Assert.Equal(UiEntry.Exit, entry);
         Assert.Null(guard);
-        Assert.Equal(["redirect", "guard", "warning"], calls);
+        Assert.Equal(["redirect", "guard", "warning"], run.Calls);
         Assert.Equal("Another instance of Raven is already running.\nPlease close it before launching this one.", LaunchFlow.DuplicateWarning);
         Assert.Equal("Raven", LaunchFlow.WarningCaption);
         Assert.Equal(0x30u, LaunchFlow.WarningFlags);
     }
 
     [Fact]
+    public void Ui_HeadlessRunning_RequestsHandoverAndAwaits()
+    {
+        var run = new Run { HeadlessRunning = true };
+        var (entry, guard) = run.Enter(new(null, false));
+
+        Assert.Equal(UiEntry.AwaitHandover, entry);
+        Assert.Null(guard);
+        Assert.Equal(["redirect", "guard", "handover"], run.Calls);
+    }
+
+    [Fact]
     public void PrimaryLaunch_HoldsItsGuardUntilTheApplicationFinishes()
     {
         var lease = new Lease();
-        var warned = false;
-        using (var guard = LaunchFlow.EnterUi(new(null, false), () => throw new InvalidOperationException(),
-            _ => throw new InvalidOperationException(), () => false, () => lease, () => warned = true))
-        {
-            Assert.Same(lease, guard);
-            Assert.False(lease.Disposed);
-            Assert.False(warned);
-        }
+        var run = new Run { Guard = lease, HeadlessRunning = true };
+        var (entry, guard) = run.Enter(new(null, false));
+
+        Assert.Equal(UiEntry.Owner, entry);
+        Assert.Same(lease, guard);
+        Assert.False(lease.Disposed);
+        Assert.DoesNotContain("warning", run.Calls);
+        Assert.DoesNotContain("handover", run.Calls);
+        guard!.Dispose();
         Assert.True(lease.Disposed);
     }
 

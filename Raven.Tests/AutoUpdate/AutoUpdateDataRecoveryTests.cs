@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.Extensions.Logging.Abstractions;
 using Raven.Core.AutoUpdate;
+using Raven.Core.Jobs;
 using Raven.Core.Packages;
 using Raven.Core.Persistence;
 using Raven.Services;
@@ -74,10 +75,9 @@ public sealed class AutoUpdateDataRecoveryTests : IDisposable
         var locale = new LocaleService(settings, new RecordingLanguageOverride());
         await locale.InitializeAsync();
         var runner = new AutoUpdateRunner(settings, locale, new MeteredConditions(),
-            _ => throw new InvalidOperationException("A metered skip must not acquire the update lease."),
             (_, _, _) => throw new InvalidOperationException("A metered skip must not check for updates."),
-            (_, _) => throw new InvalidOperationException("A metered skip must not run package jobs."),
-            () => History(), _paths, TimeProvider.System, NullLogger<AutoUpdateRunner>.Instance);
+            new NoJobs(), new AutoUpdateHandoverStore(_paths, TimeProvider.System),
+            () => History(), TimeProvider.System, NullLogger<AutoUpdateRunner>.Instance);
 
         var summary = await runner.RunOnceAsync(TestContext.Current.CancellationToken);
 
@@ -134,6 +134,15 @@ public sealed class AutoUpdateDataRecoveryTests : IDisposable
     {
         if (Directory.Exists(_root))
             Directory.Delete(_root, recursive: true);
+    }
+
+    private sealed class NoJobs : IAutoUpdateJobs
+    {
+        public Task<AutoUpdateJobResult> RunAsync(PackageJobRequest request, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("A metered skip must not run package jobs.");
+
+        public void Discard(string productId) =>
+            throw new InvalidOperationException("A metered skip must not discard downloads.");
     }
 
     private sealed class MeteredConditions : IDeviceConditions

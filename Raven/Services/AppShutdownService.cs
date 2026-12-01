@@ -1,8 +1,12 @@
 namespace Raven.Services;
 
 /// <summary>Coordinates final persistence while the UI dispatcher is still running.</summary>
+/// <param name="stopPasses">
+/// Called once per close, before anything else: no auto-update pass may start, or keep running, while the
+/// downloads are saved for the last time.
+/// </param>
 public sealed class AppShutdownService(Func<Task[]> pendingPreferenceSaves, Func<Task> flushDownloads,
-    Action<bool> setInputEnabled, Func<bool>? resetInProgress = null)
+    Action<bool> setInputEnabled, Func<bool>? resetInProgress = null, Action? stopPasses = null)
 {
     private Task? _closing;
 
@@ -33,6 +37,9 @@ public sealed class AppShutdownService(Func<Task[]> pendingPreferenceSaves, Func
     {
         try
         {
+            // Runs synchronously, before RunAsync returns. Inside the try, so a throw fails this close
+            // instead of leaving it pending forever.
+            stopPasses?.Invoke();
             setInputEnabled(false);
             await DrainPreferencesAsync();
             await flushDownloads();

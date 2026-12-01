@@ -183,6 +183,8 @@ public sealed partial class StoreSettingsViewModel : ObservableObject
     {
         try
         {
+            if (!await _dialogs.ConfirmStopWorkAsync())
+                return;
             await _lifetime.RestartAsync();
         }
         catch (Exception error)

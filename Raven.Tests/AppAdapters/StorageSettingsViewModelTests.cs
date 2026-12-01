@@ -70,6 +70,9 @@ public sealed class StorageSettingsViewModelTests : IDisposable
             Task.FromResult<PackageInstallOptions?>(null);
         public Task<bool> AskDownloadRetryAsync(Exception error) => Task.FromResult(false);
         public Task ShowInstallErrorAsync(Exception error) => Task.CompletedTask;
+        public bool StopWork { get; set; } = true;
+        public Task<CloseChoice> AskCloseWhileBusyAsync() => Task.FromResult(CloseChoice.Stay);
+        public Task<bool> ConfirmStopWorkAsync() => Task.FromResult(StopWork);
     }
 
     private readonly TestUiDispatcher _dispatcher = new();
@@ -120,6 +123,18 @@ public sealed class StorageSettingsViewModelTests : IDisposable
         await ResetAsync();
 
         Assert.Equal(["Settings_ResetErrorTitle: Settings_ResetBusyContent"], _dialogs.Messages);
+        Assert.Empty(_preferences.Calls);
+        Assert.True(File.Exists(Path.Combine(_item.DownloadPath!, "package.msix")));
+    }
+
+    [Fact]
+    public async Task Reset_KeepingRunningWork_ChangesNothing()
+    {
+        _dialogs.StopWork = false;
+
+        await ResetAsync();
+
+        Assert.Empty(_dialogs.Messages);
         Assert.Empty(_preferences.Calls);
         Assert.True(File.Exists(Path.Combine(_item.DownloadPath!, "package.msix")));
     }
@@ -176,6 +191,16 @@ public sealed class StorageSettingsViewModelTests : IDisposable
         var model = new StoreSettingsViewModel(_preferences, _preferences, _dialogs, NullLogger<StoreSettingsViewModel>.Instance);
         await model.RelaunchCommand.ExecuteAsync(null);
         Assert.Equal(["Settings_RestartErrorTitle: Settings_RestartFailedContent"], _dialogs.Messages);
+    }
+
+    [Fact]
+    public async Task StoreRelaunch_KeepingRunningWork_DoesNotRestart()
+    {
+        _dialogs.StopWork = false;
+        var model = new StoreSettingsViewModel(_preferences, _preferences, _dialogs, NullLogger<StoreSettingsViewModel>.Instance);
+        await model.RelaunchCommand.ExecuteAsync(null);
+        Assert.DoesNotContain("restart", _preferences.Calls);
+        Assert.Empty(_dialogs.Messages);
     }
 
     [Theory]

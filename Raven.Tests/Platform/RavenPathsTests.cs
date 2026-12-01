@@ -38,6 +38,6 @@ public class RavenPathsTests
         var paths = new RavenPaths(@"C:\d", @"C:\t");
 
         Assert.Equal(@"C:\d\ApplicationData\AutoUpdateHistory.json", paths.AutoUpdateHistoryFile);
-        Assert.Equal(@"C:\d\AutoUpdateDownloads", paths.AutoUpdateDownloadsDirectory);
+        Assert.Equal(@"C:\d\ApplicationData\AutoUpdateHandover.json", paths.AutoUpdateHandoverFile);
     }
 }

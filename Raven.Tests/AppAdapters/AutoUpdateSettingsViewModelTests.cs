@@ -46,6 +46,19 @@ public sealed class AutoUpdateSettingsViewModelTests
     }
 
     [Fact]
+    public async Task DeleteAfterUpdate_LoadsTrueByDefault_AndSavesChange()
+    {
+        var (service, model) = await CreateAsync();
+        Assert.True(model.DeleteAfterUpdate);
+
+        model.DeleteAfterUpdate = false;
+        await model.PendingSave;
+
+        Assert.False(service.Current.DeleteAfterUpdate);
+        Assert.False((await _settings.GetAsync(RavenSettings.AutoUpdate)).DeleteAfterUpdate);
+    }
+
+    [Fact]
     public async Task Enabling_RegistersTheTask()
     {
         var (service, model) = await CreateAsync();

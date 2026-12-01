@@ -10,7 +10,7 @@ public static class AutoUpdateText
 {
     private const int NamesShown = 3;
 
-    /// <summary>Null when the run neither updated nor failed an app.</summary>
+    /// <summary>Null when the run neither updated nor failed an app; the user knows what they cancelled.</summary>
     public static AutoUpdateNotification? Notification(AutoUpdateRunSummary run, ILocalizer localizer)
     {
         if (run.Updated.Count == 0 && run.Failed.Count == 0)
@@ -25,29 +25,32 @@ public static class AutoUpdateText
     {
         var text = run.Outcome switch
         {
-            AutoUpdateOutcome.Completed when run.Updated.Count == 0 && run.Failed.Count == 0 => localizer.Get("AutoUpdate_ResultUpToDate"),
+            AutoUpdateOutcome.Completed when run.Updated.Count == 0 && run.Failed.Count == 0 && run.Cancelled.Count == 0 => localizer.Get("AutoUpdate_ResultUpToDate"),
             AutoUpdateOutcome.Completed => localizer.Format("AutoUpdate_ResultUpdated", run.Updated.Count, run.Failed.Count),
             AutoUpdateOutcome.SkippedMeteredConnection => localizer.Get("AutoUpdate_ResultSkippedMeteredConnection"),
             AutoUpdateOutcome.SkippedBatterySaver => localizer.Get("AutoUpdate_ResultSkippedBatterySaver"),
-            AutoUpdateOutcome.SkippedBusy => localizer.Get("AutoUpdate_ResultSkippedBusy"),
             AutoUpdateOutcome.CheckFailed => localizer.Get("AutoUpdate_ResultCheckFailed"),
             AutoUpdateOutcome.Cancelled => localizer.Get("AutoUpdate_ResultCancelled"),
             _ => throw new ArgumentOutOfRangeException(nameof(run), run.Outcome, "Unknown outcome."),
         };
 
+        if (run.Cancelled.Count > 0)
+            text = $"{text} · {localizer.Format("AutoUpdate_ResultCancelledCount", run.Cancelled.Count)}";
         return run.UncheckedCount > 0 && run.Outcome != AutoUpdateOutcome.CheckFailed
             ? $"{text} · {localizer.Format("AutoUpdate_ResultNotChecked", run.UncheckedCount)}"
             : text;
     }
 
-    /// <summary>"Updated: …" and/or "Couldn't update: …"; three names, then "and N more".</summary>
+    /// <summary>"Updated: …", "Couldn't update: …" and "Cancelled: …" when any; three names, then "and N more".</summary>
     public static IReadOnlyList<string> DetailLines(AutoUpdateRunSummary run, ILocalizer localizer)
     {
-        var lines = new List<string>(2);
+        var lines = new List<string>(3);
         if (run.Updated.Count > 0)
             lines.Add(localizer.Format("AutoUpdate_UpdatedApps", Names(run.Updated, localizer)));
         if (run.Failed.Count > 0)
             lines.Add(localizer.Format("AutoUpdate_FailedApps", Names(run.Failed, localizer)));
+        if (run.Cancelled.Count > 0)
+            lines.Add(localizer.Format("AutoUpdate_CancelledApps", Names(run.Cancelled, localizer)));
         return lines;
     }
 

@@ -23,13 +23,14 @@ public static class RavenLogging
     public static void Configure(LoggerConfiguration loggerConfiguration, RavenPaths paths, string mode)
     {
         const string outputTemplate =
-            "[{Timestamp:yyyy-MM-dd HH:mm:ss.fff} {Level:u3}] [{Mode}] {SourceContext} {Message:lj}{NewLine}{Exception}--------------------------------------------------------------------------------{NewLine}";
+            "[{Timestamp:yyyy-MM-dd HH:mm:ss.fff} {Level:u3}] [{Mode} {ProcessId}] {SourceContext} {Message:lj}{NewLine}{Exception}--------------------------------------------------------------------------------{NewLine}";
 
         loggerConfiguration
             .MinimumLevel.Information()
             .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
             .Enrich.FromLogContext()
-            .Enrich.WithProperty("Mode", mode);
+            .Enrich.WithProperty("Mode", mode)
+            .Enrich.WithProperty("ProcessId", Environment.ProcessId);
 
         try
         {

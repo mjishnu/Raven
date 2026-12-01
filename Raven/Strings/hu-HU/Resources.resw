@@ -192,8 +192,17 @@
   <data name="Settings_AutoUpdateSkipBatterySaver.Content" xml:space="preserve">
     <value>Kihagyás, amíg az akkumulátorkímélő mód be van kapcsolva</value>
   </data>
+  <data name="Settings_AutoUpdateDeleteAfterUpdate.Content" xml:space="preserve">
+    <value>Letöltött fájlok törlése frissítés után</value>
+  </data>
+  <data name="Settings_AutoUpdateDeleteAfterUpdate.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Kapcsold ki, ha meg szeretnéd tartani a frissítési csomagokat a letöltések mappában.</value>
+  </data>
   <data name="Settings_AutoUpdateAppsHeader" xml:space="preserve">
     <value>Frissítendő alkalmazások ({0} / {1})</value>
+  </data>
+  <data name="Settings_AutoUpdateAppsSearch.PlaceholderText" xml:space="preserve">
+    <value>Alkalmazások keresése</value>
   </data>
   <data name="Settings_AutoUpdateHistory.Header" xml:space="preserve">
     <value>Legutóbbi futások</value>
@@ -1213,6 +1222,12 @@ A Windows beállításokban a Fejlesztői mód bekapcsolásával engedélyezheti
   <data name="AutoUpdate_ResultUpToDate" xml:space="preserve">
     <value>Minden naprakész volt</value>
   </data>
+  <data name="AutoUpdate_CancelledApps" xml:space="preserve">
+    <value>Megszakítva: {0}</value>
+  </data>
+  <data name="AutoUpdate_ResultCancelledCount" xml:space="preserve">
+    <value>{0} megszakítva</value>
+  </data>
   <data name="AutoUpdate_ResultUpdated" xml:space="preserve">
     <value>{0} frissítve, {1} sikertelen</value>
   </data>
@@ -1221,9 +1236,6 @@ A Windows beállításokban a Fejlesztői mód bekapcsolásával engedélyezheti
   </data>
   <data name="AutoUpdate_ResultSkippedBatterySaver" xml:space="preserve">
     <value>Kihagyva, mert az akkumulátorkímélő mód be volt kapcsolva</value>
-  </data>
-  <data name="AutoUpdate_ResultSkippedBusy" xml:space="preserve">
-    <value>Kihagyva, mert egy másik frissítés éppen futott</value>
   </data>
   <data name="AutoUpdate_ResultCheckFailed" xml:space="preserve">
     <value>A frissítések ellenőrzése nem sikerült</value>
@@ -1248,5 +1260,35 @@ A Windows beállításokban a Fejlesztői mód bekapcsolásával engedélyezheti
   </data>
   <data name="Settings_PreferenceSaveFailed" xml:space="preserve">
     <value>A beállítás mentése nem sikerült. Továbbra is a korábbi beállítás érvényes. Próbálja újra.</value>
+  </data>
+  <data name="Handover_Waiting" xml:space="preserve">
+    <value>Háttérfrissítés befejezése…</value>
+  </data>
+  <data name="BackgroundWork_CloseTitle" xml:space="preserve">
+    <value>A letöltések még folyamatban vannak</value>
+  </data>
+  <data name="BackgroundWork_CloseContent" xml:space="preserve">
+    <value>A Raven a háttérben folytathatja a letöltést és a frissítést, majd bezárul, ha végzett.</value>
+  </data>
+  <data name="BackgroundWork_KeepRunning" xml:space="preserve">
+    <value>Futtatás folytatása a háttérben</value>
+  </data>
+  <data name="BackgroundWork_CancelAndExit" xml:space="preserve">
+    <value>Összes megszakítása és kilépés</value>
+  </data>
+  <data name="BackgroundWork_BackToRaven" xml:space="preserve">
+    <value>Vissza a Ravenhez</value>
+  </data>
+  <data name="BackgroundWork_StopTitle" xml:space="preserve">
+    <value>Megszakítja a futó letöltéseket?</value>
+  </data>
+  <data name="BackgroundWork_StopContent" xml:space="preserve">
+    <value>A futó letöltések és frissítések megszakadnak. A félbemaradt letöltések legközelebb folytatódnak.</value>
+  </data>
+  <data name="BackgroundWork_Continue" xml:space="preserve">
+    <value>Folytatás</value>
+  </data>
+  <data name="BackgroundWork_Back" xml:space="preserve">
+    <value>Vissza</value>
   </data>
 </root>

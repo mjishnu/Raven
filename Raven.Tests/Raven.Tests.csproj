@@ -4,6 +4,9 @@
 		<OutputType>Exe</OutputType>
 		<IsPackable>false</IsPackable>
 		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+		<!-- The test exe uses the Windows App SDK self-contained, which needs an RID. -->
+		<WindowsPackageType>None</WindowsPackageType>
+		<RuntimeIdentifier>$(NETCoreSdkRuntimeIdentifier)</RuntimeIdentifier>
 	</PropertyGroup>
 	<ItemGroup>
 		<PackageReference Include="CommunityToolkit.Mvvm" />
@@ -13,6 +16,8 @@
 		<PackageReference Include="Serilog" />
 		<PackageReference Include="Serilog.Sinks.File" />
 		<PackageReference Include="xunit.v3" />
+		<!-- For DispatcherQueue only: the owner hosts dispatch to a real queue. -->
+		<PackageReference Include="Microsoft.WindowsAppSDK.Foundation" />
 	</ItemGroup>
 	<ItemGroup>
 		<ProjectReference Include="..\Raven.Core\Raven.Core.csproj" />
@@ -50,15 +55,21 @@
 		<Compile Include="..\Raven\ViewModels\SettingsViewModel.cs" Link="AppAdapters\SettingsViewModel.cs" />
 		<Compile Include="..\Raven\ViewModels\ArchitectureSettingsViewModel.cs" Link="AppAdapters\ArchitectureSettingsViewModel.cs" />
 		<Compile Include="..\Raven\Hosting\ActivationRedirector.cs" Link="AppAdapters\ActivationRedirector.cs" />
-		<Compile Include="..\Raven\Hosting\UiInstanceGuard.cs" Link="AppAdapters\UiInstanceGuard.cs" />
+		<Compile Include="..\Raven\Hosting\OwnerGuard.cs" Link="AppAdapters\OwnerGuard.cs" />
+		<Compile Include="..\Raven\Hosting\OwnerSignals.cs" Link="AppAdapters\OwnerSignals.cs" />
 		<Compile Include="..\Raven\Models\DownloadItem.cs" Link="AppAdapters\DownloadItem.cs" />
 		<Compile Include="..\Raven\Models\AppInfo.cs" Link="AppAdapters\AppInfo.cs" />
 		<Compile Include="..\Raven\Models\VersionChoice.cs" Link="AppAdapters\VersionChoice.cs" />
 		<Compile Include="..\Raven\Models\UpdateItem.cs" Link="AppAdapters\UpdateItem.cs" />
 		<Compile Include="..\Raven\Models\UpdateSection.cs" Link="AppAdapters\UpdateSection.cs" />
+		<Compile Include="..\Raven\Services\AutoUpdateJobs.cs" Link="AppAdapters\AutoUpdateJobs.cs" />
+		<Compile Include="..\Raven\Services\AutoUpdatePassHost.cs" Link="AppAdapters\AutoUpdatePassHost.cs" />
+		<Compile Include="..\Raven\Services\BackgroundWork.cs" Link="AppAdapters\BackgroundWork.cs" />
 		<Compile Include="..\Raven\Services\BatchUpdateService.cs" Link="AppAdapters\BatchUpdateService.cs" />
 		<Compile Include="..\Raven\Services\DownloadItemJobReporter.cs" Link="AppAdapters\DownloadItemJobReporter.cs" />
 		<Compile Include="..\Raven\Services\DownloadManagerService.cs" Link="AppAdapters\DownloadManagerService.cs" />
+		<Compile Include="..\Raven\Services\JobSlots.cs" Link="AppAdapters\JobSlots.cs" />
+		<Compile Include="..\Raven\Services\UiDispatcher.cs" Link="AppAdapters\UiDispatcher.cs" />
 		<Compile Include="..\Raven\ViewModels\AppActions.cs" Link="AppAdapters\AppActions.cs" />
 		<Compile Include="..\Raven\ViewModels\AppViewModel.cs" Link="AppAdapters\AppViewModel.cs" />
 		<Compile Include="..\Raven\ViewModels\BundlesViewModel.cs" Link="AppAdapters\BundlesViewModel.cs" />

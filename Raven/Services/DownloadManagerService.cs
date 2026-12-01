@@ -170,6 +170,26 @@ public sealed partial class DownloadManagerService : IDownloadRecordStore, IDisp
         SaveDownloadsThrottled(force: true);
     });
 
+    /// <summary>
+    /// Shows the rows of a handed-over pass's remaining apps as waiting rather than cancelled, until the
+    /// resumed pass takes them over. Call on the UI thread after <see cref="InitializeAsync"/>; nothing
+    /// is saved, since the resumed jobs save their own state.
+    /// </summary>
+    public void MarkResuming(IReadOnlyCollection<string> productIds)
+    {
+        EnsureLoaded();
+        lock (_lock)
+        {
+            foreach (var productId in productIds)
+            {
+                if (!_items.TryGetValue(productId, out var item) || item.IsActive)
+                    continue;
+                item.Status = DownloadStatus.Pending;
+                _downloads.Move(_downloads.IndexOf(item), ActiveSlot(item));
+            }
+        }
+    }
+
     public void SetRevision(DownloadItem item, string? revisionId)
     {
         if (string.IsNullOrWhiteSpace(revisionId))
@@ -228,6 +248,7 @@ public sealed partial class DownloadManagerService : IDownloadRecordStore, IDisp
             item.IgnoreDependencyFilter = request.IgnoreDependencyFilter;
             item.InstallDependenciesSeparately = request.Install.InstallDependenciesSeparately;
         }
+        ActiveJobsChanged?.Invoke(this, EventArgs.Empty);
         if (added) InsertRow(item);
         _dispatcher.RunOnUIThread(() =>
             {
@@ -238,6 +259,18 @@ public sealed partial class DownloadManagerService : IDownloadRecordStore, IDisp
         return item;
     }
 
+    /// <summary>
+    /// Claimed jobs, queued or running: what <see cref="CancelAll"/> stops. Local installs don't count; a
+    /// failed one keeps its claim through its error dialog.
+    /// </summary>
+    public int ActiveJobCount
+    {
+        get { lock (_lock) return _claims.Count; }
+    }
+
+    /// <summary>Raised, outside the lock, whenever <see cref="ActiveJobCount"/> changes.</summary>
+    public event EventHandler? ActiveJobsChanged;
+
     /// <summary>Protects local deployment, including retry prompts, from Reset's restart.</summary>
     public IDisposable? TryBeginLocalInstall()
     {
@@ -246,8 +279,8 @@ public sealed partial class DownloadManagerService : IDownloadRecordStore, IDisp
             if (_resetting)
                 return null;
             _localInstalls++;
-            return new LocalInstallClaim(this);
         }
+        return new LocalInstallClaim(this);
     }
 
     private sealed partial class LocalInstallClaim(DownloadManagerService owner) : IDisposable
@@ -256,16 +289,31 @@ public sealed partial class DownloadManagerService : IDownloadRecordStore, IDisp
         public void Dispose()
         {
             var current = Interlocked.Exchange(ref _owner, null);
-            if (current is not null)
-                lock (current._lock) current._localInstalls--;
+            if (current is null)
+                return;
+            lock (current._lock) current._localInstalls--;
         }
     }
 
     public void EndJob(string productId, CancellationTokenSource cts)
     {
         lock (_lock)
-            if (ReferenceEquals(_claims.GetValueOrDefault(productId), cts))
-                _claims.Remove(productId);
+        {
+            if (!ReferenceEquals(_claims.GetValueOrDefault(productId), cts))
+                return;
+            _claims.Remove(productId);
+        }
+        ActiveJobsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Cancels every claimed job, as if each were cancelled from Downloads.</summary>
+    public void CancelAll()
+    {
+        List<string> claimed;
+        lock (_lock)
+            claimed = [.. _claims.Keys];
+        foreach (var productId in claimed)
+            CancelDownload(productId);
     }
 
     public void CancelDownload(string productId) => _dispatcher.RunOnUIThread(() =>
@@ -437,10 +485,16 @@ public sealed partial class DownloadManagerService : IDownloadRecordStore, IDisp
         await _fileStore.SaveAsync(snapshot).ConfigureAwait(false);
     }
 
-    public void RemoveDownload(string productId) => _dispatcher.RunOnUIThread(() =>
+    /// <param name="keepIfClaimed">Leave the download alone when a job owns the product by the time
+    /// the removal runs, instead of cancelling that job.</param>
+    public void RemoveDownload(string productId, bool keepIfClaimed = false) => _dispatcher.RunOnUIThread(() =>
     {
         if (GetDownload(productId) is not { } item)
             return;
+        if (keepIfClaimed)
+            lock (_lock)
+                if (_claims.ContainsKey(productId))
+                    return;
         CancelDownload(productId);
         if (!DeleteDownloadedFiles(item))
             return;

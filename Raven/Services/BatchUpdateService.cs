@@ -10,18 +10,15 @@ namespace Raven.Services;
 
 /// <summary>
 /// Runs the Updates page's selected updates through <see cref="PackageJobRunner"/>, a few at a
-/// time, mirroring each job's DownloadItem state onto its <see cref="UpdateItem"/>.
+/// time through the shared <see cref="JobSlots"/>, mirroring each job's DownloadItem state onto
+/// its <see cref="UpdateItem"/>.
 /// </summary>
 public sealed partial class BatchUpdateService : IDisposable
 {
-    private const int MAX_CONCURRENT_UPDATES = 5;
-
     private readonly Lock _sessionGate = new();
-    private readonly SemaphoreSlim _slots = new(MAX_CONCURRENT_UPDATES);
-    private readonly Func<CancellationToken, Task<IAsyncDisposable>> _acquireLease;
+    private readonly JobSlots _slots;
     private readonly IUiDispatcher _dispatcher;
     private CancellationTokenSource? _sessionCts;
-    private Task<IAsyncDisposable>? _lease;
     private int _batchCount;
     public bool IsUpdating { get { lock (_sessionGate) return _batchCount > 0; } }
     public event EventHandler? SessionChanged;
@@ -30,17 +27,11 @@ public sealed partial class BatchUpdateService : IDisposable
     private readonly DownloadManagerService _downloads;
     private readonly ILogger<BatchUpdateService> _logger;
 
-    public BatchUpdateService(PackageJobRunner runner, DownloadManagerService downloads, ILogger<BatchUpdateService> logger, IUiDispatcher dispatcher, UpdateSessionLock sessionLock)
-        : this(runner, downloads, logger, dispatcher, sessionLock.AcquireAsync)
-    {
-    }
-
-    internal BatchUpdateService(PackageJobRunner runner, DownloadManagerService downloads, ILogger<BatchUpdateService> logger, IUiDispatcher dispatcher,
-        Func<CancellationToken, Task<IAsyncDisposable>> acquireLease)
+    public BatchUpdateService(PackageJobRunner runner, DownloadManagerService downloads, ILogger<BatchUpdateService> logger, IUiDispatcher dispatcher, JobSlots slots)
     {
         _runner = runner;
         _dispatcher = dispatcher;
-        _acquireLease = acquireLease;
+        _slots = slots;
         _downloads = downloads;
         _logger = logger;
     }
@@ -54,17 +45,11 @@ public sealed partial class BatchUpdateService : IDisposable
     )
     {
         CancellationTokenSource session;
-        Task<IAsyncDisposable> lease;
         lock (_sessionGate)
         {
             if (_batchCount++ == 0)
-            {
                 _sessionCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                try { _lease = _acquireLease(_sessionCts.Token); }
-                catch (Exception error) { _lease = Task.FromException<IAsyncDisposable>(error); }
-            }
             session = _sessionCts!;
-            lease = _lease!;
         }
         NotifySessionChanged();
         try
@@ -93,7 +78,7 @@ public sealed partial class BatchUpdateService : IDisposable
                     download.PublisherName = item.PublisherName;
                     unsubscribe = SubscribeToDownloadItem(item, download, attempt);
                 });
-                jobs.Add(ProcessItemAsync(item, download, request, itemCts, lease,
+                jobs.Add(ProcessItemAsync(item, download, request, itemCts,
                     () => unsubscribe(), completed =>
                     {
                         if (ReferenceEquals(completed.BatchAttempt, attempt))
@@ -110,7 +95,6 @@ public sealed partial class BatchUpdateService : IDisposable
                 if (--_batchCount == 0)
                 {
                     _sessionCts = null;
-                    _lease = null;
                     end = true;
                 }
             }
@@ -118,12 +102,7 @@ public sealed partial class BatchUpdateService : IDisposable
             {
                 if (end)
                 {
-                    try
-                    {
-                        await session.CancelAsync().ConfigureAwait(false);
-                        try { await using var held = await lease.ConfigureAwait(false); }
-                        catch (OperationCanceledException) when (session.IsCancellationRequested) { }
-                    }
+                    try { await session.CancelAsync().ConfigureAwait(false); }
                     finally { session.Dispose(); }
                 }
             }
@@ -136,7 +115,6 @@ public sealed partial class BatchUpdateService : IDisposable
     public void Dispose()
     {
         lock (_sessionGate) _sessionCts?.Cancel();
-        _slots.Dispose();
     }
 
     private async Task ProcessItemAsync(
@@ -144,18 +122,15 @@ public sealed partial class BatchUpdateService : IDisposable
         DownloadItem download,
         PackageJobRequest request,
         CancellationTokenSource itemCts,
-        Task<IAsyncDisposable> lease,
         Action unsubscribe,
         Action<UpdateItem> onItemCompleted
     )
     {
         var reporter = new DownloadItemJobReporter(_downloads, download, _dispatcher);
-        bool entered = false;
+        IDisposable? slot = null;
         try
         {
-            await lease.WaitAsync(itemCts.Token).ConfigureAwait(false);
-            await _slots.WaitAsync(itemCts.Token).ConfigureAwait(false);
-            entered = true;
+            slot = await _slots.EnterAsync(itemCts.Token).ConfigureAwait(false);
             var result = await Task.Run(() => _runner.RunAsync(request, reporter, itemCts.Token)).ConfigureAwait(false);
             if (result.Unexpected)
                 _logger.LogError(result.Error, "Update failed | ProductId={ProductId}", item.ProductId);
@@ -172,7 +147,7 @@ public sealed partial class BatchUpdateService : IDisposable
         }
         finally
         {
-            if (entered) _slots.Release();
+            slot?.Dispose();
             _downloads.EndJob(item.ProductId, itemCts);
             itemCts.Dispose();
             _dispatcher.RunOnUIThread(() => { unsubscribe(); onItemCompleted(item); });

@@ -2,13 +2,14 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
 using Raven.Contracts.Services;
+using Raven.Services;
 
 namespace Raven.ViewModels;
 
 public enum UpdateDialogState { Checking, UpToDate, Available, Downloading, Error, Managed, UnsupportedLocation }
 
 public sealed partial class UpdateDialogViewModel(
-    IAppUpdater updater, IAppLifetime lifetime, ILocalizer localizer, ISettingsStore settings,
+    IAppUpdater updater, IAppLifetime lifetime, BackgroundWork work, ILocalizer localizer, ISettingsStore settings,
     ILogger<UpdateDialogViewModel> logger) : ObservableObject, IDisposable
 {
     private CancellationTokenSource? _operation;
@@ -17,6 +18,7 @@ public sealed partial class UpdateDialogViewModel(
     private bool _cancelled;
     private bool _closed;
     private bool _preferenceLoaded;
+    private bool _workRunning;
     private bool _showingPreference;
     private bool _savedCheckOnStartup = true;
     private int _preferenceRevision;
@@ -26,7 +28,8 @@ public sealed partial class UpdateDialogViewModel(
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Title), nameof(Message), nameof(PrimaryText), nameof(CloseText),
-        nameof(IsBusy), nameof(IsDownloading), nameof(IsIndeterminate), nameof(CanAct), nameof(ShowReleasePage))]
+        nameof(IsBusy), nameof(IsDownloading), nameof(IsIndeterminate), nameof(CanAct), nameof(ShowReleasePage),
+        nameof(ShowWorkWarning))]
     [NotifyCanExecuteChangedFor(nameof(PrimaryActionCommand))]
     public partial UpdateDialogState State { get; private set; } = UpdateDialogState.UpToDate;
 
@@ -42,6 +45,9 @@ public sealed partial class UpdateDialogViewModel(
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ProgressText))]
     public partial int Progress { get; private set; }
 
+    /// <summary>Updating exits Raven, so the offer warns that running downloads and updates will be cancelled.</summary>
+    public bool ShowWorkWarning => _workRunning && State == UpdateDialogState.Available;
+    public string WorkWarning => localizer.Get("BackgroundWork_StopContent");
     public bool ShowReleasePage => State is UpdateDialogState.Managed or UpdateDialogState.UnsupportedLocation;
     public bool IsBusy => State is UpdateDialogState.Checking or UpdateDialogState.Downloading;
     public bool IsDownloading => State == UpdateDialogState.Downloading;
@@ -77,6 +83,9 @@ public sealed partial class UpdateDialogViewModel(
         _cancelled = false;
         _release = release;
         Progress = 0;
+        // Read when the dialog opens; the warning doesn't follow work that starts or ends while it is open.
+        _workRunning = work.IsBusy;
+        OnPropertyChanged(nameof(ShowWorkWarning));
         if (release is null)
             Completion = CheckAsync();
         else
@@ -189,6 +198,12 @@ public sealed partial class UpdateDialogViewModel(
         });
         try
         {
+            // The updater starts waiting for Raven to exit as soon as it is launched.
+            if (work.IsBusy)
+            {
+                await work.CancelAllAsync();
+                operation.Token.ThrowIfCancellationRequested();
+            }
             await updater.StartUpdateAsync(_release!, progress, operation.Token);
             await WaitForPreferenceSavesAsync();
             await lifetime.ExitAsync();

@@ -54,3 +54,22 @@ namespace Raven.Tests.AppAdapters
         public Task ResetToDefaultAsync() => Task.CompletedTask;
     }
 }
+
+namespace Raven.Tests.AppAdapters
+{
+    internal static class TestBackgroundWork
+    {
+        /// <summary>A real BackgroundWork over in-memory downloads whose pass host never runs a pass.</summary>
+        public static Raven.Services.BackgroundWork Create(TestUiDispatcher dispatcher, out Raven.Services.DownloadManagerService downloads)
+        {
+            downloads = new(dispatcher, new MemoryDownloadListStore(), MemoryDownloadListStore.DownloaderOptions,
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<Raven.Services.DownloadManagerService>.Instance,
+                TimeProvider.System, TestLocalizer.Instance);
+            var passes = new Raven.Services.AutoUpdatePassHost(null!, _ => { }, TestLocalizer.Instance, () => true,
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<Raven.Services.AutoUpdatePassHost>.Instance);
+            return new(downloads, passes, dispatcher);
+        }
+
+        public static Raven.Services.BackgroundWork Idle() => Create(new TestUiDispatcher(), out _);
+    }
+}

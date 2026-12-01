@@ -14,14 +14,15 @@ public sealed class AutoUpdateTextTests
         AutoUpdateOutcome outcome = AutoUpdateOutcome.Completed,
         string[]? updated = null,
         string[]? failed = null,
-        int uncheckedCount = 0) =>
-        new(Now, outcome, updated ?? [], failed ?? [], uncheckedCount);
+        int uncheckedCount = 0,
+        string[]? cancelled = null) =>
+        new(Now, outcome, updated ?? [], failed ?? [], uncheckedCount, cancelled ?? []);
 
     [Fact]
     public void Notification_WhenNothingChanged_IsNull()
     {
         Assert.Null(AutoUpdateText.Notification(Run(), Localizer));
-        Assert.Null(AutoUpdateText.Notification(Run(AutoUpdateOutcome.SkippedBusy), Localizer));
+        Assert.Null(AutoUpdateText.Notification(Run(AutoUpdateOutcome.SkippedMeteredConnection), Localizer));
     }
 
     [Fact]
@@ -70,11 +71,32 @@ public sealed class AutoUpdateTextTests
         Assert.Equal(["AutoUpdate_FailedApps(A, B, C)"], lines);
     }
 
+    [Fact]
+    public void DetailLines_ListsAppsTheUserCancelledLast()
+    {
+        var lines = AutoUpdateText.DetailLines(Run(updated: ["A"], failed: ["B"], cancelled: ["C"]), Localizer);
+
+        Assert.Equal(["AutoUpdate_UpdatedApps(A)", "AutoUpdate_FailedApps(B)", "AutoUpdate_CancelledApps(C)"], lines);
+    }
+
+    [Fact]
+    public void Notification_WhenTheUserOnlyCancelled_IsNull()
+    {
+        Assert.Null(AutoUpdateText.Notification(Run(cancelled: ["A"]), Localizer));
+    }
+
+    [Fact]
+    public void Result_CountsAppsTheUserCancelled()
+    {
+        var result = AutoUpdateText.Result(Run(updated: ["A"], cancelled: ["B", "C"]), Localizer);
+
+        Assert.Equal("AutoUpdate_ResultUpdated(1|0) · AutoUpdate_ResultCancelledCount(2)", result);
+    }
+
     [Theory]
     [InlineData(AutoUpdateOutcome.Completed, "AutoUpdate_ResultUpToDate")]
     [InlineData(AutoUpdateOutcome.SkippedMeteredConnection, "AutoUpdate_ResultSkippedMeteredConnection")]
     [InlineData(AutoUpdateOutcome.SkippedBatterySaver, "AutoUpdate_ResultSkippedBatterySaver")]
-    [InlineData(AutoUpdateOutcome.SkippedBusy, "AutoUpdate_ResultSkippedBusy")]
     [InlineData(AutoUpdateOutcome.CheckFailed, "AutoUpdate_ResultCheckFailed")]
     [InlineData(AutoUpdateOutcome.Cancelled, "AutoUpdate_ResultCancelled")]
     public void Result_DescribesEachOutcome(AutoUpdateOutcome outcome, string expected)

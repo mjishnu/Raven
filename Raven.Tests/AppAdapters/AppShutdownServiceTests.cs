@@ -35,7 +35,7 @@ public sealed class AppShutdownServiceTests
         var architecture = new ArchitectureSelectorService(settings);
         await architecture.InitializeAsync();
         var architectureModel = new ArchitectureSettingsViewModel(architecture, NullLogger<ArchitectureSettingsViewModel>.Instance);
-        using var dialog = new UpdateDialogViewModel(null!, null!, TestLocalizer.Instance, settings,
+        using var dialog = new UpdateDialogViewModel(null!, null!, TestBackgroundWork.Idle(), TestLocalizer.Instance, settings,
             NullLogger<UpdateDialogViewModel>.Instance);
         await dialog.PrepareAsync(new("v1", new Version(1, 0), new Version(1, 0), "", ""));
         var exited = false;
@@ -155,6 +155,22 @@ public sealed class AppShutdownServiceTests
         flush.SetResult();
         await Task.WhenAll(first, duplicate);
         Assert.Equal(1, exits);
+    }
+
+    [Fact]
+    public async Task Close_StopsPassesOnceBeforeTheFlush()
+    {
+        var flush = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var stops = 0;
+        var shutdown = new AppShutdownService(() => [], () => flush.Task, _ => { }, stopPasses: () => stops++);
+
+        var first = shutdown.RunAsync(() => { });
+        Assert.Equal(1, stops);
+        var joined = shutdown.RunAsync(() => { });
+        flush.SetResult();
+        await Task.WhenAll(first, joined);
+
+        Assert.Equal(1, stops);
     }
 
     [Fact]

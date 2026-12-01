@@ -34,7 +34,8 @@ public sealed partial class StorageSettingsViewModel(
             localizer.Get("Settings_ResetDialogCancel"),
             isDestructive: true
         );
-        if (!confirmed)
+        // Reset ends in a restart, which ends running downloads and updates.
+        if (!confirmed || !await dialogs.ConfirmStopWorkAsync())
             return;
 
         var resetStarted = false;

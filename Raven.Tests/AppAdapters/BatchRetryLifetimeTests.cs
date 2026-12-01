@@ -1,5 +1,4 @@
 using Microsoft.Extensions.Logging.Abstractions;
-using Raven.Core.Platform;
 using Raven.Models;
 using Raven.Services;
 using Raven.Tests.Jobs;
@@ -15,8 +14,7 @@ public sealed class BatchRetryLifetimeTests
         using var h = new Harness();
         using var dispatcher = new BatchCompletionDispatcher(() => h.Resolver.LastToken);
         using var manager = new DownloadManagerService(dispatcher, new MemoryDownloadListStore(), MemoryDownloadListStore.DownloaderOptions, NullLogger<DownloadManagerService>.Instance, TimeProvider.System, TestLocalizer.Instance);
-        using var service = new BatchUpdateService(h.Runner, manager, NullLogger<BatchUpdateService>.Instance, dispatcher,
-            new UpdateSessionLock(new RavenPaths(h.WorkDir, h.WorkDir), TimeProvider.System));
+        using var service = new BatchUpdateService(h.Runner, manager, NullLogger<BatchUpdateService>.Instance, dispatcher, new JobSlots());
         var model = new UpdatesViewModel(null!, new TestLocale(), null!, service, manager, dispatcher,
             NullLogger<UpdatesViewModel>.Instance, TestLocalizer.Instance);
         var row = new UpdateItem(TestLocalizer.Instance) { ProductId = Harness.ProductId, Title = "Contoso", IsSelected = true };

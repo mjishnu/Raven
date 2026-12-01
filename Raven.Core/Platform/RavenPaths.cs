@@ -19,8 +19,8 @@ public sealed class RavenPaths
         LocalSettingsFile = Path.Combine(ApplicationDataDirectory, "LocalSettings.json");
         DownloadsFile = Path.Combine(ApplicationDataDirectory, "Downloads.json");
         AutoUpdateHistoryFile = Path.Combine(ApplicationDataDirectory, "AutoUpdateHistory.json");
+        AutoUpdateHandoverFile = Path.Combine(ApplicationDataDirectory, "AutoUpdateHandover.json");
         DownloadsDirectory = Path.Combine(dataRoot, "Downloads");
-        AutoUpdateDownloadsDirectory = Path.Combine(dataRoot, "AutoUpdateDownloads");
         LogDirectory = Path.Combine(dataRoot, "Logs");
         CustomInstallWorkDirectory = Path.Combine(tempRoot, "custom-install");
     }
@@ -34,16 +34,14 @@ public sealed class RavenPaths
 
     public string DownloadsFile { get; }
 
-    /// <summary>The summaries of recent background update runs, written only by the background process.</summary>
+    /// <summary>The summaries of recent background update runs, written only by the owner process.</summary>
     public string AutoUpdateHistoryFile { get; }
 
-    public string UpdateSessionLockFile => Path.Combine(ApplicationDataDirectory, "update-session.lock");
+    /// <summary>What a headless pass left for the UI owner that took over from it.</summary>
+    public string AutoUpdateHandoverFile { get; }
 
     /// <summary>The default root for downloaded packages (one folder per app).</summary>
     public string DownloadsDirectory { get; }
-
-    /// <summary>Where background updates download packages; emptied around each run.</summary>
-    public string AutoUpdateDownloadsDirectory { get; }
 
     public string LogDirectory { get; }
 

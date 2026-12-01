@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using Microsoft.Extensions.Logging.Abstractions;
+using Raven.Core.AutoUpdate;
 using Raven.Core.Jobs;
 using Raven.Tests.Jobs;
 using Raven.Models;
@@ -10,55 +11,6 @@ namespace Raven.Tests.AppAdapters;
 
 public sealed class BatchUpdateServiceTests : IDisposable
 {
-    [Fact]
-    public async Task SynchronousLeaseAcquisitionFailure_FinalizesSession()
-    {
-        using var service = new BatchUpdateService(_h.Runner, _downloads,
-            NullLogger<BatchUpdateService>.Instance, _dispatcher, _ => throw new IOException("Lease setup failed"));
-        var states = new List<bool>();
-        service.SessionChanged += (_, _) => states.Add(service.IsUpdating);
-        Task batch = Task.CompletedTask;
-        _dispatcher.Execute(() => batch = service.UpdateAppsAsync([_update],
-            TestContext.Current.CancellationToken, _ => { }, Market.US, Lang.en));
-        await Assert.ThrowsAsync<IOException>(() => batch);
-        _dispatcher.Drain();
-        Assert.False(service.IsUpdating);
-        Assert.Equal([true, false], states);
-    }
-
-    [Fact]
-    public async Task LeaseDisposalFailure_PublishesFinalStateAndAllowsAnotherSession()
-    {
-        var lease = new FailingLease();
-        using var service = new BatchUpdateService(_h.Runner, _downloads,
-            NullLogger<BatchUpdateService>.Instance, _dispatcher, _ => Task.FromResult<IAsyncDisposable>(lease));
-        var states = new List<bool>();
-        service.SessionChanged += (_, _) => states.Add(service.IsUpdating);
-        for (var attempt = 0; attempt < 2; attempt++)
-        {
-            Task batch = Task.CompletedTask;
-            _dispatcher.Execute(() => batch = service.UpdateAppsAsync([_update],
-                TestContext.Current.CancellationToken, _ => { }, Market.US, Lang.en));
-            var error = await Assert.ThrowsAsync<IOException>(() => batch);
-            Assert.Equal("Lease disposal failed", error.Message);
-            _dispatcher.Drain();
-            Assert.False(service.IsUpdating);
-            Assert.Equal((attempt + 1) * 2, states.Count);
-            Assert.Equal([true, false], states.TakeLast(2));
-            Assert.Equal(attempt + 1, lease.Disposals);
-        }
-    }
-
-    private sealed class FailingLease : IAsyncDisposable
-    {
-        public int Disposals { get; private set; }
-        public ValueTask DisposeAsync()
-        {
-            Disposals++;
-            return ValueTask.FromException(new IOException("Lease disposal failed"));
-        }
-    }
-
     private readonly Harness _h = new();
     private readonly TestUiDispatcher _dispatcher = new();
     private readonly DownloadManagerService _downloads;
@@ -94,15 +46,17 @@ public sealed class BatchUpdateServiceTests : IDisposable
         new BatchUpdateService(
             _h.Runner,
             _downloads,
-            NullLogger<BatchUpdateService>.Instance, _dispatcher, new UpdateSessionLock(new Raven.Core.Platform.RavenPaths(_h.WorkDir, _h.WorkDir), TimeProvider.System)
+            NullLogger<BatchUpdateService>.Instance, _dispatcher, new JobSlots()
         ).UpdateAppsAsync(items ?? [_update], TestContext.Current.CancellationToken, onCompleted, Market.US, Lang.en);
 
     [Fact]
     public async Task QueuedApp_IsActiveAndHasNoPlaceholderProduct_BeforeASlotOpens()
     {
-        var sessionLock = new UpdateSessionLock(new Raven.Core.Platform.RavenPaths(_h.WorkDir, _h.WorkDir), TimeProvider.System);
-        await using var held = await sessionLock.AcquireAsync(TestContext.Current.CancellationToken);
-        using var service = new BatchUpdateService(_h.Runner, _downloads, NullLogger<BatchUpdateService>.Instance, _dispatcher, sessionLock);
+        var slots = new JobSlots();
+        var held = new List<IDisposable>();
+        for (var i = 0; i < JobSlots.Max; i++)
+            held.Add(await slots.EnterAsync(TestContext.Current.CancellationToken));
+        using var service = new BatchUpdateService(_h.Runner, _downloads, NullLogger<BatchUpdateService>.Instance, _dispatcher, slots);
         using var cancel = new CancellationTokenSource();
         var queued = new UpdateItem(TestLocalizer.Instance) { ProductId = "queued", Title = "Queued" };
         var batch = service.UpdateAppsAsync([queued], cancel.Token, _ => { }, Market.US, Lang.en);
@@ -120,6 +74,7 @@ public sealed class BatchUpdateServiceTests : IDisposable
             cancel.Cancel();
             try { await batch; } catch (OperationCanceledException) { }
             _dispatcher.Drain();
+            held.ForEach(slot => slot.Dispose());
         }
     }
 
@@ -149,10 +104,9 @@ public sealed class BatchUpdateServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task JoinedBatches_HoldOneLeaseUntilBothFinish()
+    public async Task JoinedBatches_StayUpdatingUntilBothFinish()
     {
-        var sessionLock = new UpdateSessionLock(new Raven.Core.Platform.RavenPaths(_h.WorkDir, _h.WorkDir), TimeProvider.System);
-        using var service = new BatchUpdateService(_h.Runner, _downloads, NullLogger<BatchUpdateService>.Instance, _dispatcher, sessionLock);
+        using var service = new BatchUpdateService(_h.Runner, _downloads, NullLogger<BatchUpdateService>.Instance, _dispatcher, new JobSlots());
         using var firstGate = new ManualResetEventSlim();
         using var secondGate = new ManualResetEventSlim();
         var firstEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -168,30 +122,61 @@ public sealed class BatchUpdateServiceTests : IDisposable
         var one = service.UpdateAppsAsync([_update], TestContext.Current.CancellationToken, _ => { }, Market.US, Lang.en);
         await firstEntered.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         var two = service.UpdateAppsAsync([new UpdateItem(TestLocalizer.Instance){ ProductId = "joining", Title = "Joining" }], TestContext.Current.CancellationToken, _ => { }, Market.US, Lang.en);
-        using var waiting = new CancellationTokenSource();
-        Task<IAsyncDisposable>? outsider = null;
         try
         {
-            await Task.WhenAll(firstEntered.Task, secondEntered.Task).WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
-            outsider = sessionLock.AcquireAsync(waiting.Token);
-            Assert.False(outsider.IsCompleted);
+            await secondEntered.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
             firstGate.Set();
             await one;
             Assert.True(service.IsUpdating);
-            Assert.False(outsider.IsCompleted);
         }
         finally
         {
             firstGate.Set(); secondGate.Set();
             await Task.WhenAll(one, two);
-            waiting.Cancel();
-            if (outsider is not null)
-            {
-                try { await using var lease = await outsider; }
-                catch (OperationCanceledException) { }
-            }
         }
         Assert.False(service.IsUpdating);
+    }
+
+    [Fact]
+    public async Task Batch_AndAutoUpdate_ShareFiveSlots()
+    {
+        var slots = new JobSlots();
+        using var service = new BatchUpdateService(_h.Runner, _downloads, NullLogger<BatchUpdateService>.Instance, _dispatcher, slots);
+        var jobs = new AutoUpdateJobs(_downloads, _h.Runner, slots, _dispatcher, NullLogger<AutoUpdateJobs>.Instance);
+        using var gate = new ManualResetEventSlim();
+        var allEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var count = 0;
+        _h.Resolver.OnResolve = () =>
+        {
+            var current = Interlocked.Increment(ref count);
+            if (current > JobSlots.Max) return;
+            if (current == JobSlots.Max) allEntered.SetResult();
+            gate.Wait(TestContext.Current.CancellationToken);
+        };
+        var rows = Enumerable.Range(0, JobSlots.Max).Select(i =>
+            new UpdateItem(TestLocalizer.Instance) { ProductId = "running-" + i, Title = "Running" }).ToList();
+        var batch = service.UpdateAppsAsync(rows, TestContext.Current.CancellationToken, _ => { }, Market.US, Lang.en);
+        Task<AutoUpdateJobResult>? auto = null;
+        try
+        {
+            await allEntered.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+            auto = jobs.RunAsync(new(Harness.ProductId, InstallerType.Packaged, Market.US, Lang.en, Title: "Contoso App"),
+                TestContext.Current.CancellationToken);
+            await Task.Delay(200, TestContext.Current.CancellationToken);
+            Assert.False(auto.IsCompleted);
+            Assert.DoesNotContain(Harness.ProductId, _h.Resolver.Products);
+
+            gate.Set();
+            var result = await auto.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+            Assert.Equal(PackageJobOutcome.Completed, result.Job?.Outcome);
+        }
+        finally
+        {
+            gate.Set();
+            await batch;
+            if (auto is not null) await auto;
+            _dispatcher.Drain();
+        }
     }
 
     [Fact]

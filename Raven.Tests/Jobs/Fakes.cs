@@ -75,6 +75,10 @@ internal sealed class FakeDownloader(IDownloadRecordStore records, string workDi
     public bool WasCalled { get; private set; }
     public string DependenciesDirectory => Path.Combine(workDir, "Dependencies");
 
+    // Concurrent jobs must not write the same files: the default product keeps the shared layout, others get their own folder.
+    private string DirectoryOf(string productId) =>
+        productId == Harness.ProductId ? workDir : Path.Combine(workDir, productId);
+
     public Task<PackageDownloadResult> DownloadAsync(
         FileEntry entry,
         DownloadRecordSnapshot record,
@@ -87,21 +91,23 @@ internal sealed class FakeDownloader(IDownloadRecordStore records, string workDi
             throw Throw;
 
         var productId = record.ProductId;
-        var mainPath = Path.Combine(workDir, entry.FileName);
+        var jobDir = DirectoryOf(productId);
+        var depsDir = Path.Combine(jobDir, "Dependencies");
+        var mainPath = Path.Combine(jobDir, entry.FileName);
         records.DownloadStarted(
             productId,
-            workDir,
-            entry.Dependencies.Select(d => Path.Combine(DependenciesDirectory, d.FileName)).Append(mainPath)
+            jobDir,
+            entry.Dependencies.Select(d => Path.Combine(depsDir, d.FileName)).Append(mainPath)
                 .ToHashSet(StringComparer.OrdinalIgnoreCase));
 
         var depPaths = new List<string>();
         string? mainPackagePath = null;
         if (Outcome == PackageDownloadOutcome.Completed)
         {
-            Directory.CreateDirectory(DependenciesDirectory);
+            Directory.CreateDirectory(depsDir);
             foreach (var dep in entry.Dependencies)
             {
-                var path = Path.Combine(DependenciesDirectory, dep.FileName);
+                var path = Path.Combine(depsDir, dep.FileName);
                 File.WriteAllText(path, "dep");
                 records.FileVerified(productId, path, "hash", isMainPackage: false);
                 depPaths.Add(path);
@@ -115,7 +121,7 @@ internal sealed class FakeDownloader(IDownloadRecordStore records, string workDi
             mainPackagePath = mainPath;
         }
 
-        return Task.FromResult(new PackageDownloadResult(Outcome, workDir, DependenciesDirectory, depPaths, mainPackagePath, Error));
+        return Task.FromResult(new PackageDownloadResult(Outcome, jobDir, depsDir, depPaths, mainPackagePath, Error));
     }
 }
 
@@ -167,7 +173,8 @@ internal sealed class MemoryRecordStore : IDownloadRecordStore
         public string? DownloadPath { get; set; }
     }
 
-    private readonly Dictionary<string, Record> _records = [];
+    // Concurrent jobs add records for different products; each product's record is touched by one job at a time.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, Record> _records = [];
 
     public void Add(string productId, string title, InstallerType installerType, string? pfn) =>
         _records[productId] = new Record { Title = title, InstallerType = installerType, PackageFamilyName = pfn };

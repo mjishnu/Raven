@@ -17,6 +17,10 @@
         <shared:AnimatedEllipsis x:Name="StatusMessage"
             Text="{x:Bind ViewModel.Message, Mode=OneWay}"
             IsActive="{x:Bind ViewModel.IsBusy, Mode=OneWay}" />
+        <InfoBar x:Name="WorkWarningInfoBar" Severity="Warning" IsClosable="False"
+            IsOpen="{x:Bind ViewModel.ShowWorkWarning, Mode=OneWay}"
+            Visibility="{x:Bind ViewModel.ShowWorkWarning, Mode=OneWay}"
+            Message="{x:Bind ViewModel.WorkWarning}" />
         <HyperlinkButton x:Uid="Settings_UpdaterReleasePage"
             NavigateUri="https://github.com/mjishnu/raven/releases/latest"
             Visibility="{x:Bind ViewModel.ShowReleasePage, Mode=OneWay}" />

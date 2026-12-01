@@ -93,6 +93,8 @@
                   IsChecked="{x:Bind ViewModel.AutoUpdate.SkipOnMeteredConnection, Mode=TwoWay}" />
               <CheckBox x:Name="AutoUpdateSkipBatterySaver" x:Uid="Settings_AutoUpdateSkipBatterySaver"
                   IsChecked="{x:Bind ViewModel.AutoUpdate.SkipOnBatterySaver, Mode=TwoWay}" />
+              <CheckBox x:Name="AutoUpdateDeleteAfterUpdate" x:Uid="Settings_AutoUpdateDeleteAfterUpdate"
+                  IsChecked="{x:Bind ViewModel.AutoUpdate.DeleteAfterUpdate, Mode=TwoWay}" />
             </StackPanel>
             <TextBlock Style="{StaticResource SettingsDescriptionStyle}" Text="{x:Bind ViewModel.AutoUpdate.LastRunText, Mode=OneWay}" />
             <Expander x:Name="AutoUpdateAppsExpander" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"

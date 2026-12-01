@@ -127,6 +127,8 @@ public class StartupTasksTests
             Task.FromResult<PackageVersionTarget?>(null);
         public Task ShowMessageAsync(string title, string message) { Messages++; return Task.CompletedTask; }
         public Task ShowInstallErrorAsync(Exception error) => Task.CompletedTask;
+        public Task<CloseChoice> AskCloseWhileBusyAsync() => Task.FromResult(CloseChoice.Stay);
+        public Task<bool> ConfirmStopWorkAsync() => Task.FromResult(true);
         public Task<bool> AskDownloadRetryAsync(Exception error) => Task.FromResult(false);
         public Task<PackageInstallOptions?> AskInstallRetryAsync(Exception error, PackageInstallOptions current) => Task.FromResult<PackageInstallOptions?>(null);
     }

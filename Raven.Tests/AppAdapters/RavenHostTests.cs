@@ -1,12 +1,15 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
+using Microsoft.UI.Dispatching;
+using Raven.Contracts.Services;
 using Raven.Core.AutoUpdate;
 using Raven.Core.Jobs;
 using Raven.Core.Packages;
 using Raven.Core.Platform;
 using Raven.Tests.Jobs;
 using Raven.Hosting;
+using Raven.Services;
 
 namespace Raven.Tests.AppAdapters;
 
@@ -54,24 +57,38 @@ public class RavenHostTests
     }
 
     [Fact]
-    public async Task HeadlessRegistrations_UseReadOnlySettingsAndTheirOwnDownloadsFolder()
+    public async Task Headless_ResolvesOwnerServices()
     {
+        var controller = DispatcherQueueController.CreateOnDedicatedThread();
         var root = Path.Combine(Path.GetTempPath(), "raven-host-tests-" + Guid.NewGuid().ToString("N"));
         var paths = new RavenPaths(root, root);
-        var builder = RavenHost.CreateBuilder(paths, SettingsAccess.ReadOnly);
-        builder.Services.AddRavenHeadless(paths);
-        builder.Services.AddSingleton<ILanguageOverride, Settings.RecordingLanguageOverride>();
-        builder.Services.AddSingleton<IPackageRegistrationState, Updates.FakeRegistrationState>();
-        using var host = builder.Build();
+        try
+        {
+            var builder = RavenHost.CreateBuilder(paths, SettingsAccess.ReadOnly);
+            builder.Services.AddRavenOwner(new UiDispatcher(controller.DispatcherQueue), paths);
+            builder.Services.AddSingleton<ILanguageOverride, Settings.RecordingLanguageOverride>();
+            builder.Services.AddSingleton<IPackageRegistrationState, Updates.FakeRegistrationState>();
+            builder.Services.AddSingleton<ILocalizer>(TestLocalizer.Instance);
+            // ValidateOnBuild resolves every registration's dependencies here.
+            using var host = builder.Build();
 
-        Assert.IsType<AutoUpdateRunner>(host.Services.GetRequiredService<AutoUpdateRunner>());
-        Assert.IsType<InMemoryDownloadRecordStore>(host.Services.GetRequiredService<IDownloadRecordStore>());
-        Assert.Equal(
-            paths.AutoUpdateDownloadsDirectory,
-            host.Services.GetRequiredService<IOptions<PackageDownloaderOptions>>().Value.DownloadsRoot);
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            host.Services.GetRequiredService<ISettingsStore>().SetAsync(RavenSettings.Theme, "Dark"));
-        Assert.False(Directory.Exists(root));
+            var downloads = host.Services.GetRequiredService<DownloadManagerService>();
+            Assert.Same(downloads, host.Services.GetRequiredService<IDownloadRecordStore>());
+            Assert.IsType<AutoUpdateJobs>(host.Services.GetRequiredService<IAutoUpdateJobs>());
+            Assert.IsType<AutoUpdateRunner>(host.Services.GetRequiredService<AutoUpdateRunner>());
+            Assert.Equal(
+                paths.DownloadsDirectory,
+                host.Services.GetRequiredService<IOptions<PackageDownloaderOptions>>().Value.DownloadsRoot);
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                host.Services.GetRequiredService<ISettingsStore>().SetAsync(RavenSettings.Theme, "Dark"));
+            Assert.False(Directory.Exists(root));
+        }
+        finally
+        {
+            await controller.ShutdownQueueAsync();
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+        }
     }
 
     private static void AddPlatformBoundaries(IServiceCollection services)

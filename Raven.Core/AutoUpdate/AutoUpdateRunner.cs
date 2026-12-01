@@ -11,24 +11,25 @@ using StoreListings.Library;
 namespace Raven.Core.AutoUpdate;
 
 /// <summary>
-/// One unattended background update pass, as the scheduled task runs it: skip when the device is in
-/// a state the user asked to wait out, take the update-session lease, check for updates, install them
-/// without closing running apps (their new version registers when they next start), then record the
-/// run in <c>AutoUpdateHistory.json</c>. It only reads settings and never throws for a cancel.
+/// One unattended update pass, as the owner process runs it: skip when the device is in a state the
+/// user asked to wait out, check for updates, install them through the owner's shared jobs without
+/// closing running apps (their new version registers when they next start), then record the run in
+/// <c>AutoUpdateHistory.json</c>. A pass handed over to a UI owner leaves what is left in
+/// <c>AutoUpdateHandover.json</c> instead, for <see cref="ResumeAsync"/>. It only reads settings and
+/// never throws for a cancel.
 /// </summary>
 public sealed partial class AutoUpdateRunner
 {
-    private const int MaxConcurrentJobs = 2;
+    private const int MaxConcurrentJobs = 5;
     private const int HistoryLimit = 20;
 
     private readonly ISettingsStore _settings;
     private readonly ILocaleService _locale;
     private readonly IDeviceConditions _conditions;
-    private readonly Func<CancellationToken, Task<IAsyncDisposable>> _acquireLease;
     private readonly Func<Market, Lang, CancellationToken, Task<UpdateCheckResult>> _checkForUpdates;
-    private readonly Func<PackageJobRequest, CancellationToken, Task<PackageJobResult>> _runJob;
+    private readonly IAutoUpdateJobs _jobs;
+    private readonly AutoUpdateHandoverStore _handovers;
     private readonly Func<IPersistentListStore<AutoUpdateRunSummary>> _historyStoreFactory;
-    private readonly RavenPaths _paths;
     private readonly TimeProvider _time;
     private readonly ILogger<AutoUpdateRunner> _logger;
 
@@ -36,9 +37,9 @@ public sealed partial class AutoUpdateRunner
         ISettingsStore settings,
         ILocaleService locale,
         IDeviceConditions conditions,
-        UpdateSessionLock sessionLock,
         UpdateChecker checker,
-        PackageJobRunner jobs,
+        IAutoUpdateJobs jobs,
+        AutoUpdateHandoverStore handovers,
         RavenPaths paths,
         TimeProvider time,
         ILogger<AutoUpdateRunner> logger)
@@ -46,11 +47,10 @@ public sealed partial class AutoUpdateRunner
             settings,
             locale,
             conditions,
-            sessionLock.AcquireAsync,
             (market, language, ct) => checker.CheckForUpdatesAsync(null, ct, market, language),
-            (request, ct) => jobs.RunAsync(request, SilentReporter.Instance, ct),
+            jobs,
+            handovers,
             () => new PersistentListStore<AutoUpdateRunSummary>(paths.AutoUpdateHistoryFile, AutoUpdateRunSummary.JsonTypeInfo),
-            paths,
             time,
             logger)
     {
@@ -60,31 +60,31 @@ public sealed partial class AutoUpdateRunner
         ISettingsStore settings,
         ILocaleService locale,
         IDeviceConditions conditions,
-        Func<CancellationToken, Task<IAsyncDisposable>> acquireLease,
         Func<Market, Lang, CancellationToken, Task<UpdateCheckResult>> checkForUpdates,
-        Func<PackageJobRequest, CancellationToken, Task<PackageJobResult>> runJob,
+        IAutoUpdateJobs jobs,
+        AutoUpdateHandoverStore handovers,
         Func<IPersistentListStore<AutoUpdateRunSummary>> historyStoreFactory,
-        RavenPaths paths,
         TimeProvider time,
         ILogger<AutoUpdateRunner> logger)
     {
         _settings = settings;
         _locale = locale;
         _conditions = conditions;
-        _acquireLease = acquireLease;
         _checkForUpdates = checkForUpdates;
-        _runJob = runJob;
+        _jobs = jobs;
+        _handovers = handovers;
         _historyStoreFactory = historyStoreFactory;
-        _paths = paths;
         _time = time;
         _logger = logger;
     }
 
-    /// <summary>How long to wait for another update session to end before skipping the run.</summary>
-    internal TimeSpan LeaseTimeout { get; set; } = TimeSpan.FromMinutes(10);
-
+    /// <param name="cancellationToken">Cancels the pass, which is then recorded as cancelled.</param>
+    /// <param name="handover">
+    /// Hands the pass to a UI owner: what is left is saved for <see cref="ResumeAsync"/>, nothing is
+    /// recorded, and the outcome is <see cref="AutoUpdateOutcome.HandedOver"/>. A cancel of the pass wins.
+    /// </param>
     /// <returns>Null when automatic updates are off; nothing is recorded then.</returns>
-    public async Task<AutoUpdateRunSummary?> RunOnceAsync(CancellationToken cancellationToken)
+    public async Task<AutoUpdateRunSummary?> RunOnceAsync(CancellationToken cancellationToken, CancellationToken handover = default)
     {
         var preferences = await _settings.GetAsync(RavenSettings.AutoUpdate).ConfigureAwait(false);
         if (!preferences.Enabled)
@@ -93,57 +93,51 @@ public sealed partial class AutoUpdateRunner
             return null;
         }
 
-        var run = await RunGuardedAsync(preferences, cancellationToken).ConfigureAwait(false);
+        RunResult run;
+        if (preferences.SkipOnMeteredConnection && _conditions.IsOnMeteredConnection())
+        {
+            run = new(AutoUpdateOutcome.SkippedMeteredConnection);
+        }
+        else if (preferences.SkipOnBatterySaver && _conditions.IsBatterySaverOn())
+        {
+            run = new(AutoUpdateOutcome.SkippedBatterySaver);
+        }
+        else
+        {
+            using var pass = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, handover);
+            run = await CheckAndInstallAsync(preferences, pass.Token).ConfigureAwait(false);
+            // Only a pass the handover cut off is handed over; one that had already ended is recorded.
+            if (run.Outcome == AutoUpdateOutcome.Cancelled
+                && handover.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+                return await HandOverAsync(run).ConfigureAwait(false);
+        }
+
         return await FinishAsync(run).ConfigureAwait(false);
     }
 
-    private async Task<RunResult> RunGuardedAsync(AutoUpdateSettings preferences, CancellationToken cancellationToken)
+    /// <summary>
+    /// Finishes a pass a headless owner handed over: no device conditions and no update check, only
+    /// the apps it left. The one recorded entry merges what the headless part did.
+    /// </summary>
+    public async Task<AutoUpdateRunSummary> ResumeAsync(AutoUpdateHandover handover, CancellationToken cancellationToken)
     {
-        if (preferences.SkipOnMeteredConnection && _conditions.IsOnMeteredConnection())
-            return new(AutoUpdateOutcome.SkippedMeteredConnection);
-        if (preferences.SkipOnBatterySaver && _conditions.IsBatterySaverOn())
-            return new(AutoUpdateOutcome.SkippedBatterySaver);
-
-        IAsyncDisposable lease;
-        try
+        var preferences = await _settings.GetAsync(RavenSettings.AutoUpdate).ConfigureAwait(false);
+        var resumed = await InstallAllAsync(handover.Remaining, preferences, cancellationToken).ConfigureAwait(false);
+        return await FinishAsync(resumed with
         {
-            lease = await AcquireLeaseAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-            // Without the caller's cancel, the wait timed out: another update session holds the lease.
-            return new(cancellationToken.IsCancellationRequested ? AutoUpdateOutcome.Cancelled : AutoUpdateOutcome.SkippedBusy);
-        }
-
-        try
-        {
-            // Leftovers of a run that was killed. Only the lease holder may touch the folder.
-            DeleteDownloads();
-            return await CheckAndInstallAsync(preferences, cancellationToken).ConfigureAwait(false);
-        }
-        finally
-        {
-            DeleteDownloads();
-            await lease.DisposeAsync().ConfigureAwait(false);
-        }
-    }
-
-    private async Task<IAsyncDisposable> AcquireLeaseAsync(CancellationToken cancellationToken)
-    {
-        using var timeout = new CancellationTokenSource(LeaseTimeout, _time);
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
-        return await _acquireLease(linked.Token).ConfigureAwait(false);
+            Updated = (string[])[.. handover.Updated, .. resumed.Updated],
+            Failed = (string[])[.. handover.Failed, .. resumed.Failed],
+            Cancelled = (string[])[.. handover.Cancelled, .. resumed.Cancelled],
+            UncheckedCount = handover.UncheckedCount,
+        }).ConfigureAwait(false);
     }
 
     private async Task<RunResult> CheckAndInstallAsync(AutoUpdateSettings preferences, CancellationToken cancellationToken)
     {
-        var market = _locale.Market;
-        var language = _locale.Language;
-
         UpdateCheckResult check;
         try
         {
-            check = await _checkForUpdates(market, language, cancellationToken).ConfigureAwait(false);
+            check = await _checkForUpdates(_locale.Market, _locale.Language, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -164,8 +158,22 @@ public sealed partial class AutoUpdateRunner
             .Where(u => !u.IsRegistrationPending && !preferences.IsExcluded(u.PackageFamilyName))
             .ToList();
 
-        // Each job writes only its own slot, so two at once need no lock. Jobs a cancel kept from
-        // starting stay NotRun.
+        var run = await InstallAllAsync(candidates, preferences, cancellationToken).ConfigureAwait(false);
+        return run with { UncheckedCount = check.FailedCount };
+    }
+
+    private async Task<RunResult> InstallAllAsync(
+        IReadOnlyList<AvailableUpdate> candidates, AutoUpdateSettings preferences, CancellationToken cancellationToken)
+    {
+        // Nothing to do: the pass is complete even if a cancel arrives now.
+        if (candidates.Count == 0)
+            return new(AutoUpdateOutcome.Completed);
+
+        var market = _locale.Market;
+        var language = _locale.Language;
+
+        // Each job writes only its own slot, so parallel jobs need no lock. Jobs a cancel of the pass
+        // kept from starting stay NotRun.
         var verdicts = new JobVerdict[candidates.Count];
         var cancelled = false;
         try
@@ -173,7 +181,7 @@ public sealed partial class AutoUpdateRunner
             await Parallel.ForEachAsync(
                 Enumerable.Range(0, candidates.Count),
                 new ParallelOptions { MaxDegreeOfParallelism = MaxConcurrentJobs, CancellationToken = cancellationToken },
-                async (index, ct) => verdicts[index] = await InstallAsync(candidates[index], market, language, ct).ConfigureAwait(false))
+                async (index, ct) => verdicts[index] = await InstallAsync(candidates[index], preferences, market, language, ct).ConfigureAwait(false))
                 .ConfigureAwait(false);
         }
         catch (OperationCanceledException)
@@ -183,6 +191,8 @@ public sealed partial class AutoUpdateRunner
 
         List<string> updated = [];
         List<string> failed = [];
+        List<string> cancelledByUser = [];
+        List<AvailableUpdate> remaining = [];
         for (var i = 0; i < candidates.Count; i++)
         {
             switch (verdicts[i])
@@ -193,16 +203,25 @@ public sealed partial class AutoUpdateRunner
                 case JobVerdict.Failed:
                     failed.Add(candidates[i].Title);
                     break;
+                // Concluded for this pass, so not left for a resume; the next pass checks it afresh.
+                case JobVerdict.CancelledByUser:
+                    cancelledByUser.Add(candidates[i].Title);
+                    break;
+                case JobVerdict.NotRun:
+                    remaining.Add(candidates[i]);
+                    break;
                 case JobVerdict.Cancelled:
                     cancelled = true;
+                    remaining.Add(candidates[i]);
                     break;
             }
         }
 
-        return new(cancelled ? AutoUpdateOutcome.Cancelled : AutoUpdateOutcome.Completed, updated, failed, check.FailedCount);
+        return new(cancelled ? AutoUpdateOutcome.Cancelled : AutoUpdateOutcome.Completed, updated, failed, cancelledByUser, 0, remaining);
     }
 
-    private async Task<JobVerdict> InstallAsync(AvailableUpdate update, Market market, Lang language, CancellationToken cancellationToken)
+    private async Task<JobVerdict> InstallAsync(
+        AvailableUpdate update, AutoUpdateSettings preferences, Market market, Lang language, CancellationToken cancellationToken)
     {
         // Never close a running app: its update is staged and registers when the app next starts.
         var request = new PackageJobRequest(
@@ -214,25 +233,45 @@ public sealed partial class AutoUpdateRunner
             ArchRid: update.InstalledArchRid,
             Title: update.Title,
             PackageFamilyName: update.PackageFamilyName);
-        var result = await _runJob(request, cancellationToken).ConfigureAwait(false);
+        var result = await _jobs.RunAsync(request, cancellationToken).ConfigureAwait(false);
+        var verdict = Judge(update, result, cancellationToken);
 
-        switch (result.Outcome)
+        if (preferences.DeleteAfterUpdate && verdict is JobVerdict.Updated or JobVerdict.AlreadyCurrent)
+            _jobs.Discard(update.ProductId);
+        return verdict;
+    }
+
+    private JobVerdict Judge(AvailableUpdate update, AutoUpdateJobResult job, CancellationToken cancellationToken)
+    {
+        if (job.CancelledByUser)
         {
-            case PackageJobOutcome.Completed:
+            LogAppCancelledByUser(update.Title);
+            return JobVerdict.CancelledByUser;
+        }
+
+        var result = job.Job;
+        switch (result)
+        {
+            // Another job, a manual one say, owns the app: the pass leaves it alone.
+            case null:
+                LogAppClaimedElsewhere(update.Title);
+                return JobVerdict.NotRun;
+
+            case { Outcome: PackageJobOutcome.Completed }:
                 LogAppUpdated(update.Title, result.IsRegistrationDeferred);
                 return JobVerdict.Updated;
 
             // 0x80073D06: the same or a newer version got installed since the check.
-            case PackageJobOutcome.Failed when result.Stage == PackageJobStage.Install && DeploymentErrors.IsForceInstallable(result.Error):
+            case { Outcome: PackageJobOutcome.Failed, Stage: PackageJobStage.Install } when DeploymentErrors.IsForceInstallable(result.Error):
                 LogAlreadyCurrent(update.Title);
                 return JobVerdict.AlreadyCurrent;
 
-            case PackageJobOutcome.Failed:
+            case { Outcome: PackageJobOutcome.Failed }:
                 LogAppUpdateFailed(result.Error, update.Title, result.Stage, result.ResolveFailure);
                 return JobVerdict.Failed;
 
             // A job also ends Cancelled when a request inside it timed out; only a cancel of the run counts.
-            case PackageJobOutcome.Cancelled when cancellationToken.IsCancellationRequested:
+            case { Outcome: PackageJobOutcome.Cancelled } when cancellationToken.IsCancellationRequested:
                 return JobVerdict.Cancelled;
 
             default:
@@ -241,45 +280,43 @@ public sealed partial class AutoUpdateRunner
         }
     }
 
-    /// <summary>Deletes the background downloads folder and nothing else; a failure is only logged.</summary>
-    private void DeleteDownloads()
+    /// <summary>Saves what is left for the UI owner. A handed-over pass is not recorded.</summary>
+    private async Task<AutoUpdateRunSummary> HandOverAsync(RunResult run)
     {
-        var folder = _paths.AutoUpdateDownloadsDirectory;
-        try
+        var now = _time.GetUtcNow();
+        // A handover during the update check leaves no list to finish; the next pass checks again.
+        if (run.Remaining.Count > 0 || run.Updated.Count > 0 || run.Failed.Count > 0 || run.Cancelled.Count > 0)
         {
-            if (Directory.Exists(folder))
-                Directory.Delete(folder, recursive: true);
+            try
+            {
+                await _handovers.SaveAsync(new(now, run.Remaining, run.Updated, run.Failed, run.Cancelled, run.UncheckedCount)).ConfigureAwait(false);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                LogHandoverSaveFailed(error);
+            }
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-        {
-            LogDownloadsNotDeleted(error, folder);
-        }
+
+        LogHandedOver(run.Remaining.Count, run.Updated.Count, run.Failed.Count);
+        return new AutoUpdateRunSummary(now, AutoUpdateOutcome.HandedOver, run.Updated, run.Failed, run.UncheckedCount, run.Cancelled);
     }
 
     private async Task<AutoUpdateRunSummary> FinishAsync(RunResult run)
     {
-        var summary = new AutoUpdateRunSummary(_time.GetUtcNow(), run.Outcome, run.Updated, run.Failed, run.UncheckedCount);
+        var summary = new AutoUpdateRunSummary(_time.GetUtcNow(), run.Outcome, run.Updated, run.Failed, run.UncheckedCount, run.Cancelled);
         await RecordAsync(summary).ConfigureAwait(false);
-        LogFinished(summary.Outcome, summary.Updated.Count, summary.Failed.Count, summary.UncheckedCount);
+        LogFinished(summary.Outcome, summary.Updated.Count, summary.Failed.Count, summary.Cancelled.Count, summary.UncheckedCount);
         return summary;
     }
 
     /// <summary>Puts the run first in the history and keeps the newest runs. Never throws.</summary>
     private async Task RecordAsync(AutoUpdateRunSummary summary)
     {
-        // Skipped/cancelled runs do not hold the update-session lease, and another process may
-        // finish after that lease is released. Serialize every read-modify-write separately.
-        var historyLease = await AcquireHistoryLeaseAsync().ConfigureAwait(false);
-        if (historyLease is null)
-            return;
-        await using var leaseScope = historyLease.ConfigureAwait(false);
-
         IPersistentListStore<AutoUpdateRunSummary> history;
         List<AutoUpdateRunSummary> runs;
         try
         {
-            // Each append opens a fresh store under the lease; an instance cache can be stale
-            // even if all writers take the same file lock.
+            // Each append opens a fresh store, whose file is current; an instance cache can be stale.
             history = _historyStoreFactory();
             runs = await history.LoadAsync().ConfigureAwait(false);
         }
@@ -291,9 +328,7 @@ public sealed partial class AutoUpdateRunner
         }
 
         runs.Insert(0, summary);
-        // Lease waiters can acquire out of finish order. Keep the newest timestamps even when
-        // an older summary only obtains the history lease after a later run was recorded.
-        runs = [.. runs.Where(run => run is not null).OrderByDescending(run => run.FinishedAt).Take(HistoryLimit)];
+        runs = [.. runs.Where(run => run is not null).Take(HistoryLimit)];
 
         try
         {
@@ -305,40 +340,11 @@ public sealed partial class AutoUpdateRunner
         }
     }
 
-    private async Task<FileStream?> AcquireHistoryLeaseAsync()
-    {
-        // Recording survives a caller cancellation, but a locked/unwritable history cannot keep
-        // the headless process alive indefinitely.
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10), _time);
-        try
-        {
-            Directory.CreateDirectory(_paths.ApplicationDataDirectory);
-            while (true)
-            {
-                timeout.Token.ThrowIfCancellationRequested();
-                try
-                {
-                    return new FileStream(_paths.AutoUpdateHistoryFile + ".lock", FileMode.OpenOrCreate,
-                        FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
-                }
-                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-                {
-                    await Task.Delay(TimeSpan.FromMilliseconds(50), _time, timeout.Token).ConfigureAwait(false);
-                }
-            }
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or OperationCanceledException)
-        {
-            LogHistorySaveFailed(error);
-            return null;
-        }
-    }
-
     [LoggerMessage(EventId = 1, Level = LogLevel.Information, Message = "Background update: automatic updates are off")]
     private partial void LogDisabled();
 
-    [LoggerMessage(EventId = 2, Level = LogLevel.Warning, Message = "Background update: couldn't delete {Folder}")]
-    private partial void LogDownloadsNotDeleted(Exception error, string folder);
+    [LoggerMessage(EventId = 2, Level = LogLevel.Information, Message = "Background update: {Title} is skipped; another job owns it")]
+    private partial void LogAppClaimedElsewhere(string title);
 
     [LoggerMessage(EventId = 3, Level = LogLevel.Warning, Message = "Background update: the update check failed")]
     private partial void LogCheckFailed(Exception error);
@@ -358,17 +364,34 @@ public sealed partial class AutoUpdateRunner
     [LoggerMessage(EventId = 8, Level = LogLevel.Warning, Message = "Background update: couldn't save the history")]
     private partial void LogHistorySaveFailed(Exception error);
 
-    [LoggerMessage(EventId = 9, Level = LogLevel.Information, Message = "Background update finished: {Outcome}, {UpdatedCount} updated, {FailedCount} failed, {UncheckedCount} unchecked")]
-    private partial void LogFinished(AutoUpdateOutcome outcome, int updatedCount, int failedCount, int uncheckedCount);
+    [LoggerMessage(EventId = 9, Level = LogLevel.Information, Message = "Background update finished: {Outcome}, {UpdatedCount} updated, {FailedCount} failed, {CancelledCount} cancelled by the user, {UncheckedCount} unchecked")]
+    private partial void LogFinished(AutoUpdateOutcome outcome, int updatedCount, int failedCount, int cancelledCount, int uncheckedCount);
 
     [LoggerMessage(EventId = 10, Level = LogLevel.Warning, Message = "Background update: {Title} ended cancelled in the {Stage} stage although the run wasn't cancelled; counted as failed")]
     private partial void LogAppUpdateCancelledWithoutRequest(Exception? error, string title, PackageJobStage stage);
 
+    [LoggerMessage(EventId = 11, Level = LogLevel.Information, Message = "Background update handed over: {RemainingCount} left, {UpdatedCount} updated, {FailedCount} failed")]
+    private partial void LogHandedOver(int remainingCount, int updatedCount, int failedCount);
+
+    [LoggerMessage(EventId = 12, Level = LogLevel.Warning, Message = "Background update: couldn't save the handover, so the rest of the pass is dropped")]
+    private partial void LogHandoverSaveFailed(Exception error);
+
+    [LoggerMessage(EventId = 13, Level = LogLevel.Information, Message = "Background update: {Title} was cancelled by the user; this pass won't try it again")]
+    private partial void LogAppCancelledByUser(string title);
+
     /// <summary>How a run ended, before it is timestamped and recorded.</summary>
-    private sealed record RunResult(AutoUpdateOutcome Outcome, IReadOnlyList<string> Updated, IReadOnlyList<string> Failed, int UncheckedCount)
+    /// <param name="Cancelled">Titles of apps the user cancelled from Downloads.</param>
+    /// <param name="Remaining">Apps whose job never ran or was cancelled with the pass.</param>
+    private sealed record RunResult(
+        AutoUpdateOutcome Outcome,
+        IReadOnlyList<string> Updated,
+        IReadOnlyList<string> Failed,
+        IReadOnlyList<string> Cancelled,
+        int UncheckedCount,
+        IReadOnlyList<AvailableUpdate> Remaining)
     {
         public RunResult(AutoUpdateOutcome outcome, int uncheckedCount = 0)
-            : this(outcome, [], [], uncheckedCount)
+            : this(outcome, [], [], [], uncheckedCount, [])
         {
         }
     }
@@ -381,35 +404,6 @@ public sealed partial class AutoUpdateRunner
         AlreadyCurrent,
         Failed,
         Cancelled,
-    }
-
-    /// <summary>Nobody watches a background run; each job's result says how it went.</summary>
-    private sealed class SilentReporter : IPackageJobReporter
-    {
-        public static SilentReporter Instance { get; } = new();
-
-        public void ResolveStarted() { }
-
-        public void ResolveEnded() { }
-
-        public void DownloadStarted(int fileCount) { }
-
-        public void FileStarted(int fileIndex, int fileCount) { }
-
-        public void DownloadProgress(int percent, long receivedBytes, long totalBytes) { }
-
-        public void RetryScheduled(int attempt, int maxAttempts) { }
-
-        public void Stalled() { }
-
-        public void CancellationRequested() { }
-
-        public void DownloadCompleted() { }
-
-        public void InstallStarted() { }
-
-        public void InstallProgress(int percent) { }
-
-        public void Finished(PackageJobResult result) { }
+        CancelledByUser,
     }
 }

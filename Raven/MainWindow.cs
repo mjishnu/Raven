@@ -12,12 +12,22 @@ public sealed partial class MainWindow : WindowEx
     [LibraryImport("user32.dll")]
     private static partial int EnableWindow(nint window, int enable);
 
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool IsWindowVisible(nint window);
+
+    private readonly nint _handle;
+
+    /// <summary>Whether the window is shown (minimized counts as shown); safe to read on any thread.</summary>
+    internal bool IsShown => IsWindowVisible(_handle);
+
     // Disable the HWND so PopupRoot-hosted dialogs cannot accept edits during the final save.
     internal void SetInputEnabled(bool enabled) =>
-        _ = EnableWindow(WinRT.Interop.WindowNative.GetWindowHandle(this), enabled ? 1 : 0);
+        _ = EnableWindow(_handle, enabled ? 1 : 0);
 
     public MainWindow()
     {
+        _handle = WinRT.Interop.WindowNative.GetWindowHandle(this);
         ExtendsContentIntoTitleBar = true;
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
         // Device-independent pixels, so the limit follows display scaling (unlike the presenter's

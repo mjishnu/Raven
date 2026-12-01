@@ -192,8 +192,17 @@
   <data name="Settings_AutoUpdateSkipBatterySaver.Content" xml:space="preserve">
     <value>절전 모드가 켜져 있는 동안 건너뛰기</value>
   </data>
+  <data name="Settings_AutoUpdateDeleteAfterUpdate.Content" xml:space="preserve">
+    <value>업데이트 후 다운로드한 파일 삭제</value>
+  </data>
+  <data name="Settings_AutoUpdateDeleteAfterUpdate.ToolTipService.ToolTip" xml:space="preserve">
+    <value>끄면 업데이트 패키지가 다운로드 폴더에 그대로 남습니다.</value>
+  </data>
   <data name="Settings_AutoUpdateAppsHeader" xml:space="preserve">
     <value>업데이트할 앱 ({1}개 중 {0}개)</value>
+  </data>
+  <data name="Settings_AutoUpdateAppsSearch.PlaceholderText" xml:space="preserve">
+    <value>앱 검색</value>
   </data>
   <data name="Settings_AutoUpdateHistory.Header" xml:space="preserve">
     <value>최근 실행</value>
@@ -1215,6 +1224,12 @@ Windows 설정에서 개발자 모드를 켜서 활성화할 수 있습니다.</
   <data name="AutoUpdate_ResultUpToDate" xml:space="preserve">
     <value>모든 앱이 최신 상태였습니다</value>
   </data>
+  <data name="AutoUpdate_CancelledApps" xml:space="preserve">
+    <value>취소됨: {0}</value>
+  </data>
+  <data name="AutoUpdate_ResultCancelledCount" xml:space="preserve">
+    <value>{0}개 취소됨</value>
+  </data>
   <data name="AutoUpdate_ResultUpdated" xml:space="preserve">
     <value>{0}개 업데이트됨, {1}개 실패</value>
   </data>
@@ -1223,9 +1238,6 @@ Windows 설정에서 개발자 모드를 켜서 활성화할 수 있습니다.</
   </data>
   <data name="AutoUpdate_ResultSkippedBatterySaver" xml:space="preserve">
     <value>절전 모드가 켜져 있어 건너뜀</value>
-  </data>
-  <data name="AutoUpdate_ResultSkippedBusy" xml:space="preserve">
-    <value>다른 업데이트가 실행 중이어서 건너뜀</value>
   </data>
   <data name="AutoUpdate_ResultCheckFailed" xml:space="preserve">
     <value>업데이트를 확인하지 못했습니다</value>
@@ -1250,5 +1262,35 @@ Windows 설정에서 개발자 모드를 켜서 활성화할 수 있습니다.</
   </data>
   <data name="Settings_PreferenceSaveFailed" xml:space="preserve">
     <value>설정을 저장하지 못했습니다. 이전 설정이 계속 적용됩니다. 다시 시도해 주세요.</value>
+  </data>
+  <data name="Handover_Waiting" xml:space="preserve">
+    <value>백그라운드 업데이트를 마무리하는 중…</value>
+  </data>
+  <data name="BackgroundWork_CloseTitle" xml:space="preserve">
+    <value>다운로드가 아직 진행 중입니다</value>
+  </data>
+  <data name="BackgroundWork_CloseContent" xml:space="preserve">
+    <value>Raven은 백그라운드에서 다운로드와 업데이트를 계속하고 완료되면 종료할 수 있습니다.</value>
+  </data>
+  <data name="BackgroundWork_KeepRunning" xml:space="preserve">
+    <value>백그라운드에서 계속 실행</value>
+  </data>
+  <data name="BackgroundWork_CancelAndExit" xml:space="preserve">
+    <value>모두 취소하고 종료</value>
+  </data>
+  <data name="BackgroundWork_BackToRaven" xml:space="preserve">
+    <value>Raven으로 돌아가기</value>
+  </data>
+  <data name="BackgroundWork_StopTitle" xml:space="preserve">
+    <value>실행 중인 다운로드를 취소할까요?</value>
+  </data>
+  <data name="BackgroundWork_StopContent" xml:space="preserve">
+    <value>실행 중인 다운로드와 업데이트가 취소됩니다. 일부만 받은 다운로드는 다음에 이어서 진행됩니다.</value>
+  </data>
+  <data name="BackgroundWork_Continue" xml:space="preserve">
+    <value>계속</value>
+  </data>
+  <data name="BackgroundWork_Back" xml:space="preserve">
+    <value>뒤로</value>
   </data>
 </root>

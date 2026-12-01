@@ -54,11 +54,27 @@ public sealed class AppNotifications(ILogger<AppNotifications> logger)
         }
     }
 
+    /// <summary>Shows the notification from the UI process, which is already registered.</summary>
+    public void Show(AutoUpdateNotification notification) => TryShow(manager => manager.Show(Build(notification)));
+
     /// <summary>
     /// Shows the notification from the windowless process, then unregisters so that a click starts
     /// a new (UI) Raven instead of waiting on this process.
     /// </summary>
-    public void ShowFromBackground(AutoUpdateNotification notification)
+    public void ShowFromBackground(AutoUpdateNotification notification) => TryShow(manager =>
+    {
+        manager.Register();
+        try
+        {
+            manager.Show(Build(notification));
+        }
+        finally
+        {
+            Unregister();
+        }
+    });
+
+    private void TryShow(Action<AppNotificationManager> show)
     {
         try
         {
@@ -68,24 +84,19 @@ public sealed class AppNotifications(ILogger<AppNotifications> logger)
                 return;
             }
 
-            var builder = new AppNotificationBuilder().AddText(notification.Title);
-            foreach (var line in notification.Lines)
-                builder.AddText(line);
-
-            var manager = AppNotificationManager.Default;
-            manager.Register();
-            try
-            {
-                manager.Show(builder.BuildNotification());
-            }
-            finally
-            {
-                Unregister();
-            }
+            show(AppNotificationManager.Default);
         }
         catch (Exception error)
         {
             logger.LogWarning(error, "Couldn't show the update notification");
         }
+    }
+
+    private static AppNotification Build(AutoUpdateNotification notification)
+    {
+        var builder = new AppNotificationBuilder().AddText(notification.Title);
+        foreach (var line in notification.Lines)
+            builder.AddText(line);
+        return builder.BuildNotification();
     }
 }

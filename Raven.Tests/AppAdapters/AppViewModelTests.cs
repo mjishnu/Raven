@@ -393,9 +393,11 @@ public sealed partial class AppViewModelTests : IDisposable
     [Fact]
     public async Task QueuedBatchApp_IsFollowedAndStopCancelsItWithoutResolving()
     {
-        var sessionLock = new UpdateSessionLock(new RavenPaths(_h.WorkDir, _h.WorkDir), TimeProvider.System);
-        await using var held = await sessionLock.AcquireAsync(TestContext.Current.CancellationToken);
-        using var service = new BatchUpdateService(_runner, _downloads, NullLogger<BatchUpdateService>.Instance, _dispatcher, sessionLock);
+        var slots = new JobSlots();
+        var held = new List<IDisposable>();
+        for (var i = 0; i < JobSlots.Max; i++)
+            held.Add(await slots.EnterAsync(TestContext.Current.CancellationToken));
+        using var service = new BatchUpdateService(_runner, _downloads, NullLogger<BatchUpdateService>.Instance, _dispatcher, slots);
         var update = new UpdateItem(TestLocalizer.Instance) { ProductId = Harness.ProductId, Title = "Contoso" };
         var batch = service.UpdateAppsAsync([update], TestContext.Current.CancellationToken, _ => { }, Market.US, Lang.en);
         _dispatcher.Drain();
@@ -414,7 +416,11 @@ public sealed partial class AppViewModelTests : IDisposable
             Assert.False(_h.Resolver.WasCalled);
             Assert.False(model.IsBusy);
         }
-        finally { model.Unload(); }
+        finally
+        {
+            model.Unload();
+            held.ForEach(slot => slot.Dispose());
+        }
     }
 
     [Fact]
@@ -430,7 +436,7 @@ public sealed partial class AppViewModelTests : IDisposable
             gate.Wait(TestContext.Current.CancellationToken);
         };
         using var service = new BatchUpdateService(_runner, _downloads, NullLogger<BatchUpdateService>.Instance,
-            _dispatcher, new UpdateSessionLock(new RavenPaths(_h.WorkDir, _h.WorkDir), TimeProvider.System));
+            _dispatcher, new JobSlots());
         var rows = Enumerable.Range(0, 5).Select(i => new UpdateItem(TestLocalizer.Instance)
             { ProductId = "running-" + i, Title = "Running" }).Append(
             new UpdateItem(TestLocalizer.Instance) { ProductId = Harness.ProductId, Title = "Contoso" }).ToList();
@@ -1408,6 +1414,8 @@ public sealed partial class AppViewModelTests : IDisposable
         public Task<PackageInstallOptions?> AskInstallRetryAsync(Exception error, PackageInstallOptions current)
         { InstallRetryCalls++; OnInstallRetry?.Invoke(); return Task.FromResult(InstallRetryResult); }
         public Task ShowInstallErrorAsync(Exception error) => Task.CompletedTask;
+        public Task<CloseChoice> AskCloseWhileBusyAsync() => Task.FromResult(CloseChoice.Stay);
+        public Task<bool> ConfirmStopWorkAsync() => Task.FromResult(true);
         public Task<bool> AskDownloadRetryAsync(Exception error) => ConfirmAsync(
             "AppPage_Error_DownloadFailedTitle", error.Message, "AppPage_Btn_Retry", "Common_Cancel");
     }

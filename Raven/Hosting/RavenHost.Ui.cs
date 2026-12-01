@@ -28,18 +28,14 @@ public static partial class RavenHost
 
     private static IServiceCollection AddRavenUi(this IServiceCollection services, DispatcherQueue dispatcher, RavenPaths paths)
     {
-        services.AddSingleton<IUiDispatcher>(new UiDispatcher(dispatcher));
-        services.AddSingleton<IPersistentListStore<DownloadRecord>>(_ =>
-            new PersistentListStore<DownloadRecord>(paths.DownloadsFile, DownloadRecord.JsonTypeInfo));
-        services.AddSingleton<DownloadManagerService>();
-        services.AddSingleton<IDownloadRecordStore>(sp => sp.GetRequiredService<DownloadManagerService>());
+        services.AddRavenOwner(new UiDispatcher(dispatcher), paths);
         services.AddSingleton<BatchUpdateService>();
 
         services.AddSingleton(sp => new AutoUpdateScheduler(
             Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "Raven.exe"),
             sp.GetRequiredService<ILogger<AutoUpdateScheduler>>()));
         services.AddSingleton<AutoUpdateService>();
-        // The background process owns history; each Settings load gets a fresh read-only store.
+        // The pass host's runner writes history; Settings only reads it, from a fresh store per load.
         services.AddSingleton<Func<IPersistentListStore<AutoUpdateRunSummary>>>(() =>
             new PersistentListStore<AutoUpdateRunSummary>(paths.AutoUpdateHistoryFile, AutoUpdateRunSummary.JsonTypeInfo, readOnly: true));
 
@@ -86,13 +82,27 @@ public static partial class RavenHost
 
         services.AddSingleton<ILocalizer, ResourceLocalizer>();
         services.AddSingleton<AppNotifications>();
+        services.AddSingleton(sp => new AutoUpdatePassHost(
+            sp.GetRequiredService<AutoUpdateRunner>(),
+            sp.GetRequiredService<AppNotifications>().Show,
+            sp.GetRequiredService<ILocalizer>(),
+            () => ((MainWindow)App.MainWindow).IsShown,
+            sp.GetRequiredService<ILogger<AutoUpdatePassHost>>()));
+        services.AddSingleton<BackgroundWork>();
         services.AddSingleton(sp => new AppShutdownService(
             // Resolve lazily: Settings contains StoreSettings, which itself uses IAppLifetime.
             () => [.. sp.GetRequiredService<SettingsViewModel>().PendingSaves,
                 sp.GetRequiredService<UpdateDialogViewModel>().PendingPreferenceSave],
             sp.GetRequiredService<DownloadManagerService>().FlushAsync,
             enabled => ((MainWindow)App.MainWindow).SetInputEnabled(enabled),
-            () => sp.GetRequiredService<SettingsViewModel>().Storage.ResetAppCommand.IsRunning));
+            () => sp.GetRequiredService<SettingsViewModel>().Storage.ResetAppCommand.IsRunning,
+            // Cancels a pass that started just before the close, too.
+            () =>
+            {
+                var passes = sp.GetRequiredService<AutoUpdatePassHost>();
+                passes.StopListening();
+                passes.Cancel();
+            }));
         services.AddSingleton<IAppLifetime, AppLifetime>();
         services.AddSingleton(new SelfUpdateOptions
         {

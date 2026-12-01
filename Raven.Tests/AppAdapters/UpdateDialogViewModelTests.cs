@@ -1,4 +1,5 @@
 using Raven.Contracts.Services;
+using Raven.Core.Jobs;
 using Raven.Tests.Settings;
 using Raven.ViewModels;
 
@@ -17,13 +18,17 @@ public sealed class UpdateDialogViewModelTests
         public bool IsUnsupportedLocation { get; init; }
         public bool CompleteDownload { get; init; }
         public GitHubReleaseInfo Result { get; init; } = Release();
+        public Action? Started { get; init; }
         public Task<GitHubReleaseInfo> GetLatestAsync(CancellationToken cancellationToken)
         {
             Checks++;
             return Failure is null ? Task.FromResult(Result) : Task.FromException<GitHubReleaseInfo>(Failure);
         }
-        public Task StartUpdateAsync(GitHubReleaseInfo release, IProgress<double>? progress, CancellationToken cancellationToken) =>
-            CompleteDownload ? Task.CompletedTask : Task.Delay(Timeout.Infinite, cancellationToken);
+        public Task StartUpdateAsync(GitHubReleaseInfo release, IProgress<double>? progress, CancellationToken cancellationToken)
+        {
+            Started?.Invoke();
+            return CompleteDownload ? Task.CompletedTask : Task.Delay(Timeout.Infinite, cancellationToken);
+        }
     }
 
     private sealed class Lifetime : IAppLifetime
@@ -40,7 +45,7 @@ public sealed class UpdateDialogViewModelTests
     [Fact]
     public async Task UnsupportedLocation_ShowsManualGuidance()
     {
-        using var model = new UpdateDialogViewModel(new Updater { IsUnsupportedLocation = true }, new Lifetime(), TestLocalizer.Instance,
+        using var model = new UpdateDialogViewModel(new Updater { IsUnsupportedLocation = true }, new Lifetime(), TestBackgroundWork.Idle(), TestLocalizer.Instance,
             new MemorySettingsStore(), Microsoft.Extensions.Logging.Abstractions.NullLogger<UpdateDialogViewModel>.Instance);
         await model.PrepareAsync(Release());
         Assert.Equal("Settings_UpdaterUnsupportedLocationContent", model.Message);
@@ -50,7 +55,7 @@ public sealed class UpdateDialogViewModelTests
     [Fact]
     public async Task WinGetManagedUpdate_ShowsInstructions_AndNeverOffersTheSelfUpdateAction()
     {
-        using var model = new UpdateDialogViewModel(new Updater { IsWinGetManaged = true }, new Lifetime(), TestLocalizer.Instance, new MemorySettingsStore(),
+        using var model = new UpdateDialogViewModel(new Updater { IsWinGetManaged = true }, new Lifetime(), TestBackgroundWork.Idle(), TestLocalizer.Instance, new MemorySettingsStore(),
             Microsoft.Extensions.Logging.Abstractions.NullLogger<UpdateDialogViewModel>.Instance);
         await model.PrepareAsync(Release());
         Assert.Equal(UpdateDialogState.Managed, model.State);
@@ -62,7 +67,7 @@ public sealed class UpdateDialogViewModelTests
     public async Task ManualCheck_EndsInUpToDate()
     {
         var updater = new Updater { Result = Release(current: true) };
-        using var model = new UpdateDialogViewModel(updater, new Lifetime(), TestLocalizer.Instance, new MemorySettingsStore(), Microsoft.Extensions.Logging.Abstractions.NullLogger<UpdateDialogViewModel>.Instance);
+        using var model = new UpdateDialogViewModel(updater, new Lifetime(), TestBackgroundWork.Idle(), TestLocalizer.Instance, new MemorySettingsStore(), Microsoft.Extensions.Logging.Abstractions.NullLogger<UpdateDialogViewModel>.Instance);
         await model.PrepareAsync();
         Assert.Equal(UpdateDialogState.UpToDate, model.State);
         Assert.Equal(1, updater.Checks);
@@ -72,7 +77,7 @@ public sealed class UpdateDialogViewModelTests
     public async Task PrefetchedRelease_UsesTheSameFlowWithoutAnotherCheck()
     {
         var updater = new Updater();
-        using var model = new UpdateDialogViewModel(updater, new Lifetime(), TestLocalizer.Instance, new MemorySettingsStore(), Microsoft.Extensions.Logging.Abstractions.NullLogger<UpdateDialogViewModel>.Instance);
+        using var model = new UpdateDialogViewModel(updater, new Lifetime(), TestBackgroundWork.Idle(), TestLocalizer.Instance, new MemorySettingsStore(), Microsoft.Extensions.Logging.Abstractions.NullLogger<UpdateDialogViewModel>.Instance);
         await model.PrepareAsync(Release());
         Assert.Equal(UpdateDialogState.Available, model.State);
         Assert.Equal(0, updater.Checks);
@@ -80,7 +85,7 @@ public sealed class UpdateDialogViewModelTests
     [Fact]
     public async Task CancelDownload_ReturnsToAvailable_WithoutExiting()
     {
-        using var model = new UpdateDialogViewModel(new Updater(), new Lifetime(), TestLocalizer.Instance, new MemorySettingsStore(),
+        using var model = new UpdateDialogViewModel(new Updater(), new Lifetime(), TestBackgroundWork.Idle(), TestLocalizer.Instance, new MemorySettingsStore(),
             Microsoft.Extensions.Logging.Abstractions.NullLogger<UpdateDialogViewModel>.Instance);
         await model.PrepareAsync(Release());
         var downloading = model.PrimaryActionCommand.ExecuteAsync(null);
@@ -94,7 +99,7 @@ public sealed class UpdateDialogViewModelTests
     public async Task FailedCheck_ShowsErrorAndAllowsRetry()
     {
         using var model = new UpdateDialogViewModel(new Updater { Failure = new IOException("offline") },
-            new Lifetime(), TestLocalizer.Instance, new MemorySettingsStore(), Microsoft.Extensions.Logging.Abstractions.NullLogger<UpdateDialogViewModel>.Instance);
+            new Lifetime(), TestBackgroundWork.Idle(), TestLocalizer.Instance, new MemorySettingsStore(), Microsoft.Extensions.Logging.Abstractions.NullLogger<UpdateDialogViewModel>.Instance);
         await model.PrepareAsync();
         Assert.Equal(UpdateDialogState.Error, model.State);
         Assert.True(model.PrimaryActionCommand.CanExecute(null));
@@ -175,7 +180,7 @@ public sealed class UpdateDialogViewModelTests
         var settings = new ControlledPreferenceStore { BeforeSave = (_, _) => finishSave.Task };
         var lifetime = new Lifetime();
         using var model = new UpdateDialogViewModel(new Updater { CompleteDownload = true }, lifetime,
-            TestLocalizer.Instance, settings, Microsoft.Extensions.Logging.Abstractions.NullLogger<UpdateDialogViewModel>.Instance);
+            TestBackgroundWork.Idle(), TestLocalizer.Instance, settings, Microsoft.Extensions.Logging.Abstractions.NullLogger<UpdateDialogViewModel>.Instance);
         await model.PrepareAsync(Release());
 
         model.CheckOnStartup = false;
@@ -267,7 +272,7 @@ public sealed class UpdateDialogViewModelTests
     }
 
     private static UpdateDialogViewModel CreatePreferenceModel(ISettingsStore settings) =>
-        new(new Updater(), new Lifetime(), TestLocalizer.Instance, settings,
+        new(new Updater(), new Lifetime(), TestBackgroundWork.Idle(), TestLocalizer.Instance, settings,
             Microsoft.Extensions.Logging.Abstractions.NullLogger<UpdateDialogViewModel>.Instance);
 
     private sealed class ControlledPreferenceStore : ISettingsStore
@@ -315,11 +320,39 @@ public sealed class UpdateDialogViewModelTests
     {
         var settings = new MemorySettingsStore();
         settings.Values[RavenSettings.CheckForAppUpdatesOnStartup.Key] = false;
-        using var model = new UpdateDialogViewModel(new Updater(), new Lifetime(), TestLocalizer.Instance, settings,
+        using var model = new UpdateDialogViewModel(new Updater(), new Lifetime(), TestBackgroundWork.Idle(), TestLocalizer.Instance, settings,
             Microsoft.Extensions.Logging.Abstractions.NullLogger<UpdateDialogViewModel>.Instance);
         await model.PrepareAsync(Release());
         Assert.False(model.CheckOnStartup);
         model.CheckOnStartup = true;
         Assert.Equal(true, settings.Values[RavenSettings.CheckForAppUpdatesOnStartup.Key]);
+    }
+
+    [Fact]
+    public async Task Busy_UpdateCancelsTheWorkBeforeDownloading()
+    {
+        var dispatcher = new TestUiDispatcher();
+        var work = TestBackgroundWork.Create(dispatcher, out var downloads);
+        using var _ = downloads;
+        using var job = new CancellationTokenSource();
+        downloads.TryBeginJob(new("busy", StoreListings.Library.InstallerType.Packaged, StoreListings.Library.Market.US, StoreListings.Library.Lang.en), job);
+        // The job ends when cancelled, as PackageJobRunner's would.
+        job.Token.Register(() => downloads.EndJob("busy", job));
+        bool? stoppedFirst = null;
+        var lifetime = new Lifetime();
+        using var model = new UpdateDialogViewModel(
+            new Updater { CompleteDownload = true, Started = () => stoppedFirst = job.IsCancellationRequested && !work.IsBusy },
+            lifetime, work, TestLocalizer.Instance, new MemorySettingsStore(),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<UpdateDialogViewModel>.Instance);
+        await model.PrepareAsync(Release());
+        Assert.True(model.ShowWorkWarning);
+
+        // On the UI thread, where CancelAll cancels each claim.
+        Task updating = null!;
+        dispatcher.Execute(() => updating = model.PrimaryActionCommand.ExecuteAsync(null));
+        await updating.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.True(stoppedFirst);
+        Assert.True(lifetime.Exited);
     }
 }

@@ -249,29 +249,6 @@ public sealed class ReliabilityCorrectionTests : IDisposable
         Assert.Null(retryError);
     }
 
-    [Fact]
-    public async Task C10LeaseSetupFailureMustPublishFinalSessionState()
-    {
-        using var h = new Harness();
-        var dispatcher = new TestUiDispatcher();
-        using var manager = Manager(dispatcher, new MemoryDownloadListStore(), PathAt("downloads"));
-        var blocked = PathAt("data-is-a-file");
-        File.WriteAllText(blocked, "cannot create a directory here");
-        using var batch = new BatchUpdateService(h.Runner, manager, NullLogger<BatchUpdateService>.Instance, dispatcher,
-            new UpdateSessionLock(new RavenPaths(blocked, _root), TimeProvider.System));
-        var states = new List<bool>();
-        batch.SessionChanged += (_, _) => states.Add(batch.IsUpdating);
-        Task task = null!;
-        dispatcher.Execute(() => task = batch.UpdateAppsAsync(
-            [new UpdateItem(TestLocalizer.Instance) { ProductId = Harness.ProductId }], CancellationToken.None, _ => { }, Market.US, Lang.en));
-        var error = await Record.ExceptionAsync(() => task);
-        dispatcher.Drain();
-        Assert.IsAssignableFrom<IOException>(error);
-        Assert.False(batch.IsUpdating);
-        Assert.True(states.LastOrDefault() == false && states.Count >= 2,
-            $"published states=[{string.Join(",", states)}]; current IsUpdating={batch.IsUpdating}");
-    }
-
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -383,6 +360,8 @@ public sealed class ReliabilityCorrectionTests : IDisposable
         public Task<PackageInstallOptions?> AskInstallRetryAsync(Exception error, PackageInstallOptions current) => Task.FromResult<PackageInstallOptions?>(null);
         public Task<bool> AskDownloadRetryAsync(Exception error) => Task.FromResult(false);
         public Task ShowInstallErrorAsync(Exception error) => Task.CompletedTask;
+        public Task<CloseChoice> AskCloseWhileBusyAsync() => Task.FromResult(CloseChoice.Stay);
+        public Task<bool> ConfirmStopWorkAsync() => Task.FromResult(true);
     }
 
     [Fact]
@@ -408,8 +387,7 @@ public sealed class ReliabilityCorrectionTests : IDisposable
         using var h = new Harness();
         using var dispatcher = new BatchCompletionDispatcher(() => h.Resolver.LastToken);
         using var manager = Manager(dispatcher, new MemoryDownloadListStore(), PathAt("downloads"));
-        using var service = new BatchUpdateService(h.Runner, manager, NullLogger<BatchUpdateService>.Instance, dispatcher,
-            new UpdateSessionLock(new RavenPaths(_root, _root), TimeProvider.System));
+        using var service = new BatchUpdateService(h.Runner, manager, NullLogger<BatchUpdateService>.Instance, dispatcher, new JobSlots());
         var model = new UpdatesViewModel(null!, new TestLocale(), null!, service, manager, dispatcher,
             NullLogger<UpdatesViewModel>.Instance, TestLocalizer.Instance);
         var row = new UpdateItem(TestLocalizer.Instance) { ProductId = Harness.ProductId, Title = "Contoso", IsSelected = true };

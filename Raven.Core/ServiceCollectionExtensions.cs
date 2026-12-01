@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Raven.Core.AutoUpdate;
 using Raven.Core.Catalog;
 using Raven.Core.Downloads;
 using Raven.Core.Installation;
@@ -60,8 +61,10 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<StoreCatalogService>();
         services.AddSingleton<StoreSearchService>();
         services.AddSingleton<UpdateChecker>();
-        services.AddSingleton<UpdateSessionLock>();
         services.AddSingleton<SelfUpdateFiles>();
+
+        // Automatic updates (the host registers the runner and its IAutoUpdateJobs)
+        services.AddSingleton<AutoUpdateHandoverStore>();
 
         // Download / install pipeline (the host registers IDownloadRecordStore)
         services.AddSingleton<DownloadPlanner>();

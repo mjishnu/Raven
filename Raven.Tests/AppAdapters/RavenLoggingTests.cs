@@ -7,7 +7,7 @@ namespace Raven.Tests.AppAdapters;
 public class RavenLoggingTests
 {
     [Fact]
-    public void FilesKeepTheirFiltersAndIncludeTheMode()
+    public void FilesKeepTheirFiltersAndIncludeTheModeAndProcessId()
     {
         var root = Path.Combine(Path.GetTempPath(), "raven-logging-" + Guid.NewGuid().ToString("N"));
         var paths = new RavenPaths(root, root);
@@ -27,7 +27,7 @@ public class RavenLoggingTests
             var runtime = File.ReadAllText(Assert.Single(Directory.GetFiles(paths.LogDirectory, "runtime-*.log")));
             var install = File.ReadAllText(Assert.Single(Directory.GetFiles(paths.LogDirectory, "install-*.log")));
             var crash = File.ReadAllText(Assert.Single(Directory.GetFiles(paths.LogDirectory, "crash-*.log")));
-            Assert.Contains("[UI]", runtime, StringComparison.Ordinal);
+            Assert.Contains($"[UI {Environment.ProcessId}]", runtime, StringComparison.Ordinal);
             Assert.Contains("runtime marker", runtime, StringComparison.Ordinal);
             Assert.Contains("install marker", install, StringComparison.Ordinal);
             Assert.DoesNotContain("crash marker", install, StringComparison.Ordinal);

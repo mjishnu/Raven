@@ -12,6 +12,8 @@ namespace Raven.Core.Persistence;
 // Automatic updates
 [JsonSerializable(typeof(Raven.Core.AutoUpdate.AutoUpdateSettings))]
 [JsonSerializable(typeof(List<Raven.Core.AutoUpdate.AutoUpdateRunSummary>))]
+[JsonSerializable(typeof(Raven.Core.AutoUpdate.AutoUpdateHandover))]
+[JsonSerializable(typeof(Raven.Core.Updates.AvailableUpdate))]
 // Setting values
 [JsonSerializable(typeof(Raven.Core.Settings.SavedProxySettings))]
 [JsonSerializable(typeof(string))]

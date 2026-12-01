@@ -99,6 +99,9 @@ public sealed partial class AutoUpdateSettingsViewModel : ObservableObject
     [ObservableProperty]
     public partial bool SkipOnBatterySaver { get; set; }
 
+    [ObservableProperty]
+    public partial bool DeleteAfterUpdate { get; set; }
+
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasError))]
     public partial string? ErrorMessage { get; private set; }
 
@@ -134,6 +137,8 @@ public sealed partial class AutoUpdateSettingsViewModel : ObservableObject
     partial void OnSkipOnMeteredConnectionChanged(bool value) => Save(s => s with { SkipOnMeteredConnection = value });
 
     partial void OnSkipOnBatterySaverChanged(bool value) => Save(s => s with { SkipOnBatterySaver = value });
+
+    partial void OnDeleteAfterUpdateChanged(bool value) => Save(s => s with { DeleteAfterUpdate = value });
 
     partial void OnAppSearchQueryChanged(string value) => ApplyAppFilter();
 
@@ -269,6 +274,7 @@ public sealed partial class AutoUpdateSettingsViewModel : ObservableObject
             SelectedIntervalIndex = Array.IndexOf(Intervals, settings.Interval);
             SkipOnMeteredConnection = settings.SkipOnMeteredConnection;
             SkipOnBatterySaver = settings.SkipOnBatterySaver;
+            DeleteAfterUpdate = settings.DeleteAfterUpdate;
             foreach (var app in Apps)
                 app.IsIncluded = !settings.IsExcluded(app.PackageFamilyName);
         }
