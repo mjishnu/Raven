@@ -70,27 +70,51 @@ public sealed class UpdateCheckerTests
         Assert.Equal((1, 1), progress.Values[^1]);
     }
 
+    [Fact]
+    public async Task EachLookupBatch_IsCheckedWithFe3AsItArrives_AndProgressAdvancesPerBatch()
+    {
+        var families = Enumerable.Range(0, 12).Select(i => $"App{i}_pfn").ToArray();
+        var (checker, progress, _, fe3) = CreateWithLookup(families, [.. families.Select(Product)], hasUpdate: true);
+
+        var result = await checker.CheckForUpdatesAsync(progress, TestContext.Current.CancellationToken);
+
+        Assert.Equal(12, result.Updates.Count);
+        Assert.Equal([2, 5, 5], fe3.BatchSizes.Order());
+        Assert.Equal(0, fe3.Calls);
+        var reached = progress.Values.Select(v => v.Completed).ToList();
+        Assert.Equal([2, 5, 5], reached.Zip(reached.Prepend(0), (now, before) => now - before).Order());
+        Assert.Equal(12, reached[^1]);
+    }
+
     private static (UpdateChecker Checker, RecordingProgress Progress, List<string> CatalogIds) Create(
         string[] families, List<StoreEdgeFDProduct> products, bool hasUpdate = false)
     {
+        var (checker, progress, catalogIds, _) = CreateWithLookup(families, products, hasUpdate);
+        return (checker, progress, catalogIds);
+    }
+
+    private static (UpdateChecker Checker, RecordingProgress Progress, List<string> CatalogIds, FakeVersionLookup Fe3) CreateWithLookup(
+        string[] families, List<StoreEdgeFDProduct> products, bool hasUpdate)
+    {
         var catalogIds = new List<string>();
-        var detector = new UpdateDetector(new FakeVersionLookup { Version = "2.0.0.0" },
-            new FixedArchitecture("x64"), new FakeRegistrationState());
+        var fe3 = new FakeVersionLookup { Version = hasUpdate ? "2.0.0.0" : "1.0.0.0" };
+        var detector = new UpdateDetector(fe3, new FixedArchitecture("x64"), new FakeRegistrationState());
         var checker = new UpdateChecker(detector, new Installed(families), NullLogger<UpdateChecker>.Instance)
         {
             LoadProducts = (_, _, _, _) => Task.FromResult(Result<List<StoreEdgeFDProduct>>.Success(products)),
             LoadPackages = (ids, _, _, _) =>
             {
-                catalogIds.AddRange(ids);
+                lock (catalogIds)
+                    catalogIds.AddRange(ids);
                 return Task.FromResult(Result<IEnumerable<DCATPackage.DCATProduct>>.Success(
-                    catalogIds.Distinct(StringComparer.OrdinalIgnoreCase).Select(id => new DCATPackage.DCATProduct
+                    ids.Distinct(StringComparer.OrdinalIgnoreCase).Select(id => new DCATPackage.DCATProduct
                     {
                         ProductId = id,
-                        Packages = [UpdateDetectorTests.Catalog(hasUpdate ? "2.0.0.0" : "1.0.0.0")],
+                        Packages = [UpdateDetectorTests.Catalog("1.0.0.0")],
                     }).ToList()));
             },
         };
-        return (checker, new RecordingProgress(), catalogIds);
+        return (checker, new RecordingProgress(), catalogIds, fe3);
     }
 
     private static StoreEdgeFDProduct Product(string family) =>

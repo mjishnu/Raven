@@ -507,9 +507,6 @@
   <data name="AppPage_BypassFilters.Text" xml:space="preserve">
     <value>Bypass Filters</value>
   </data>
-  <data name="AppPage_CheckUpdates.Text" xml:space="preserve">
-    <value>Check Updates</value>
-  </data>
   <data name="AppPage_Screenshots.Text" xml:space="preserve">
     <value>Screenshots</value>
   </data>
@@ -533,15 +530,6 @@
   </data>
   <data name="AppPage_Error_LoadMessage" xml:space="preserve">
     <value>Could not load app details: {0}</value>
-  </data>
-  <data name="AppPage_Error_CheckUpdatesTitle" xml:space="preserve">
-    <value>Check Updates</value>
-  </data>
-  <data name="AppPage_Error_VersionCheckMsg" xml:space="preserve">
-    <value>Could not retrieve the latest version. The app may not be available or the check failed.</value>
-  </data>
-  <data name="AppPage_Error_UpdateCheckFailed" xml:space="preserve">
-    <value>Failed to check for updates: {0}</value>
   </data>
   <data name="AppPage_Error_NotSupportedTitle" xml:space="preserve">
     <value>App not supported</value>

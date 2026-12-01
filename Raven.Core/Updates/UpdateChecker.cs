@@ -12,12 +12,14 @@ namespace Raven.Core.Updates;
 public sealed record UpdateCheckResult(List<AvailableUpdate> Updates, int FailedCount, int TotalCount);
 
 /// <summary>
-/// Finds updates for the installed Store-signed packaged apps, batching the Store and DCAT lookups
-/// and applying <see cref="UpdateDetector"/> to each.
+/// Finds updates for the installed Store-signed packaged apps in three stages that run side by side:
+/// Store lookups, DCAT lookups, then <see cref="UpdateDetector.CheckManyAsync"/> with FE3. Each
+/// stage works on whichever batches are ready.
 /// </summary>
 public sealed partial class UpdateChecker
 {
     private const int LOOKUP_BATCH_SIZE = 5;
+    private const int CONCURRENT_REQUESTS = 4;
 
     private readonly UpdateDetector _detector;
     private readonly IInstalledPackages _installed;
@@ -43,179 +45,163 @@ public sealed partial class UpdateChecker
         Lang language = Lang.en
     )
     {
-        // One query for every installed app; products are matched to it by family name.
         var installedByPfn = (await _installed.GetStoreAppsAsync(ct).ConfigureAwait(false))
             .ToDictionary(a => a.PackageFamilyName, StringComparer.OrdinalIgnoreCase);
 
-        var pfns = installedByPfn.Keys.ToList();
-
         var results = new List<AvailableUpdate>();
+        var counts = new object();
         int completed = 0;
-        int total = pfns.Count;
+        int total = installedByPfn.Count;
         int failed = 0;
         int listed = 0;
         int unlisted = 0;
 
-        var batchList = pfns
-            .Select((pfn, i) => (pfn, i))
-            .GroupBy(x => x.i / LOOKUP_BATCH_SIZE)
-            .Select(g => g.Select(x => x.pfn).ToList())
-            .ToList();
+        var batches = installedByPfn.Keys.Chunk(LOOKUP_BATCH_SIZE).Select(batch => batch.ToList()).ToList();
+        var listings = Channel.CreateUnbounded<(List<string> Batch, Result<List<StoreEdgeFDProduct>> Result)>();
+        var checkables = Channel.CreateUnbounded<List<(InstalledAppQuery Query, StoreEdgeFDProduct Product)>>();
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var options = new ParallelOptions { MaxDegreeOfParallelism = CONCURRENT_REQUESTS, CancellationToken = stop.Token };
 
-        // Bounded channel (capacity 1): the producer stays at most one StoreEdgeFD fetch
-        // ahead of the consumer, so the next batch's network call overlaps with the current
-        // batch's DCAT lookup and concurrent version checks.
-        var channel = Channel.CreateBounded<(List<string> Batch, Result<List<StoreEdgeFDProduct>> Result)>(1);
+        await Task.WhenAll(
+            RunStageAsync(() => Parallel.ForEachAsync(batches, options, FindListingsAsync), () => listings.Writer.TryComplete()),
+            RunStageAsync(() => Parallel.ForEachAsync(listings.Reader.ReadAllAsync(stop.Token), options, ReadCatalogAsync), () => checkables.Writer.TryComplete()),
+            RunStageAsync(() => Parallel.ForEachAsync(checkables.Reader.ReadAllAsync(stop.Token), options, CheckVersionsAsync), () => { })
+        ).ConfigureAwait(false);
 
-        // Producer: issues one StoreEdgeFD lookup per PFN batch and writes the result to
-        // the channel. Runs concurrently with the consumer.
-        var producer = Task.Run(
-            async () =>
-            {
-                try
-                {
-                    foreach (var batch in batchList)
-                    {
-                        ct.ThrowIfCancellationRequested();
-
-                        Result<List<StoreEdgeFDProduct>> batchResult;
-                        try
-                        {
-                            batchResult = await LoadProducts(
-                                    batch,
-                                    market,
-                                    language,
-                                    ct
-                                ).ConfigureAwait(false);
-                        }
-                        catch (OperationCanceledException)
-                        {
-                            throw;
-                        }
-                        catch (Exception ex)
-                        {
-                            LogStoreLookupFailed(ex, batch.Count);
-                            batchResult = Result<List<StoreEdgeFDProduct>>.Failure(ex);
-                        }
-
-                        await channel.Writer.WriteAsync((batch, batchResult), ct).ConfigureAwait(false);
-                    }
-                }
-                finally
-                {
-                    channel.Writer.TryComplete();
-                }
-            },
-            ct
-        );
-
-        // Consumer: reads each StoreEdgeFD result from the channel, performs a single DCAT
-        // batch fetch for all packaged products, then does a soft version check (DCAT
-        // AppVersion vs installed) — while the producer is already fetching the next batch.
-        try
+        async Task RunStageAsync(Func<Task> work, Action complete)
         {
-            await foreach (var (batch, batchResult) in channel.Reader.ReadAllAsync(ct).ConfigureAwait(false))
+            try
             {
-                ct.ThrowIfCancellationRequested();
-                if (!batchResult.IsSuccess)
+                await work().ConfigureAwait(false);
+            }
+            catch
+            {
+                stop.Cancel();
+                throw;
+            }
+            finally
+            {
+                complete();
+            }
+        }
+
+        async ValueTask FindListingsAsync(List<string> batch, CancellationToken token)
+        {
+            Result<List<StoreEdgeFDProduct>> result;
+            try
+            {
+                result = await LoadProducts(batch, market, language, token).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                LogStoreLookupFailed(ex, batch.Count);
+                result = Result<List<StoreEdgeFDProduct>>.Failure(ex);
+            }
+            await listings.Writer.WriteAsync((batch, result), token).ConfigureAwait(false);
+        }
+
+        async ValueTask ReadCatalogAsync((List<string> Batch, Result<List<StoreEdgeFDProduct>> Result) listing, CancellationToken token)
+        {
+            var (batch, batchResult) = listing;
+            if (!batchResult.IsSuccess)
+            {
+                foreach (var pfn in batch)
+                    LogUnchecked(pfn, "the Store lookup failed");
+                lock (counts)
                 {
-                    foreach (var pfn in batch)
-                        LogUnchecked(pfn, "the Store lookup failed");
                     failed += batch.Count;
                     completed += batch.Count;
                     progress?.Report((completed, total));
+                }
+                return;
+            }
+
+            // Responses can omit families, duplicate products, or include other listings.
+            var requestedFamilies = batch.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var productsByPfn = batchResult.Value
+                .Where(product => product.PackageFamilyName is { } family && requestedFamilies.Contains(family))
+                .GroupBy(product => product.PackageFamilyName!, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(group => group.Key, group => group.First(), StringComparer.OrdinalIgnoreCase);
+
+            var packagedIds = productsByPfn.Values
+                .Where(p => p.InstallerType == InstallerType.Packaged)
+                .Select(p => p.ProductId)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            var dcatLookup = new Dictionary<string, IEnumerable<DCATPackage>>(StringComparer.OrdinalIgnoreCase);
+            if (packagedIds.Count > 0)
+            {
+                try
+                {
+                    var dcatResult = await LoadPackages(packagedIds, market, language, token).ConfigureAwait(false);
+                    token.ThrowIfCancellationRequested();
+                    if (dcatResult.IsSuccess)
+                    {
+                        foreach (var dcatProduct in dcatResult.Value)
+                            dcatLookup[dcatProduct.ProductId] = dcatProduct.Packages;
+                    }
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    LogDcatLookupFailed(ex, packagedIds.Count);
+                }
+            }
+
+            var checkable = new List<(InstalledAppQuery Query, StoreEdgeFDProduct Product)>();
+            foreach (var pfn in batch)
+            {
+                var product = productsByPfn.GetValueOrDefault(pfn);
+                var query = Classify(installedByPfn[pfn], product, dcatLookup);
+                if (query is not null)
+                {
+                    checkable.Add((query, product!));
                     continue;
                 }
 
-                // Responses can omit families, duplicate products, or include other listings.
-                // Match identities first so every requested family is counted exactly once.
-                var requestedFamilies = batch.ToHashSet(StringComparer.OrdinalIgnoreCase);
-                var productsByPfn = batchResult.Value
-                    .Where(product => product.PackageFamilyName is { } family && requestedFamilies.Contains(family))
-                    .GroupBy(product => product.PackageFamilyName!, StringComparer.OrdinalIgnoreCase)
-                    .ToDictionary(group => group.Key, group => group.First(), StringComparer.OrdinalIgnoreCase);
-
-                // Batch-fetch DCAT packages for all packaged products in one request.
-                var packagedIds = productsByPfn.Values
-                    .Where(p => p.InstallerType == InstallerType.Packaged)
-                    .Select(p => p.ProductId)
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .ToList();
-
-                var dcatLookup = new Dictionary<string, IEnumerable<DCATPackage>>(
-                    StringComparer.OrdinalIgnoreCase
-                );
-                if (packagedIds.Count > 0)
+                lock (counts)
                 {
-                    try
-                    {
-                        var dcatResult =
-                            await LoadPackages(
-                                packagedIds,
-                                market,
-                                language,
-                                ct
-                            ).ConfigureAwait(false);
-                        ct.ThrowIfCancellationRequested();
-                        if (dcatResult.IsSuccess)
-                        {
-                            foreach (var dcatProduct in dcatResult.Value)
-                                dcatLookup[dcatProduct.ProductId] = dcatProduct.Packages;
-                        }
-                    }
-                    catch (OperationCanceledException)
-                    {
-                        throw;
-                    }
-                    catch (Exception ex)
-                    {
-                        LogDcatLookupFailed(ex, packagedIds.Count);
-                    }
-                }
-
-                // Version checks are sequential to avoid overwhelming the FE3 endpoint.
-                // Report progress by requested family, including missing Store results.
-                foreach (var pfn in batch)
-                {
-                    ct.ThrowIfCancellationRequested();
-
-                    var (verdict, update) = await CheckFamilyAsync(
-                        installedByPfn[pfn], productsByPfn.GetValueOrDefault(pfn), dcatLookup, market, language, ct
-                    ).ConfigureAwait(false);
-
-                    if (verdict == FamilyVerdict.Unlisted)
+                    if (product is null)
                         unlisted++;
                     else
+                    {
                         listed++;
-
-                    if (verdict == FamilyVerdict.Unchecked)
                         failed++;
-
-                    if (update is not null)
-                        results.Add(update);
-
+                    }
                     completed++;
                     progress?.Report((completed, total));
                 }
             }
-        }
-        finally
-        {
-            // If the consumer exits early (e.g. cancellation), unblock any producer WriteAsync
-            // and always observe the producer task to prevent unobserved exceptions.
-            channel.Writer.TryComplete();
-            try
-            {
-                await producer.ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) { }
-            catch (Exception ex)
-            {
-                LogStoreLookupProducerFailed(ex);
-            }
+
+            if (checkable.Count > 0)
+                await checkables.Writer.WriteAsync(checkable, token).ConfigureAwait(false);
         }
 
-        ct.ThrowIfCancellationRequested();
+        async ValueTask CheckVersionsAsync(List<(InstalledAppQuery Query, StoreEdgeFDProduct Product)> checkable, CancellationToken token)
+        {
+            var checks = await _detector
+                .CheckManyAsync(checkable.Select(c => c.Query).ToList(), market, language, token)
+                .ConfigureAwait(false);
+            lock (counts)
+            {
+                for (var i = 0; i < checkable.Count; i++)
+                {
+                    var (query, product) = checkable[i];
+                    listed++;
+                    if (checks[i].State == UpdateState.CheckFailed)
+                    {
+                        LogUnchecked(query.Installed.PackageFamilyName, "no version could be read for this device");
+                        failed++;
+                    }
+                    else if (checks[i].HasUpdate)
+                    {
+                        results.Add(ToUpdate(query.Installed, product, checks[i]));
+                    }
+                }
+                completed += checkable.Count;
+                progress?.Report((completed, total));
+            }
+        }
 
         // A Store that lists none of the installed apps gave no answer; that is a failed check, not
         // a device without Store apps.
@@ -229,14 +215,14 @@ public sealed partial class UpdateChecker
         return new(results, failed, total - unlisted);
     }
 
-    /// <summary>Decides one installed family from its Store listing and catalog packages, logging why it can't be checked.</summary>
-    private async Task<(FamilyVerdict Verdict, AvailableUpdate? Update)> CheckFamilyAsync(
+    /// <summary>
+    /// The FE3 query for one installed family, or null when it can't be checked; logs why it can't.
+    /// A family the Store doesn't list (no product) is not a Store app, so that is no failure.
+    /// </summary>
+    private InstalledAppQuery? Classify(
         InstalledPackage installed,
         StoreEdgeFDProduct? product,
-        Dictionary<string, IEnumerable<DCATPackage>> catalogPackages,
-        Market market,
-        Lang language,
-        CancellationToken ct
+        Dictionary<string, IEnumerable<DCATPackage>> catalogPackages
     )
     {
         var family = installed.PackageFamilyName;
@@ -246,68 +232,45 @@ public sealed partial class UpdateChecker
         if (product is null)
         {
             LogUnlisted(family);
-            return (FamilyVerdict.Unlisted, null);
+            return null;
         }
 
-        // Only a packaged listing with catalog packages can establish that this app is current.
+        // Only a packaged listing with catalog packages can be looked up in FE3.
         if (product.InstallerType != InstallerType.Packaged)
         {
             LogUnchecked(family, "the Store listing is not a packaged app");
-            return (FamilyVerdict.Unchecked, null);
+            return null;
         }
 
         if (!catalogPackages.TryGetValue(product.ProductId, out var packages))
         {
             LogUnchecked(family, "the catalog returned no packages");
-            return (FamilyVerdict.Unchecked, null);
+            return null;
         }
 
-        var check = await _detector.CheckAsync(product.ProductId, installed, packages.ToList(), market, language, ct).ConfigureAwait(false);
-
-        if (check.State == UpdateState.CheckFailed)
-        {
-            LogUnchecked(family, "no version could be read for this device");
-            return (FamilyVerdict.Unchecked, null);
-        }
-
-        if (!check.HasUpdate)
-            return (FamilyVerdict.Checked, null);
-
-        return (FamilyVerdict.Checked, new AvailableUpdate(
-            PackageFamilyName: family,
-            ProductId: product.ProductId,
-            Title: product.Title,
-            LogoUrl: product.Logo?.Url,
-            PublisherName: product.PublisherName,
-            InstalledVersion: installed.Version.ToString(),
-            StoreVersion: check.StoreVersion!,
-            RevisionId: product.RevisionId,
-            IsBundle: product.IsBundle,
-            InstalledArchRid: installed.ArchRid,
-            IsRegistrationPending: check.State == UpdateState.PendingRestart
-        ));
+        return new InstalledAppQuery(product.ProductId, installed, packages.ToList());
     }
 
-    /// <summary>What the check came to for one installed family.</summary>
-    private enum FamilyVerdict
-    {
-        /// <summary>The Store has no listing for it; not a Store app.</summary>
-        Unlisted,
+    private static AvailableUpdate ToUpdate(InstalledPackage installed, StoreEdgeFDProduct product, UpdateCheck check) => new(
+        PackageFamilyName: installed.PackageFamilyName,
+        ProductId: product.ProductId,
+        Title: product.Title,
+        LogoUrl: product.Logo?.Url,
+        PublisherName: product.PublisherName,
+        InstalledVersion: installed.Version.ToString(),
+        StoreVersion: check.StoreVersion!,
+        RevisionId: product.RevisionId,
+        IsBundle: product.IsBundle,
+        InstalledArchRid: installed.ArchRid,
+        IsRegistrationPending: check.State == UpdateState.PendingRestart
+    );
 
-        /// <summary>Listed, but no version could be established.</summary>
-        Unchecked,
-
-        Checked,
-    }
 
     [LoggerMessage(EventId = 1, Level = LogLevel.Warning, Message = "Update check: Store lookup failed for a batch of {Count} apps")]
     private partial void LogStoreLookupFailed(Exception exception, int count);
 
     [LoggerMessage(EventId = 2, Level = LogLevel.Warning, Message = "Update check: DCAT lookup failed for {Count} products")]
     private partial void LogDcatLookupFailed(Exception exception, int count);
-
-    [LoggerMessage(EventId = 3, Level = LogLevel.Error, Message = "Update check: Store lookup producer failed")]
-    private partial void LogStoreLookupProducerFailed(Exception exception);
 
     [LoggerMessage(EventId = 4, Level = LogLevel.Information, Message = "Update check: couldn't check {PackageFamilyName}: {Reason}")]
     private partial void LogUnchecked(string packageFamilyName, string reason);

@@ -1,3 +1,4 @@
+using Raven.Core.Downloads;
 using Raven.Core.Packages;
 using Raven.Core.Platform;
 using Raven.Core.Settings;
@@ -19,22 +20,23 @@ public enum UpdateState
 }
 
 /// <param name="Installed">The installed package, when there is one.</param>
-/// <param name="StoreVersion">The FE3-verified version when <paramref name="IsVerified"/>; otherwise the catalog's.</param>
-/// <param name="IsVerified">FE3 was asked (the catalog looked newer, or an Insider ring is on) and returned a version.</param>
-public sealed record UpdateCheck(UpdateState State, InstalledPackage? Installed, string? StoreVersion, bool IsVerified)
+/// <param name="StoreVersion">FE3's newest version for an installed app; the catalog's for one that isn't installed.</param>
+public sealed record UpdateCheck(UpdateState State, InstalledPackage? Installed, string? StoreVersion)
 {
     public bool HasUpdate => State is UpdateState.Available or UpdateState.PendingRestart;
 }
 
-/// <summary>The latest version FE3 offers for a packaged product.</summary>
+/// <summary>One installed app to look up in a batched FE3 query.</summary>
+/// <param name="CatalogPackages">Its DCAT packages: they give the FE3 category and the app's own package identity.</param>
+/// <param name="ArchRid">The installed architecture; null means the user's preferred one.</param>
+public sealed record StoreVersionQuery(string ProductId, IReadOnlyList<DCATPackage> CatalogPackages, string? ArchRid);
+
+/// <summary>An installed app whose update state <see cref="UpdateDetector.CheckManyAsync"/> decides.</summary>
+public sealed record InstalledAppQuery(string ProductId, InstalledPackage Installed, IReadOnlyList<DCATPackage> CatalogPackages);
+
+/// <summary>The latest version FE3 offers for packaged products.</summary>
 public interface IStoreVersionLookup
 {
-    /// <summary>
-    /// Queries ask for an Insider ring, whose builds the catalog (DCAT) doesn't list, so a catalog
-    /// version that isn't newer can't rule an update out.
-    /// </summary>
-    bool IsFlighted { get; }
-
     /// <param name="archRid">The architecture to look for; null means the user's preferred one.</param>
     Task<Fe3CatalogClient.Fe3Result<string>> GetLatestPackagedVersionAsync(
         string productId,
@@ -44,14 +46,23 @@ public interface IStoreVersionLookup
         string? archRid,
         CancellationToken cancellationToken
     );
+
+    /// <summary>Looks many apps up in a few batched FE3 queries.</summary>
+    /// <returns>A result for every queried product ID.</returns>
+    Task<IReadOnlyDictionary<string, Fe3CatalogClient.Fe3Result<string>>> GetLatestPackagedVersionsAsync(
+        IReadOnlyList<StoreVersionQuery> apps,
+        Market market,
+        Lang language,
+        CancellationToken cancellationToken
+    );
 }
 
 /// <summary>
 /// The one rule for "is there an update?", used by the Updates page, product pages and the background
-/// updater (through <see cref="UpdateChecker"/>). The catalog (DCAT) version of the build that fits
-/// this device is a cheap pre-filter; only when it is newer than the installed version is FE3 asked
-/// (always, on an Insider ring, where the catalog lags), and only a version FE3 confirms counts. A confirmed update that is already staged (registration
-/// pending) is reported as <see cref="UpdateState.PendingRestart"/>.
+/// updater (through <see cref="UpdateChecker"/>). FE3, which serves the downloads, decides every
+/// installed app: the catalog (DCAT) can lag behind it, so it is never a pre-filter. A confirmed
+/// update that is already staged (registration pending) is reported as
+/// <see cref="UpdateState.PendingRestart"/>.
 /// </summary>
 public sealed class UpdateDetector(
     IStoreVersionLookup fe3,
@@ -68,35 +79,54 @@ public sealed class UpdateDetector(
         CancellationToken cancellationToken
     )
     {
-        // Compare like with like: the catalog build for the installed package's architecture.
-        var archRid = installed?.ArchRid ?? architecture.SelectedArchRid;
-        var catalogVersion = SelectCatalogPackage(catalogPackages, archRid, SystemInfo.GetExactWindowsVersion())
-            ?.AppVersion?.ToString();
-
+        // Nothing to compare: show the catalog version of the build that fits this device.
         if (installed is null)
-            return new(UpdateState.NotInstalled, null, catalogVersion, IsVerified: false);
-
-        if (!System.Version.TryParse(catalogVersion, out _))
-            return new(UpdateState.CheckFailed, installed, null, IsVerified: false);
-
-        if (!fe3.IsFlighted && !VersionComparison.IsStoreNewer(catalogVersion, installed.Version))
-            return new(UpdateState.UpToDate, installed, catalogVersion, IsVerified: false);
+        {
+            var catalogVersion = SelectCatalogPackage(catalogPackages, architecture.SelectedArchRid, SystemInfo.GetExactWindowsVersion())
+                ?.AppVersion?.ToString();
+            return new(UpdateState.NotInstalled, null, catalogVersion);
+        }
 
         var result = await fe3
             .GetLatestPackagedVersionAsync(productId, catalogPackages, market, language, installed.ArchRid, cancellationToken)
             .ConfigureAwait(false);
-
         cancellationToken.ThrowIfCancellationRequested();
-        if (result.Value is not { } verifiedVersion)
-            return new(UpdateState.CheckFailed, installed, null, IsVerified: false);
+        return Decide(installed, result);
+    }
 
-        if (!VersionComparison.IsStoreNewer(verifiedVersion, installed.Version))
-            return new(UpdateState.UpToDate, installed, verifiedVersion, IsVerified: true);
+    /// <summary>Decides many installed apps with batched FE3 queries, in the order given.</summary>
+    public async Task<IReadOnlyList<UpdateCheck>> CheckManyAsync(
+        IReadOnlyList<InstalledAppQuery> apps,
+        Market market,
+        Lang language,
+        CancellationToken cancellationToken
+    )
+    {
+        var results = await fe3
+            .GetLatestPackagedVersionsAsync(
+                apps.Select(app => new StoreVersionQuery(app.ProductId, app.CatalogPackages, app.Installed.ArchRid)).ToList(),
+                market, language, cancellationToken)
+            .ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        return apps.Select(app => Decide(app.Installed,
+            results.TryGetValue(app.ProductId, out var result)
+                ? result
+                : Fe3CatalogClient.Fe3Result<string>.Fail(DownloadUrlFailureReason.StoreQueryFailed))).ToList();
+    }
+
+    private UpdateCheck Decide(InstalledPackage installed, Fe3CatalogClient.Fe3Result<string> result)
+    {
+        // A version System.Version can't hold can't be compared, so it proves nothing either way.
+        if (result.Value is not { } storeVersion || !System.Version.TryParse(storeVersion, out _))
+            return new(UpdateState.CheckFailed, installed, null);
+
+        if (!VersionComparison.IsStoreNewer(storeVersion, installed.Version))
+            return new(UpdateState.UpToDate, installed, storeVersion);
 
         var state = registration.IsRegistrationPending(installed.PackageFamilyName)
             ? UpdateState.PendingRestart
             : UpdateState.Available;
-        return new(state, installed, verifiedVersion, IsVerified: true);
+        return new(state, installed, storeVersion);
     }
 
     /// <summary>

@@ -208,11 +208,6 @@
                                             AutomationProperties.AutomationId="SelectVersion"
                                             Command="{x:Bind ViewModel.SelectVersionCommand}"
                                             Style="{StaticResource CenteredMenuFlyoutItemStyle}" />
-                                        <MenuFlyoutItem x:Name="CheckUpdates"
-                                            x:Uid="AppPage_CheckUpdates"
-                                            Command="{x:Bind ViewModel.CheckForUpdatesCommand}"
-                                            Visibility="{x:Bind ViewModel.CanCheckForUpdates, Mode=OneWay}"
-                                            Style="{StaticResource CenteredMenuFlyoutItemStyle}" />
                                     </MenuFlyout>
                                 </Button.Flyout>
                             </Button>

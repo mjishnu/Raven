@@ -126,11 +126,7 @@ public sealed partial class AppViewModel : ObservableObject
 
     private void SetInstalled(bool installed)
     {
-        if (SetProperty(ref _isInstalled, installed, nameof(CanAutoUpdate)))
-        {
-            OnPropertyChanged(nameof(CanCheckForUpdates));
-            CheckForUpdatesCommand.NotifyCanExecuteChanged();
-        }
+        SetProperty(ref _isInstalled, installed, nameof(CanAutoUpdate));
         ShowAutoUpdate();
     }
 
@@ -189,8 +185,7 @@ public sealed partial class AppViewModel : ObservableObject
     public partial bool InstallDependenciesSeparately { get; set; }
 
     /// <summary>A non-latest page choice; null keeps automatic Latest behavior.</summary>
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSelectedVersion), nameof(CanCheckForUpdates))]
-    [NotifyCanExecuteChangedFor(nameof(CheckForUpdatesCommand))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSelectedVersion))]
     public partial PackageVersionTarget? SelectedVersion { get; set; }
 
     public bool HasSelectedVersion => SelectedVersion is not null;
@@ -557,51 +552,6 @@ public sealed partial class AppViewModel : ObservableObject
     }
 
     private bool CanStop() => ActiveDownload is { Status: not DownloadStatus.Cancelling };
-
-    public bool CanCheckForUpdates => !_unloaded && _isInstalled && !HasSelectedVersion;
-
-    [RelayCommand(CanExecute = nameof(CanCheckForUpdates))]
-    private async Task CheckForUpdatesAsync()
-    {
-        if (!CanCheckForUpdates || Product is not { } product)
-            return;
-
-        var title = _localizer.Get("AppPage_Error_CheckUpdatesTitle");
-        _availableVersions = null;
-        IsLoading = true;
-        try
-        {
-            var refreshed = await _catalog.ProductOrBundleAsync(
-                product.ProductId,
-                product.InstallerType,
-                _pageCts.Token,
-                _locale.Market,
-                _locale.Language
-            );
-            if (_unloaded)
-                return;
-            await ShowProductAsync(refreshed.ProductInfo);
-            if (!_unloaded && refreshed.ProductInfo.Version is null)
-            {
-                await _dialogs.ShowMessageAsync(title, _localizer.Get("AppPage_Error_VersionCheckMsg"));
-            }
-        }
-        catch (OperationCanceledException) when (_pageCts.IsCancellationRequested) { }
-        catch (Exception ex)
-        {
-            if (_unloaded)
-                return;
-            product.Version = null;
-            AppData.Version = null;
-            await RefreshActionsAsync();
-            if (!_unloaded)
-                await _dialogs.ShowMessageAsync(title, _localizer.Format("AppPage_Error_UpdateCheckFailed", ex.Message));
-        }
-        finally
-        {
-            IsLoading = false;
-        }
-    }
 
     // ── Jobs ─────────────────────────────────────────────────────
 

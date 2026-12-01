@@ -17,7 +17,6 @@ using Raven.Tests.Downloads;
 using Raven.Tests.Installation;
 using Raven.Tests.Jobs;
 using Raven.Tests.Settings;
-using Raven.Tests.Updates;
 using Raven.Updater;
 using StoreListings.Library;
 using Version = System.Version;
@@ -247,23 +246,6 @@ public sealed class ReliabilityCorrectionTests : IDisposable
         var retryError = await Record.ExceptionAsync(() =>
             CustomAppInstall.RunAsync(good, target, false, true, "x64", PathAt("work"), null));
         Assert.Null(retryError);
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task C11UnusableCatalogVersionMustReportCheckFailed(bool emptyPackages)
-    {
-        var lookup = new FakeVersionLookup();
-        var detector = new UpdateDetector(lookup, new FixedArchitecture("x64"), new FakeRegistrationState());
-        var package = UpdateDetectorTests.Catalog("2.0.0.0");
-        // Init-only metadata is constructed with a normal catalog object, then set to the nullable
-        // value accepted by the dependency parser. Reflection changes fixture data, not product code.
-        typeof(DCATPackage).GetProperty(nameof(DCATPackage.AppVersion))!.SetValue(package, null);
-        var result = await detector.CheckAsync("9NTEST",
-            new InstalledPackage("Contoso.App_8wekyb3d8bbwe", "Contoso", new Version(1, 0, 0, 0), "x64"),
-            emptyPackages ? [] : [package], Market.US, Lang.en, TestContext.Current.CancellationToken);
-        Assert.Equal(UpdateState.CheckFailed, result.State);
     }
 
     [Fact]

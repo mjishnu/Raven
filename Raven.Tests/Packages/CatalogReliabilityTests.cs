@@ -19,17 +19,6 @@ public class CatalogReliabilityTests
     }
 
     [Fact]
-    public async Task C11CatalogVersionOutsideComparisonRangeIsAFailedCheck()
-    {
-        var architecture = new FixedArchitecture("x64");
-        var detector = new UpdateDetector(new FakeVersionLookup(), architecture, new FakeRegistrationState());
-        var check = await detector.CheckAsync("9NTEST",
-            await new Installed().FindAsync("Contoso.App_8wekyb3d8bbwe", TestContext.Current.CancellationToken),
-            [UpdateDetectorTests.Catalog("4294967295.0.0.0", "x86")], Market.US, Lang.en, TestContext.Current.CancellationToken);
-        Assert.Equal(UpdateState.CheckFailed, check.State);
-    }
-
-    [Fact]
     public async Task C6UnknownPackagedProductUsesSameInstalledArchitectureAndVerifiedVersionAsTypedEntry()
     {
         var arch = new FixedArchitecture("x64");

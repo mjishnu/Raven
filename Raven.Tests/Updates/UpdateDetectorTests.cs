@@ -15,8 +15,10 @@ internal sealed class FakeRegistrationState : IPackageRegistrationState
 internal sealed class FakeVersionLookup : IStoreVersionLookup
 {
     public string? Version { get; set; }
-    public bool IsFlighted { get; set; }
     public int Calls { get; private set; }
+    public int BatchCalls { get; private set; }
+    public List<StoreVersionQuery> LastBatch { get; } = [];
+    public List<int> BatchSizes { get; } = [];
     public string? LastArchRid { get; private set; }
     public Action? OnLookup { get; set; }
 
@@ -32,10 +34,31 @@ internal sealed class FakeVersionLookup : IStoreVersionLookup
         Calls++;
         LastArchRid = archRid;
         OnLookup?.Invoke();
-        return Task.FromResult(Version is null
-            ? Fe3CatalogClient.Fe3Result<string>.Fail(DownloadUrlFailureReason.StoreQueryFailed)
-            : Fe3CatalogClient.Fe3Result<string>.Ok(Version));
+        return Task.FromResult(Result());
     }
+
+    public Task<IReadOnlyDictionary<string, Fe3CatalogClient.Fe3Result<string>>> GetLatestPackagedVersionsAsync(
+        IReadOnlyList<StoreVersionQuery> apps,
+        Market market,
+        Lang language,
+        CancellationToken cancellationToken
+    )
+    {
+        lock (BatchSizes)
+        {
+            BatchCalls++;
+            BatchSizes.Add(apps.Count);
+            LastBatch.Clear();
+            LastBatch.AddRange(apps);
+        }
+        OnLookup?.Invoke();
+        return Task.FromResult<IReadOnlyDictionary<string, Fe3CatalogClient.Fe3Result<string>>>(
+            apps.ToDictionary(app => app.ProductId, _ => Result()));
+    }
+
+    private Fe3CatalogClient.Fe3Result<string> Result() => Version is null
+        ? Fe3CatalogClient.Fe3Result<string>.Fail(DownloadUrlFailureReason.StoreQueryFailed)
+        : Fe3CatalogClient.Fe3Result<string>.Ok(Version);
 }
 
 internal sealed class FixedArchitecture(string archRid) : IArchitectureSelectorService
@@ -112,50 +135,63 @@ public class UpdateDetectorTests
         Assert.Equal(0, _fe3.Calls);
     }
 
+    // PDF X: the catalog still listed 1.4.30 while FE3 already served 1.4.31.
     [Fact]
-    public async Task ACatalogVersionThatIsNotNewer_IsUpToDate_WithoutAskingFe3()
+    public async Task AnInstalledApp_IsJudgedByFe3_EvenWhenTheCatalogLagsBehind()
     {
-        var check = await CheckAsync(Installed("2.0.0.0"), Catalog("2.0.0.0"));
+        _fe3.Version = "1.4.31.0";
 
-        Assert.Equal(UpdateState.UpToDate, check.State);
-        Assert.False(check.IsVerified);
-        Assert.Equal(0, _fe3.Calls);
-    }
+        var check = await CheckAsync(Installed("1.4.30.0"), Catalog("1.4.30.0"));
 
-    [Fact]
-    public async Task ANewerCatalogVersion_IsAnUpdateOnlyWhenFe3ConfirmsIt()
-    {
-        _fe3.Version = "2.0.0.0";
-        var confirmed = await CheckAsync(Installed("1.0.0.0"), Catalog("2.0.0.0"));
-
-        _fe3.Version = "1.0.0.0";
-        var refuted = await CheckAsync(Installed("1.0.0.0"), Catalog("2.0.0.0"));
-
-        Assert.Equal((UpdateState.Available, "2.0.0.0", true), (confirmed.State, confirmed.StoreVersion, confirmed.IsVerified));
-        Assert.Equal((UpdateState.UpToDate, "1.0.0.0", true), (refuted.State, refuted.StoreVersion, refuted.IsVerified));
-    }
-
-    // The catalog only knows retail builds, so on an Insider ring it can't rule an update out.
-    [Fact]
-    public async Task OnAnInsiderRing_FlightBuildsNewerThanTheCatalogAreFound()
-    {
-        _fe3.IsFlighted = true;
-        _fe3.Version = "1.2.0.0";
-
-        var check = await CheckAsync(Installed("1.1.0.0"), Catalog("1.1.0.0"));
-
-        Assert.Equal((UpdateState.Available, "1.2.0.0", true), (check.State, check.StoreVersion, check.IsVerified));
+        Assert.Equal((UpdateState.Available, "1.4.31.0"), (check.State, check.StoreVersion));
         Assert.Equal(1, _fe3.Calls);
+    }
+
+    [Fact]
+    public async Task Fe3NotNewer_IsUpToDate_WhateverTheCatalogSays()
+    {
+        _fe3.Version = "1.0.0.0";
+
+        var check = await CheckAsync(Installed("1.0.0.0"), Catalog("2.0.0.0"));
+
+        Assert.Equal((UpdateState.UpToDate, "1.0.0.0"), (check.State, check.StoreVersion));
+    }
+
+    // A version outside System.Version's range can't be compared, so it can't prove anything.
+    [Fact]
+    public async Task AnFe3VersionThatCantBeCompared_IsCheckFailed()
+    {
+        _fe3.Version = "4294967295.0.0.0";
+
+        var check = await CheckAsync(Installed("1.0.0.0"), Catalog("1.0.0.0"));
+
+        Assert.Equal(UpdateState.CheckFailed, check.State);
     }
 
     // UpdateChecker took the highest AppVersion of every package, Xbox builds included.
     [Fact]
-    public async Task OtherDeviceFamiliesBuilds_DontCount()
+    public async Task NotInstalled_ShowsTheDesktopCatalogVersion_NotOtherDeviceFamilies()
     {
-        var check = await CheckAsync(Installed("1.0.0.0"), Catalog("1.0.0.0"), Catalog("1.0.70.0", family: DeviceFamily.Xbox));
+        var check = await CheckAsync(null, Catalog("1.0.0.0"), Catalog("1.0.70.0", family: DeviceFamily.Xbox));
 
-        Assert.Equal(UpdateState.UpToDate, check.State);
+        Assert.Equal((UpdateState.NotInstalled, "1.0.0.0"), (check.State, check.StoreVersion));
+    }
+
+    [Fact]
+    public async Task CheckMany_AsksFe3Once_AndDecidesEachApp()
+    {
+        _fe3.Version = "2.0.0.0";
+        var current = new InstalledPackage("Current_pfn", "Current", Version.Parse("2.0.0.0"), "x64");
+        var outdated = new InstalledPackage("Outdated_pfn", "Outdated", Version.Parse("1.0.0.0"), "x86");
+
+        var checks = await CreateDetector().CheckManyAsync(
+            [new("9NCURRENT", current, [Catalog("2.0.0.0")]), new("9NOUTDATED", outdated, [Catalog("1.0.0.0")])],
+            Market.US, Lang.en, TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, _fe3.BatchCalls);
         Assert.Equal(0, _fe3.Calls);
+        Assert.Equal([UpdateState.UpToDate, UpdateState.Available], checks.Select(c => c.State));
+        Assert.Equal(["x64", "x86"], _fe3.LastBatch.Select(q => q.ArchRid));
     }
 
     [Fact]
@@ -169,13 +205,13 @@ public class UpdateDetectorTests
     }
 
     [Fact]
-    public async Task ANeutralInstall_ComparesThePreferredArchitecturesBuild()
+    public async Task NotInstalled_ShowsThePreferredArchitecturesCatalogBuild()
     {
         var check = await CreateDetector(preferredArch: "x64").CheckAsync(
-            ProductId, Installed("1.0.0.0", arch: null), [Catalog("1.0.0.0", "x64"), Catalog("2.0.0.0", "arm64")],
+            ProductId, null, [Catalog("1.0.0.0", "x64"), Catalog("2.0.0.0", "arm64")],
             Market.US, Lang.en, TestContext.Current.CancellationToken);
 
-        Assert.Equal(UpdateState.UpToDate, check.State);
+        Assert.Equal("1.0.0.0", check.StoreVersion);
     }
 
     [Fact]

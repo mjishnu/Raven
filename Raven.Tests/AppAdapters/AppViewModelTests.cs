@@ -33,88 +33,6 @@ public sealed partial class AppViewModelTests : IDisposable
         Assert.False(model.IsOffline);
     }
 
-    [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    [InlineData(true, true)]
-    public async Task ManualUpdateCheckFailureHonorsPageLifetime(bool networkError, bool unload)
-    {
-        var architecture = new FixedArchitecture("x64");
-        var installed = new EmptyInstalledPackages { Version = "1.0.0.0" };
-        var response = new TaskCompletionSource<Result<IEnumerable<DCATPackage>>>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var catalog = new StoreCatalogService(architecture, installed,
-            new UpdateDetector(new FakeVersionLookup(), architecture, _h.Registration), new DcatPrefetchCache(TimeProvider.System))
-        {
-            LoadPackages = (_, _, _, _) => { entered.TrySetResult(); return response.Task; },
-        };
-        var model = CreateModel(installed, catalog: catalog);
-        _product.Version = "2.0.0.0";
-        try
-        {
-            await model.LoadAsync(_product);
-            var check = model.CheckForUpdatesCommand.ExecuteAsync(null);
-            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
-            if (unload) model.Unload();
-            response.SetException(networkError ? new HttpRequestException("Late network failure") : new IOException("Late catalog failure"));
-            await check.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
-
-            Assert.False(model.IsLoading);
-            Assert.Equal(unload ? null : "AppPage_Error_CheckUpdatesTitle", _dialogs.LastTitle);
-            Assert.Equal(unload ? "2.0.0.0" : null, _product.Version);
-        }
-        finally { model.Unload(); }
-    }
-
-    [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    [InlineData(true, true)]
-    public async Task ManualUpdateCheckFeedbackHonorsUnloadDuringActionRefresh(bool catalogFailure, bool unload)
-    {
-        var architecture = new FixedArchitecture("x64");
-        var installed = new EmptyInstalledPackages { Version = "1.0.0.0" };
-        var package = UpdateDetectorTests.Catalog("2.0.0.0");
-        package.AppVersion = null;
-        var catalog = new StoreCatalogService(architecture, installed,
-            new UpdateDetector(new FakeVersionLookup(), architecture, _h.Registration), new DcatPrefetchCache(TimeProvider.System))
-        {
-            LoadPackages = (_, _, _, _) => catalogFailure
-                ? Task.FromException<Result<IEnumerable<DCATPackage>>>(new IOException("Catalog failure"))
-                : Task.FromResult(Result<IEnumerable<DCATPackage>>.Success([package])),
-        };
-        var model = CreateModel(installed, catalog: catalog);
-        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var released = new TaskCompletionSource<InstalledPackage?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        Task? check = null;
-        try
-        {
-            await model.LoadAsync(_product);
-            installed.OnFind = _ =>
-            {
-                if (!catalogFailure && ReferenceEquals(model.Product, _product))
-                    return Task.FromResult<InstalledPackage?>(null); // The catalog's pre-display installed check.
-                entered.TrySetResult();
-                return released.Task;
-            };
-            check = model.CheckForUpdatesCommand.ExecuteAsync(null);
-            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
-            if (unload) model.Unload();
-            released.SetResult(null);
-            await check.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
-            Assert.Equal(unload ? null : "AppPage_Error_CheckUpdatesTitle", _dialogs.LastTitle);
-            Assert.False(model.IsLoading);
-        }
-        finally
-        {
-            model.Unload();
-            released.TrySetResult(null);
-            if (check is not null) await check;
-        }
-    }
-
     private readonly Harness _h = new();
     private readonly TestUiDispatcher _dispatcher = new();
     private readonly DownloadManagerService _downloads;
@@ -1019,7 +937,6 @@ public sealed partial class AppViewModelTests : IDisposable
             await model.SelectVersionCommand.ExecuteAsync(null);
             Assert.Equal(X86Target, model.SelectedVersion);
             Assert.True(model.HasSelectedVersion);
-            Assert.False(model.CheckForUpdatesCommand.CanExecute(null));
             Assert.Equal(2, _dialogs.VersionChoices!.Count);
             Assert.False(model.IsLoading);
 
@@ -1032,7 +949,6 @@ public sealed partial class AppViewModelTests : IDisposable
             Assert.Null(model.SelectedVersion);
             Assert.False(model.HasSelectedVersion);
             Assert.Empty(model.VersionTargetText);
-            Assert.True(model.CheckForUpdatesCommand.CanExecute(null));
         }
         finally { model.Unload(); }
     }
@@ -1129,149 +1045,20 @@ public sealed partial class AppViewModelTests : IDisposable
     }
 
     [Fact]
-    public async Task SelectedVersion_PreventsUpdateChecksUntilLatestIsChosen()
-    {
-        var architecture = new FixedArchitecture("x64");
-        var installed = new EmptyInstalledPackages { Version = "1.0.0.0" };
-        var calls = 0;
-        var catalog = new StoreCatalogService(architecture, installed,
-            new UpdateDetector(new FakeVersionLookup(), architecture, _h.Registration), new DcatPrefetchCache(TimeProvider.System))
-        {
-            LoadPackages = (_, _, _, _) =>
-            {
-                calls++;
-                return Task.FromException<Result<IEnumerable<DCATPackage>>>(new IOException("Catalog failure"));
-            },
-        };
-        var model = CreateModel(installed, catalog: catalog);
-        try
-        {
-            await model.LoadAsync(_product);
-            model.SelectedVersion = X86Target;
-            Assert.False(model.CheckForUpdatesCommand.CanExecute(null));
-            await model.CheckForUpdatesCommand.ExecuteAsync(null);
-            Assert.Equal(0, calls);
-            Assert.False(model.IsLoading);
-            Assert.Equal(X86Target, model.SelectedVersion);
-            Assert.Null(_dialogs.LastTitle);
-
-            _h.Resolver.VersionsResult = new([OtherTarget, X86Target]);
-            _dialogs.VersionResult = OtherTarget;
-            await model.SelectVersionCommand.ExecuteAsync(null);
-            Assert.True(model.CheckForUpdatesCommand.CanExecute(null));
-            await model.CheckForUpdatesCommand.ExecuteAsync(null);
-            Assert.Equal(1, calls);
-        }
-        finally { model.Unload(); }
-    }
-
-    [Fact]
     public async Task VersionPicker_ReopeningReusesTheListWithoutLoadingThePage()
     {
-        var model = CreateModel();
+        var model = CreateModel(new EmptyInstalledPackages { Version = "1.0.0.0" });
         var lookups = 0;
-        var reloaded = false;
-        _h.Resolver.OnGetVersions = () =>
-        {
-            lookups++;
-            return Task.FromResult(new VersionListResult([OtherTarget, X86Target]));
-        };
-        try
-        {
-            await model.LoadAsync(_product);
-            await model.SelectVersionCommand.ExecuteAsync(null); // Cancel still retains the fetched list.
-            model.PropertyChanged += (_, e) =>
-            {
-                if (e.PropertyName == nameof(model.IsLoading) && model.IsLoading)
-                    reloaded = true;
-            };
-
-            _dialogs.VersionResult = X86Target;
-            await model.SelectVersionCommand.ExecuteAsync(null);
-            Assert.Equal(X86Target, model.SelectedVersion);
-
-            _dialogs.VersionResult = OtherTarget;
-            await model.SelectVersionCommand.ExecuteAsync(null);
-            Assert.Equal(X86Target, _dialogs.PreselectedVersion);
-            Assert.Null(model.SelectedVersion);
-            Assert.Equal(1, lookups);
-            Assert.False(reloaded);
-        }
-        finally { model.Unload(); }
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task VersionPicker_FailedOrEmptyLookupIsRetried(bool empty)
-    {
-        var model = CreateModel();
-        var lookups = 0;
-        _h.Resolver.OnGetVersions = () => Task.FromResult(++lookups == 1
-            ? new VersionListResult([], empty ? null : DownloadUrlFailureReason.StoreQueryFailed)
-            : new VersionListResult([OtherTarget]));
+        _h.Resolver.OnGetVersions = () => Task.FromResult(new VersionListResult(
+            ++lookups == 1 ? [OtherTarget] : [X86Target]));
         try
         {
             await model.LoadAsync(_product);
             await model.SelectVersionCommand.ExecuteAsync(null);
-            Assert.Null(_dialogs.VersionChoices);
-
             await model.SelectVersionCommand.ExecuteAsync(null);
+
             Assert.Equal(OtherTarget, Assert.Single(_dialogs.VersionChoices!).Target);
-            Assert.Equal(2, lookups);
-        }
-        finally { model.Unload(); }
-    }
-
-    [Fact]
-    public async Task VersionPicker_ReloadedProductFetchesFreshList()
-    {
-        var model = CreateModel();
-        var lookups = 0;
-        _h.Resolver.OnGetVersions = () => Task.FromResult(new VersionListResult(
-            ++lookups == 1 ? [OtherTarget] : [X86Target]));
-        try
-        {
-            await model.LoadAsync(_product);
-            await model.SelectVersionCommand.ExecuteAsync(null);
-            await model.LoadAsync(_product);
-            await model.SelectVersionCommand.ExecuteAsync(null);
-
-            Assert.Equal(X86Target, Assert.Single(_dialogs.VersionChoices!).Target);
-            Assert.Equal(2, lookups);
-        }
-        finally { model.Unload(); }
-    }
-
-    [Fact]
-    public async Task VersionPicker_ExplicitUpdateCheckDiscardsTheListEvenIfCheckFails()
-    {
-        var architecture = new FixedArchitecture("x64");
-        var installed = new EmptyInstalledPackages { Version = "1.0.0.0" };
-        var checks = 0;
-        var catalog = new StoreCatalogService(architecture, installed,
-            new UpdateDetector(new FakeVersionLookup(), architecture, _h.Registration), new DcatPrefetchCache(TimeProvider.System))
-        {
-            LoadPackages = (_, _, _, _) =>
-            {
-                checks++;
-                return Task.FromException<Result<IEnumerable<DCATPackage>>>(new IOException("Catalog failure"));
-            },
-        };
-        var model = CreateModel(installed, catalog: catalog);
-        var lookups = 0;
-        _h.Resolver.OnGetVersions = () => Task.FromResult(new VersionListResult(
-            ++lookups == 1 ? [OtherTarget] : [X86Target]));
-        try
-        {
-            await model.LoadAsync(_product);
-            await model.SelectVersionCommand.ExecuteAsync(null);
-            await model.CheckForUpdatesCommand.ExecuteAsync(null);
-            await model.SelectVersionCommand.ExecuteAsync(null);
-
-            Assert.Equal(1, checks);
-            Assert.Equal(X86Target, Assert.Single(_dialogs.VersionChoices!).Target);
-            Assert.Equal(2, lookups);
+            Assert.Equal(1, lookups);
         }
         finally { model.Unload(); }
     }

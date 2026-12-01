@@ -28,8 +28,6 @@ public sealed partial class Fe3CatalogClient : IStoreVersionLookup
         _time = time;
     }
 
-    public bool IsFlighted => _locale.Ring != StoreRing.Retail;
-
     internal sealed record PackagedSelectionContext(
         IReadOnlyList<FE3Handler.SyncUpdatesResponse.Update> Candidates,
         FE3Handler.Cookie NewCookie,
@@ -118,7 +116,6 @@ public sealed partial class Fe3CatalogClient : IStoreVersionLookup
         var resolvedArchRid = options.ArchRid ?? _architecture.SelectedArchRid;
         const DeviceFamily deviceFamily = Fe3Defaults.DeviceFamily;
         var ring = _locale.Ring;
-        var (flightRing, flightingBranchName) = Fe3Defaults.GetFlight(ring);
 
         IReadOnlyList<DCATPackage> packages;
         if (prefetchedPackages != null)
@@ -152,85 +149,17 @@ public sealed partial class Fe3CatalogClient : IStoreVersionLookup
 
         var osArch = GetOsArch(resolvedArchRid);
 
-        var cachedCookie = TryGetCachedCookie();
-        FE3Handler.Cookie fe3Cookie;
-        if (cachedCookie is not null)
-        {
-            fe3Cookie = cachedCookie;
-        }
-        else
-        {
-            var cookieResult = await FE3Handler.GetCookieAsync(cancellationToken).ConfigureAwait(false);
-            if (!cookieResult.IsSuccess)
-            {
-                LogStoreQueryFailed(cookieResult.Exception, "FE3 cookie", productId);
-                return Fe3Result<PackagedSelectionContext>.Fail(DownloadUrlFailureReason.StoreQueryFailed);
-            }
-            fe3Cookie = cookieResult.Value;
-        }
-
         var wuCategoryId = packages[0].WuCategoryId;
         if (string.IsNullOrEmpty(wuCategoryId))
             return Fe3Result<PackagedSelectionContext>.Fail(DownloadUrlFailureReason.StoreQueryFailed);
 
-        var fe3sync = await FE3Handler.SyncUpdatesAsync(
-            fe3Cookie,
-            wuCategoryId,
-            language,
-            market,
-            Fe3Defaults.CurrentBranch,
-            flightRing,
-            flightingBranchName,
-            resolvedOsVersion,
-            deviceFamily,
-            cancellationToken,
-            osArch
-        ).ConfigureAwait(false);
-
-        // A cached cookie may have been rejected/expired server-side: retry once with a fresh one.
-        if (!fe3sync.IsSuccess && cachedCookie is not null)
-        {
-            // FE3Handler wraps OperationCanceledException into a failed Result, so a user
-            // cancel looks identical to a cookie rejection here. Don't discard a still-valid
-            // cookie or issue a doomed retry with an already-cancelled token.
-            if (cancellationToken.IsCancellationRequested)
-                return Fe3Result<PackagedSelectionContext>.Fail(DownloadUrlFailureReason.StoreQueryFailed);
-
-            LogCachedCookieRejected(fe3sync.Exception, productId);
-            InvalidateCachedCookie(cachedCookie);
-            var freshCookieResult = await FE3Handler.GetCookieAsync(cancellationToken).ConfigureAwait(false);
-            if (!freshCookieResult.IsSuccess)
-            {
-                LogStoreQueryFailed(freshCookieResult.Exception, "FE3 cookie", productId);
-                return Fe3Result<PackagedSelectionContext>.Fail(DownloadUrlFailureReason.StoreQueryFailed);
-            }
-            fe3sync = await FE3Handler.SyncUpdatesAsync(
-                freshCookieResult.Value,
-                wuCategoryId,
-                language,
-                market,
-                Fe3Defaults.CurrentBranch,
-                flightRing,
-                flightingBranchName,
-                resolvedOsVersion,
-                deviceFamily,
-                cancellationToken,
-                osArch
-            ).ConfigureAwait(false);
-        }
-
-        if (!fe3sync.IsSuccess)
-        {
-            if (!cancellationToken.IsCancellationRequested)
-                LogStoreQueryFailed(fe3sync.Exception, "FE3 SyncUpdates", productId);
-            return Fe3Result<PackagedSelectionContext>.Fail(DownloadUrlFailureReason.StoreQueryFailed);
-        }
-
-        // Roll the cache forward with the server-refreshed cookie from this sync.
-        CacheCookie(fe3sync.Value.NewCookie);
+        var sync = await SyncAsync(new[] { wuCategoryId }, market, language, osArch, resolvedOsVersion, productId, cancellationToken)
+            .ConfigureAwait(false);
+        if (sync.Value is not { } synced)
+            return Fe3Result<PackagedSelectionContext>.Fail(sync.Failure);
 
         var candidates = SelectCandidates(
-            fe3sync.Value.Updates,
+            synced.Updates,
             packages.Select(p => p.PackageIdentityName).ToArray(),
             deviceFamily,
             resolvedOsVersion
@@ -239,14 +168,119 @@ public sealed partial class Fe3CatalogClient : IStoreVersionLookup
         return Fe3Result<PackagedSelectionContext>.Ok(
             new PackagedSelectionContext(
                 candidates,
-                fe3sync.Value.NewCookie,
+                synced.NewCookie,
                 osArch,
                 resolvedOsVersion,
                 resolvedArchRid,
-                fe3sync.Value,
+                synced,
                 ring
             )
         );
+    }
+
+    /// <summary>
+    /// One FE3 sync for the given categories, with the process's cached cookie: a cached cookie the
+    /// server rejects is dropped and the sync retried once with a fresh one.
+    /// </summary>
+    /// <param name="subject">What the sync is for, in log lines: a product ID or a count.</param>
+    private async Task<Fe3Result<FE3Handler.SyncUpdatesResponse>> SyncAsync(
+        IReadOnlyCollection<string> categories,
+        Market market,
+        Lang language,
+        FE3OSArch osArch,
+        StoreListings.Library.Version osVersion,
+        string subject,
+        CancellationToken cancellationToken
+    )
+    {
+        var (flightRing, flightingBranchName) = Fe3Defaults.GetFlight(_locale.Ring);
+
+        Task<Result<FE3Handler.SyncUpdatesResponse>> Sync(FE3Handler.Cookie cookie) => FE3Handler.SyncUpdatesAsync(
+            cookie,
+            categories,
+            language,
+            market,
+            Fe3Defaults.CurrentBranch,
+            flightRing,
+            flightingBranchName,
+            osVersion,
+            Fe3Defaults.DeviceFamily,
+            cancellationToken,
+            osArch
+        );
+
+        var cachedCookie = TryGetCachedCookie();
+        FE3Handler.Cookie cookie;
+        if (cachedCookie is not null)
+        {
+            cookie = cachedCookie;
+        }
+        else
+        {
+            var cookieResult = await FE3Handler.GetCookieAsync(cancellationToken).ConfigureAwait(false);
+            if (!cookieResult.IsSuccess)
+            {
+                LogStoreQueryFailed(cookieResult.Exception, "FE3 cookie", subject);
+                return Fe3Result<FE3Handler.SyncUpdatesResponse>.Fail(DownloadUrlFailureReason.StoreQueryFailed);
+            }
+            cookie = cookieResult.Value;
+        }
+
+        var fe3sync = await Sync(cookie).ConfigureAwait(false);
+
+        // A cached cookie may have been rejected/expired server-side: retry once with a fresh one.
+        if (!fe3sync.IsSuccess && cachedCookie is not null)
+        {
+            // FE3Handler wraps OperationCanceledException into a failed Result, so a user
+            // cancel looks identical to a cookie rejection here. Don't discard a still-valid
+            // cookie or issue a doomed retry with an already-cancelled token.
+            if (cancellationToken.IsCancellationRequested)
+                return Fe3Result<FE3Handler.SyncUpdatesResponse>.Fail(DownloadUrlFailureReason.StoreQueryFailed);
+
+            LogCachedCookieRejected(fe3sync.Exception, subject);
+            InvalidateCachedCookie(cachedCookie);
+            var freshCookieResult = await FE3Handler.GetCookieAsync(cancellationToken).ConfigureAwait(false);
+            if (!freshCookieResult.IsSuccess)
+            {
+                LogStoreQueryFailed(freshCookieResult.Exception, "FE3 cookie", subject);
+                return Fe3Result<FE3Handler.SyncUpdatesResponse>.Fail(DownloadUrlFailureReason.StoreQueryFailed);
+            }
+            fe3sync = await Sync(freshCookieResult.Value).ConfigureAwait(false);
+        }
+
+        if (!fe3sync.IsSuccess)
+        {
+            if (!cancellationToken.IsCancellationRequested)
+                LogStoreQueryFailed(fe3sync.Exception, "FE3 SyncUpdates", subject);
+            return Fe3Result<FE3Handler.SyncUpdatesResponse>.Fail(DownloadUrlFailureReason.StoreQueryFailed);
+        }
+
+        // Roll the cache forward with the server-refreshed cookie from this sync.
+        CacheCookie(fe3sync.Value.NewCookie);
+        return Fe3Result<FE3Handler.SyncUpdatesResponse>.Ok(fe3sync.Value);
+    }
+
+    /// <summary>
+    /// The newest build of one app in a sync's packages, for its architecture. A batched sync holds
+    /// several apps' packages, so the app's own identities (from DCAT) pick its packages out.
+    /// </summary>
+    internal static Fe3Result<string> LatestVersion(
+        IEnumerable<FE3Handler.SyncUpdatesResponse.Update> updates,
+        string?[] identities,
+        string archRid,
+        StoreListings.Library.Version osVersion
+    )
+    {
+        var best = ArchSelection.OrderCandidatesByVersionAndArch(
+            SelectCandidates(updates, identities, Fe3Defaults.DeviceFamily, osVersion),
+            c => c.FileName ?? c.PackageIdentityName,
+            c => c.Version,
+            archRid,
+            isPackaged: true
+        ).FirstOrDefault();
+        return best is null
+            ? Fe3Result<string>.Fail(DownloadUrlFailureReason.ArchitectureIncompatible)
+            : Fe3Result<string>.Ok(best.Version.ToString());
     }
 
     /// <summary>
@@ -412,4 +446,56 @@ public sealed partial class Fe3CatalogClient : IStoreVersionLookup
             : Fe3Result<string>.Ok(bestMatch.Version.ToString());
     }
 
+
+    private const int BatchSize = 5;
+
+    private const int BatchParallelism = 4;
+
+    public async Task<IReadOnlyDictionary<string, Fe3Result<string>>> GetLatestPackagedVersionsAsync(
+        IReadOnlyList<StoreVersionQuery> apps,
+        Market market,
+        Lang language,
+        CancellationToken cancellationToken
+    )
+    {
+        var results = new System.Collections.Concurrent.ConcurrentDictionary<string, Fe3Result<string>>(StringComparer.OrdinalIgnoreCase);
+        var osVersion = SystemInfo.GetExactWindowsVersion();
+
+        var queries = new List<(StoreVersionQuery App, string ArchRid, string Category, string?[] Identities)>();
+        foreach (var app in apps)
+        {
+            var category = app.CatalogPackages.Select(p => p.WuCategoryId).FirstOrDefault(c => !string.IsNullOrEmpty(c));
+            // Without its own identity an app would claim the other apps' packages in a shared sync.
+            var identities = app.CatalogPackages.Select(p => p.PackageIdentityName).Where(n => !string.IsNullOrEmpty(n)).ToArray();
+            if (category is null || identities.Length == 0)
+                results[app.ProductId] = Fe3Result<string>.Fail(DownloadUrlFailureReason.StoreQueryFailed);
+            else
+                queries.Add((app, app.ArchRid ?? _architecture.SelectedArchRid, category, identities));
+        }
+
+        // The request names one OS architecture, so apps installed for another one sync apart.
+        var batches = queries
+            .GroupBy(q => GetOsArch(q.ArchRid))
+            .SelectMany(group => group.Chunk(BatchSize).Select(chunk => (OsArch: group.Key, Apps: chunk)))
+            .ToList();
+
+        await Parallel.ForEachAsync(
+            batches,
+            new ParallelOptions { MaxDegreeOfParallelism = BatchParallelism, CancellationToken = cancellationToken },
+            async (batch, ct) =>
+            {
+                var categories = batch.Apps.Select(q => q.Category).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                var sync = await SyncAsync(categories, market, language, batch.OsArch, osVersion, $"{batch.Apps.Length} products", ct)
+                    .ConfigureAwait(false);
+                foreach (var query in batch.Apps)
+                {
+                    results[query.App.ProductId] = sync.Value is { } synced
+                        ? LatestVersion(synced.Updates, query.Identities, query.ArchRid, osVersion)
+                        : Fe3Result<string>.Fail(sync.Failure);
+                }
+            }
+        ).ConfigureAwait(false);
+
+        return results;
+    }
 }
