@@ -42,6 +42,8 @@ public sealed partial class AppViewModel : ObservableObject
     private bool _ownsJob;
     private bool _showingAutoUpdate;
     private bool _isInstalled;
+    private string? _installedVersion;
+    private string? _installedArchRid;
 
     private AppActionState _actionState;
     private AppAction _naturalAction;
@@ -205,7 +207,11 @@ public sealed partial class AppViewModel : ObservableObject
     partial void OnSelectedVersionChanged(PackageVersionTarget? value)
     {
         _chosenAction = null;
-        _actionState = _actionState with { HasSelectedVersion = value is not null };
+        _actionState = _actionState with
+        {
+            HasSelectedVersion = value is not null,
+            SelectedVersionInstalled = IsInstalledBuild(value, _installedVersion, _installedArchRid),
+        };
         _naturalAction = AppActions.Natural(_actionState);
         UpdateActionPresentation();
         _ = RefreshActionsAsync().RunAndLog(_logger, "Refresh selected version actions");
@@ -431,6 +437,7 @@ public sealed partial class AppViewModel : ObservableObject
         int refresh = ++_actionRefresh;
         bool installed;
         string? installedVersion;
+        string? installedArchRid = null;
         bool pending = false;
         try
         {
@@ -445,6 +452,7 @@ public sealed partial class AppViewModel : ObservableObject
                 var package = await _installed.FindAsync(product.PackageFamilyName, _pageCts.Token);
                 installed = package is not null;
                 installedVersion = package?.Version.ToString();
+                installedArchRid = package?.ArchRid;
                 pending = installed && await Task.Run(() => _registration.IsRegistrationPending(package!.PackageFamilyName), _pageCts.Token);
             }
         }
@@ -455,6 +463,8 @@ public sealed partial class AppViewModel : ObservableObject
         if (_unloaded || refresh != _actionRefresh || !ReferenceEquals(Product, product))
             return;
         SetInstalled(installed);
+        _installedVersion = installedVersion;
+        _installedArchRid = installedArchRid;
         item = _downloads.GetDownload(product.ProductId);
         if (item?.IsActive == true)
         {
@@ -467,7 +477,8 @@ public sealed partial class AppViewModel : ObservableObject
             IsInstalled: installed,
             HasUpdate: HasUpdate(product, installedVersion),
             IsPendingRestart: pending,
-            HasSelectedVersion: HasSelectedVersion
+            HasSelectedVersion: HasSelectedVersion,
+            SelectedVersionInstalled: IsInstalledBuild(SelectedVersion, installedVersion, installedArchRid)
         );
         _naturalAction = AppActions.Natural(_actionState);
         if (pending && _chosenAction is not (AppAction.Open or AppAction.Download))
@@ -914,6 +925,15 @@ public sealed partial class AppViewModel : ObservableObject
     }
 
     // ── Installed state ──────────────────────────────────────────
+
+    /// <summary>The picked build is the installed one: same version, and a neutral bundle or the same architecture.</summary>
+    private static bool IsInstalledBuild(PackageVersionTarget? target, string? installedVersion, string? installedArchRid) =>
+        target is not null
+        && System.Version.TryParse(target.Version, out var picked)
+        && System.Version.TryParse(installedVersion, out var installed)
+        && picked == installed
+        && (target.ArchRid is null || installedArchRid is null
+            || string.Equals(target.ArchRid, installedArchRid, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Compares the verified Store version against one installed-state snapshot.</summary>
     private static bool HasUpdate(ProductData product, string? installedVersion)

@@ -1107,6 +1107,28 @@ public sealed partial class AppViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task VersionPicker_InstalledBuildOffersOpen_AndAnotherBuildOffersInstall()
+    {
+        var model = CreateModel(new EmptyInstalledPackages { Version = "1.0.0.0" });
+        try
+        {
+            _product.Version = "2.0.0.0";
+            await model.LoadAsync(_product);
+            var installedBundle = new PackageVersionTarget("bundle-build", "1.0.0.0", "neutral", "contoso.msixbundle");
+            _h.Resolver.VersionsResult = new([OtherTarget, installedBundle, X86Target]);
+
+            _dialogs.VersionResult = installedBundle;
+            await model.SelectVersionCommand.ExecuteAsync(null);
+            Assert.Equal(AppAction.Open, model.PrimaryAction);
+
+            _dialogs.VersionResult = X86Target;
+            await model.SelectVersionCommand.ExecuteAsync(null);
+            Assert.Equal(AppAction.Install, model.PrimaryAction);
+        }
+        finally { model.Unload(); }
+    }
+
+    [Fact]
     public async Task SelectedVersion_PreventsUpdateChecksUntilLatestIsChosen()
     {
         var architecture = new FixedArchitecture("x64");

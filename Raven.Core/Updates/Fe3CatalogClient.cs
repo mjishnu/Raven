@@ -229,17 +229,12 @@ public sealed partial class Fe3CatalogClient : IStoreVersionLookup
         // Roll the cache forward with the server-refreshed cookie from this sync.
         CacheCookie(fe3sync.Value.NewCookie);
 
-        var updates = fe3sync.Value.Updates.ToList();
-        var candidates = updates
-            .Where(t =>
-                !t.IsFramework
-                && t.TargetPlatforms.Any(p =>
-                    (p.Family == deviceFamily || p.Family == DeviceFamily.Universal)
-                    && p.MinVersion <= resolvedOsVersion
-                )
-            )
-            .OrderByDescending(t => t.Version)
-            .ToList();
+        var candidates = SelectCandidates(
+            fe3sync.Value.Updates,
+            packages.Select(p => p.PackageIdentityName).ToArray(),
+            deviceFamily,
+            resolvedOsVersion
+        );
 
         return Fe3Result<PackagedSelectionContext>.Ok(
             new PackagedSelectionContext(
@@ -252,6 +247,34 @@ public sealed partial class Fe3CatalogClient : IStoreVersionLookup
                 ring
             )
         );
+    }
+
+    /// <summary>
+    /// The product's own app packages that can run on this device, newest first. FE3 also returns the
+    /// product's optional packages (iTunes's MobileDeviceSupport, say), which install only on top of
+    /// the app, so only the identities DCAT lists for the product count; DCAT may capitalise them.
+    /// </summary>
+    /// <param name="mainIdentities">DCAT's package identity names; when none is known, every app package counts.</param>
+    internal static List<FE3Handler.SyncUpdatesResponse.Update> SelectCandidates(
+        IEnumerable<FE3Handler.SyncUpdatesResponse.Update> updates,
+        string?[] mainIdentities,
+        DeviceFamily deviceFamily,
+        StoreListings.Library.Version osVersion
+    )
+    {
+        var identities = mainIdentities.OfType<string>().Where(name => name.Length > 0)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return updates
+            .Where(t =>
+                !t.IsFramework
+                && (identities.Count == 0 || identities.Contains(t.PackageIdentityName))
+                && t.TargetPlatforms.Any(p =>
+                    (p.Family == deviceFamily || p.Family == DeviceFamily.Universal)
+                    && p.MinVersion <= osVersion
+                )
+            )
+            .OrderByDescending(t => t.Version)
+            .ToList();
     }
 
     internal async Task<Fe3Result<UnpackagedSelectionContext>> GetUnpackagedSelectionContextAsync(

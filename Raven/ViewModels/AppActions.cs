@@ -16,14 +16,15 @@ public enum AppAction
 /// <param name="LastAttemptFailed">The last install or download for the app failed or was cancelled.</param>
 /// <param name="WasDownloadOnly">That last attempt was a download without install.</param>
 /// <param name="HasUpdate">The app is installed and the Store has a newer version.</param>
-public readonly record struct AppActionState(bool LastAttemptFailed, bool WasDownloadOnly, bool IsInstalled, bool HasUpdate, bool IsPendingRestart = false, bool HasSelectedVersion = false);
+/// <param name="SelectedVersionInstalled">The version picked on the page is the one installed.</param>
+public readonly record struct AppActionState(bool LastAttemptFailed, bool WasDownloadOnly, bool IsInstalled, bool HasUpdate, bool IsPendingRestart = false, bool HasSelectedVersion = false, bool SelectedVersionInstalled = false);
 
 /// <summary>The install button's rules: its natural action and the alternatives in its menu.</summary>
 public static class AppActions
 {
     public static AppAction Natural(AppActionState state) =>
         state.IsPendingRestart ? AppAction.PendingRestart
-        : state.HasSelectedVersion ? AppAction.Install
+        : state.HasSelectedVersion ? (state.SelectedVersionInstalled ? AppAction.Open : AppAction.Install)
         : state.LastAttemptFailed ? AppAction.Retry
         : state.HasUpdate ? AppAction.Update
         : state.IsInstalled ? AppAction.Open
