@@ -34,7 +34,7 @@
 	</PropertyGroup>
 	<ItemGroup>
 		<PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
-		<PackageReference Include="CommunityToolkit.WinUI.Media" Version="8.2.251219" />
+		<PackageReference Include="CommunityToolkit.WinUI.Media" Version="8.3.261203" />
 		<PackageReference Include="Downloader" Version="5.10.2" />
 		<PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.15" />
 		<PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.0" />
