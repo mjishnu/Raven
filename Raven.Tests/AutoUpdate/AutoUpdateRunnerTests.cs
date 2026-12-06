@@ -177,6 +177,7 @@ public sealed class AutoUpdateRunnerTests : IDisposable
             Assert.Equal($"App {id}", request.Title);
             Assert.Equal($"{id}_pfn", request.PackageFamilyName);
             Assert.Null(request.VersionTarget);
+            Assert.True(request.FreshStoreData);
         }
     }
 

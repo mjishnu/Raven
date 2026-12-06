@@ -86,6 +86,19 @@ public sealed class UpdateCheckerTests
         Assert.Equal(12, reached[^1]);
     }
 
+    [Fact]
+    public async Task AFailingStage_StopsTheCheck_AndReportsItsOwnError()
+    {
+        var families = Enumerable.Range(0, 12).Select(i => $"App{i}_pfn").ToArray();
+        var (checker, progress, _, fe3) = CreateWithLookup(families, [.. families.Select(Product)], hasUpdate: true);
+        fe3.OnLookup = () => throw new InvalidOperationException("FE3 broke");
+
+        var check = checker.CheckForUpdatesAsync(progress, TestContext.Current.CancellationToken)
+            .WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.Equal("FE3 broke", (await Assert.ThrowsAsync<InvalidOperationException>(() => check)).Message);
+    }
+
     private static (UpdateChecker Checker, RecordingProgress Progress, List<string> CatalogIds) Create(
         string[] families, List<StoreEdgeFDProduct> products, bool hasUpdate = false)
     {

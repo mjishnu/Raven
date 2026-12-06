@@ -24,7 +24,7 @@ public class CatalogReliabilityTests
         var arch = new FixedArchitecture("x64");
         var lookup = new FakeVersionLookup { Version = "1.0.0.0" };
         var installed = new Installed();
-        var cache = new DcatPrefetchCache(TimeProvider.System);
+        var cache = new ProductCache();
         var service = new StoreCatalogService(arch, installed, new UpdateDetector(lookup, arch, new FakeRegistrationState()), cache)
         {
             LoadPage = (_, _, _, _, _) => Task.FromResult(Page(InstallerType.Packaged)),
@@ -46,7 +46,7 @@ public class CatalogReliabilityTests
         var bundle = UpdateDetectorTests.Catalog("2.0.0.0");
         bundle.IsBundle = true;
         var sentinel = new IOException("bundle lookup reached");
-        var service = new StoreCatalogService(arch, new Installed(), new UpdateDetector(new FakeVersionLookup(), arch, new FakeRegistrationState()), new DcatPrefetchCache(TimeProvider.System))
+        var service = new StoreCatalogService(arch, new Installed(), new UpdateDetector(new FakeVersionLookup(), arch, new FakeRegistrationState()), new ProductCache())
         {
             LoadPage = (_, _, _, _, _) => Task.FromResult(Page(InstallerType.Packaged)),
             LoadPackages = (_, _, _, _) => Task.FromResult(Result<IEnumerable<DCATPackage>>.Success([bundle])),

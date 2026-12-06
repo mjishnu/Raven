@@ -1,9 +1,8 @@
 namespace Raven.Helpers;
 
 /// <summary>
-/// Treats mouse back/forward presses that come too quickly after the last one as switch chatter: a
-/// worn button can report one physical press as several presses 50–100 ms apart, which would go
-/// back several pages. A deliberate double press is slower than <see cref="Window"/>.
+/// Treats mouse back/forward presses that come too quickly after the last one as switch chatter, so
+/// one physical press goes back one page. A deliberate double press is slower than <see cref="Window"/>.
 /// </summary>
 internal sealed class MouseNavigationDebounce
 {

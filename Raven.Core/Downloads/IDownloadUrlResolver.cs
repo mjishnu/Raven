@@ -25,6 +25,7 @@ public interface IDownloadUrlResolver
     );
 
     /// <param name="archRid">The architecture to resolve; null means the user's preferred one.</param>
+    /// <param name="freshStoreData">Ask the Store afresh instead of reusing the open product page's cached data.</param>
     Task<DownloadUrlResolution> ResolveAsync(
         string productId,
         InstallerType installerType,
@@ -33,6 +34,7 @@ public interface IDownloadUrlResolver
         bool ignoreDependencyFilter = false,
         string? archRid = null,
         PackageVersionTarget? versionTarget = null,
+        bool freshStoreData = false,
         CancellationToken cancellationToken = default
     );
 }

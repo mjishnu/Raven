@@ -6,11 +6,13 @@ namespace Raven.Core.Updates;
 /// <summary>What an FE3 query is about: where, in which language, for which architecture.</summary>
 /// <param name="ArchRid">The architecture to look for; null means the user's preferred one.</param>
 /// <param name="CatalogPackages">The catalog (DCAT) response already fetched for the product, so it isn't downloaded again.</param>
+/// <param name="Fresh">Ask DCAT and FE3 even when the product is cached.</param>
 public sealed record Fe3QueryOptions(
     Market Market = Market.US,
     Lang Language = Lang.en,
     string? ArchRid = null,
-    IEnumerable<DCATPackage>? CatalogPackages = null
+    IEnumerable<DCATPackage>? CatalogPackages = null,
+    bool Fresh = false
 );
 
 /// <summary>The device family, branch and flight FE3 requests identify Raven with.</summary>

@@ -44,22 +44,41 @@ public enum DownloadUrlFailureReason
 /// </summary>
 public sealed class DownloadUrlResolver : IDownloadUrlResolver
 {
+    private const int DownloadInfoAttempts = 5;
+
+    internal Func<FE3Handler.SyncUpdatesResponse.Update, Fe3CatalogClient.PackagedSelectionContext, Market, Lang, CancellationToken, Task<Result<PackageDownloadInfo>>> GetDownloadInfo { get; init; } =
+        (update, context, market, language, cancellationToken) =>
+        {
+            var (flightRing, flightingBranchName) = Fe3Defaults.GetFlight(context.Ring);
+            return FE3Handler.GetPackageDownloadInfo(
+                update.UpdateID,
+                update.RevisionNumber,
+                update.Digest,
+                language,
+                market,
+                Fe3Defaults.CurrentBranch,
+                flightRing,
+                flightingBranchName,
+                context.OsVersion,
+                Fe3Defaults.DeviceFamily,
+                cancellationToken,
+                context.OsArch
+            );
+        };
+
     private readonly Fe3CatalogClient _fe3;
     private readonly IArchitectureSelectorService _architecture;
     private readonly ILogger<DownloadUrlResolver> _logger;
-    private readonly DcatPrefetchCache _prefetch;
 
     public DownloadUrlResolver(
         Fe3CatalogClient fe3,
         IArchitectureSelectorService architecture,
-        ILogger<DownloadUrlResolver> logger,
-        DcatPrefetchCache prefetch
+        ILogger<DownloadUrlResolver> logger
     )
     {
         _fe3 = fe3;
         _architecture = architecture;
         _logger = logger;
-        _prefetch = prefetch;
     }
 
     private static bool IsLikelyResourceOnlyPackage(string? fileName)
@@ -113,7 +132,7 @@ public sealed class DownloadUrlResolver : IDownloadUrlResolver
 
         if (includeAllSupportedArchs)
         {
-            // Bypass mode: keep every supported-architecture build of every version. Architectures
+            // Bypass mode: keep every supported-architecture build of every version.
             return candidates
                 .Where(u =>
                     priorities.Contains(
@@ -189,7 +208,7 @@ public sealed class DownloadUrlResolver : IDownloadUrlResolver
             case InstallerType.Packaged:
                 var packaged = await _fe3.GetPackagedSelectionContextAsync(
                     productId,
-                    new Fe3QueryOptions(market, language, archRid, _prefetch.TryGet(productId, market, language)),
+                    new Fe3QueryOptions(market, language, archRid),
                     cancellationToken
                 ).ConfigureAwait(false);
                 return packaged.Value is { } packagedContext
@@ -219,6 +238,7 @@ public sealed class DownloadUrlResolver : IDownloadUrlResolver
         bool ignoreDependencyFilter = false,
         string? archRid = null,
         PackageVersionTarget? versionTarget = null,
+        bool freshStoreData = false,
         CancellationToken cancellationToken = default
     )
     {
@@ -242,72 +262,16 @@ public sealed class DownloadUrlResolver : IDownloadUrlResolver
         {
             case InstallerType.Packaged:
                 {
-                    var context = await _fe3.GetPackagedSelectionContextAsync(
-                        productId,
-                        // Reuse the catalog response fetched when the product page opened
-                        // (same product/market/language within 5 min) instead of re-downloading it.
-                        new Fe3QueryOptions(
-                            market,
-                            language,
-                            archRid,
-                            _prefetch.TryGet(productId, market, language)
-                        ),
-                        cancellationToken
+                    var (resolution, fromCache) = await ResolvePackagedOnceAsync(
+                        productId, market, language, archRid, ignoreDependencyFilter, versionTarget, freshStoreData, cancellationToken
                     ).ConfigureAwait(false);
-
-                    if (context.Value is not { } selectionContext)
+                    // A failure from cached builds may be the cache's, not the Store's: retry once with fresh data.
+                    if (fromCache && resolution.Failure is not null && !cancellationToken.IsCancellationRequested)
                     {
-                        return Fail(context.Failure);
-                    }
-
-                    // Helper func to fetch the download URL + blockmap for one update and package it into a FileEntry
-                    async Task<FileEntry?> ResolveDownloadEntry(
-                        FE3Handler.SyncUpdatesResponse.Update update,
-                        IReadOnlyList<FileEntry> dependencies
-                    )
-                    {
-                        var (flightRing, flightingBranchName) = Fe3Defaults.GetFlight(selectionContext.Ring);
-                        var info = await FE3Handler.GetPackageDownloadInfo(
-                            selectionContext.NewCookie,
-                            update.UpdateID,
-                            update.RevisionNumber,
-                            update.Digest,
-                            language,
-                            market,
-                            Fe3Defaults.CurrentBranch,
-                            flightRing,
-                            flightingBranchName,
-                            selectionContext.OsVersion,
-                            Fe3Defaults.DeviceFamily,
-                            cancellationToken,
-                            selectionContext.OsArch
+                        (resolution, _) = await ResolvePackagedOnceAsync(
+                            productId, market, language, archRid, ignoreDependencyFilter, versionTarget, fresh: true, cancellationToken
                         ).ConfigureAwait(false);
-
-                        if (!info.IsSuccess)
-                            return null;
-
-                        return new FileEntry(
-                            FileName: update.FileName,
-                            Url: info.Value.Package.Url,
-                            Dependencies: dependencies,
-                            Digest: info.Value.Package.Digest,
-                            BlockmapUrl: info.Value.BlockmapCab?.Url,
-                            BlockmapCabFileDigest: info.Value.BlockmapCab?.Digest
-                        );
                     }
-
-                    var resolution = await ResolvePackagedAsync(
-                        selectionContext,
-                        ignoreDependencyFilter,
-                        versionTarget,
-                        ResolveDownloadEntry,
-                        main => _logger.LogWarning(
-                            "FE3 bundle tree returned no dependencies | ProductId={ProductId} | Main={FileName} | Version={Version}",
-                            productId,
-                            main.FileName,
-                            main.Version
-                        )
-                    ).ConfigureAwait(false);
                     return resolution.Failure is { } failure ? Fail(failure) : resolution;
                 }
             case InstallerType.Unpackaged:
@@ -383,6 +347,71 @@ public sealed class DownloadUrlResolver : IDownloadUrlResolver
             installer.FileName
         );
 
+    private async Task<(DownloadUrlResolution Resolution, bool FromCache)> ResolvePackagedOnceAsync(
+        string productId,
+        Market market,
+        Lang language,
+        string? archRid,
+        bool ignoreDependencyFilter,
+        PackageVersionTarget? versionTarget,
+        bool fresh,
+        CancellationToken cancellationToken
+    )
+    {
+        var context = await _fe3.GetPackagedSelectionContextAsync(
+            productId,
+            new Fe3QueryOptions(market, language, archRid, Fresh: fresh),
+            cancellationToken
+        ).ConfigureAwait(false);
+        if (context.Value is not { } selectionContext)
+            return (DownloadUrlResolution.Fail(context.Failure), false);
+
+        var resolved = await ResolvePackagedAsync(
+            selectionContext,
+            ignoreDependencyFilter,
+            versionTarget,
+            (update, dependencies) => GetDownloadEntryAsync(update, dependencies, selectionContext, market, language, cancellationToken),
+            main => _logger.LogWarning(
+                "FE3 bundle tree returned no dependencies | ProductId={ProductId} | Main={FileName} | Version={Version}",
+                productId,
+                main.FileName,
+                main.Version
+            )
+        ).ConfigureAwait(false);
+        return (resolved, selectionContext.IsCached);
+    }
+
+    private async Task<FileEntry?> GetDownloadEntryAsync(
+        FE3Handler.SyncUpdatesResponse.Update update,
+        IReadOnlyList<FileEntry> dependencies,
+        Fe3CatalogClient.PackagedSelectionContext context,
+        Market market,
+        Lang language,
+        CancellationToken cancellationToken
+    )
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            var info = await GetDownloadInfo(update, context, market, language, cancellationToken).ConfigureAwait(false);
+
+            if (info.IsSuccess)
+            {
+                return new FileEntry(
+                    FileName: update.FileName,
+                    Url: info.Value.Package.Url,
+                    Dependencies: dependencies,
+                    Digest: info.Value.Package.Digest,
+                    BlockmapUrl: info.Value.BlockmapCab?.Url,
+                    BlockmapCabFileDigest: info.Value.BlockmapCab?.Digest
+                );
+            }
+
+            // FE3 sometimes answers a build it lists with no download location; asking again usually works.
+            if (attempt == DownloadInfoAttempts || cancellationToken.IsCancellationRequested)
+                return null;
+        }
+    }
+
     internal static async Task<DownloadUrlResolution> ResolvePackagedAsync(
         Fe3CatalogClient.PackagedSelectionContext context,
         bool ignoreDependencyFilter,
@@ -402,6 +431,10 @@ public sealed class DownloadUrlResolver : IDownloadUrlResolver
 
         if (candidates.Count == 0)
             return DownloadUrlResolution.Fail(DownloadUrlFailureReason.ArchitectureIncompatible);
+
+        // Another architecture of the chosen version may resolve; an older version is not what was asked for.
+        var version = candidates[0].Version;
+        candidates = candidates.Where(c => c.Version == version).ToList();
 
         foreach (var main in candidates)
         {

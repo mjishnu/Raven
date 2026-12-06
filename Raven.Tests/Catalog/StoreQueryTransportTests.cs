@@ -1,5 +1,4 @@
 using System.Net;
-using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -177,17 +176,15 @@ public sealed class StoreQueryTransportTests
         Content = new StringContent(json, Encoding.UTF8, "application/json"),
     };
 
-    private static async Task<Result<StoreEdgeFDQuery>> QueryAsync(
-        HttpClient client, bool recommendations, int skip = 0, CancellationToken cancellationToken = default)
-    {
-        string methodName = recommendations ? nameof(StoreEdgeFDQuery.GetRecommendations) : nameof(StoreEdgeFDQuery.GetSearchProduct);
-        var method = typeof(StoreEdgeFDQuery).GetMethods(BindingFlags.Static | BindingFlags.NonPublic)
-            .Single(candidate => candidate.Name == methodName && candidate.GetParameters()[0].ParameterType == typeof(HttpClient));
-        object[] arguments = recommendations
-            ? [client, Category.TopFree, DeviceFamily.Desktop, Market.US, Lang.en, MediaTypeRecommendation.Apps, skip, 20, cancellationToken]
-            : [client, "Contoso", DeviceFamily.Desktop, Market.US, Lang.en, skip, MediaTypeSearch.All, PriceType.All, cancellationToken];
-        return await Assert.IsAssignableFrom<Task<Result<StoreEdgeFDQuery>>>(method.Invoke(null, arguments));
-    }
+    private static Task<Result<StoreEdgeFDQuery>> QueryAsync(
+        HttpClient client, bool recommendations, int skip = 0, CancellationToken cancellationToken = default) =>
+        recommendations
+            ? StoreEdgeFDQuery.GetRecommendations(
+                Category.TopFree, DeviceFamily.Desktop, Market.US, Lang.en,
+                MediaTypeRecommendation.Apps, skip, 20, client, cancellationToken)
+            : StoreEdgeFDQuery.GetSearchProduct(
+                "Contoso", DeviceFamily.Desktop, Market.US, Lang.en,
+                skip, MediaTypeSearch.All, PriceType.All, client, cancellationToken);
 
     private sealed class ResponseHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> respond) : HttpMessageHandler
     {

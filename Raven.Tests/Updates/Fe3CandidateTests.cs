@@ -23,7 +23,6 @@ public sealed class Fe3CandidateTests
     [Fact]
     public void OptionalPackagesOfTheProduct_AreNotCandidates()
     {
-        // iTunes: FE3 also returns its two optional packages, which can't install without iTunes.
         FE3Handler.SyncUpdatesResponse.Update[] updates =
         [
             Package("AppleInc.iTunes.MobileDeviceSupport", "1.0.1.0"),
@@ -40,7 +39,6 @@ public sealed class Fe3CandidateTests
     [Fact]
     public void IdentityMatch_IgnoresCase_AndKeepsEveryVersionNewestFirst()
     {
-        // DCAT spells some identities in capitals.
         FE3Handler.SyncUpdatesResponse.Update[] updates =
         [
             Package("Microsoft.ZuneMusic", "11.2604.9.0"),
@@ -55,7 +53,6 @@ public sealed class Fe3CandidateTests
     [Fact]
     public void LatestVersion_PicksEachAppsOwnNewestBuildForItsArchitecture_FromASharedResponse()
     {
-        // One batched sync answers for several apps at once.
         FE3Handler.SyncUpdatesResponse.Update[] updates =
         [
             Package("Contoso.App", "2.0.0.0", arch: "x64"),
@@ -71,12 +68,10 @@ public sealed class Fe3CandidateTests
     }
 
     [Fact]
-    public void WithoutAKnownIdentity_EveryAppPackageIsACandidate()
+    public void WithoutAKnownIdentity_NoPackageIsACandidate()
     {
         FE3Handler.SyncUpdatesResponse.Update[] updates = [Package("Contoso.App", "1.0.0.0"), Package("Contoso.Extra", "2.0.0.0")];
 
-        var candidates = Fe3CatalogClient.SelectCandidates(updates, [], DeviceFamily.Desktop, Os);
-
-        Assert.Equal(["Contoso.Extra", "Contoso.App"], candidates.Select(c => c.PackageIdentityName));
+        Assert.Empty(Fe3CatalogClient.SelectCandidates(updates, [], DeviceFamily.Desktop, Os));
     }
 }

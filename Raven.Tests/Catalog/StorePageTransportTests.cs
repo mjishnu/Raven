@@ -1,5 +1,4 @@
 using System.Net;
-using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using StoreListings.Library;
@@ -152,15 +151,9 @@ public sealed class StorePageTransportTests
             Content = new StringContent(json, Encoding.UTF8, "application/json"),
         })));
 
-    private static async Task<Result<StoreEdgeFDPage>> GetProductAsync(
-        HttpClient client, string productId = "9NTEST", CancellationToken cancellationToken = default)
-    {
-        var method = typeof(StoreEdgeFDPage).GetMethods(BindingFlags.Static | BindingFlags.NonPublic)
-            .Single(candidate => candidate.Name == nameof(StoreEdgeFDPage.GetProductAsync)
-                && candidate.GetParameters()[0].ParameterType == typeof(HttpClient));
-        return await Assert.IsAssignableFrom<Task<Result<StoreEdgeFDPage>>>(method.Invoke(null,
-            [client, productId, StoreEdgeFDArch.X64, Market.US, Lang.en, cancellationToken]));
-    }
+    private static Task<Result<StoreEdgeFDPage>> GetProductAsync(
+        HttpClient client, string productId = "9NTEST", CancellationToken cancellationToken = default) =>
+        StoreEdgeFDPage.GetProductAsync(productId, StoreEdgeFDArch.X64, Market.US, Lang.en, client, cancellationToken);
 
     private sealed class ResponseHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> respond)
         : HttpMessageHandler

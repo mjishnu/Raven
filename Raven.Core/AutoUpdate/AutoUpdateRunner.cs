@@ -232,7 +232,8 @@ public sealed partial class AutoUpdateRunner
             Install: new(Policy: InstallPolicy.DeferIfInUse),
             ArchRid: update.InstalledArchRid,
             Title: update.Title,
-            PackageFamilyName: update.PackageFamilyName);
+            PackageFamilyName: update.PackageFamilyName,
+            FreshStoreData: true);
         var result = await _jobs.RunAsync(request, cancellationToken).ConfigureAwait(false);
         var verdict = Judge(update, result, cancellationToken);
 

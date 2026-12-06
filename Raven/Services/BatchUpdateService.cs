@@ -59,7 +59,8 @@ public sealed partial class BatchUpdateService : IDisposable
             {
                 var itemCts = CancellationTokenSource.CreateLinkedTokenSource(session.Token, ct);
                 var request = new PackageJobRequest(item.ProductId, InstallerType.Packaged, market, language,
-                    ArchRid: item.InstalledArchRid, Title: item.Title, PackageFamilyName: item.PackageFamilyName);
+                    ArchRid: item.InstalledArchRid, Title: item.Title, PackageFamilyName: item.PackageFamilyName,
+                    FreshStoreData: true);
                 var download = _downloads.TryBeginJob(request, itemCts, isFromUpdateFlow: true);
                 if (download is null)
                 {

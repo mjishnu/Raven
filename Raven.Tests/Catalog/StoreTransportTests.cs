@@ -62,13 +62,9 @@ public sealed class StoreTransportTests
     private static async Task<Result<List<StoreEdgeFDProduct>>> GetProductsAsync(string json)
     {
         using var client = new HttpClient(new ResponseHandler(json));
-        var method = typeof(StoreEdgeFDProduct).GetMethods(BindingFlags.Static | BindingFlags.NonPublic)
-            .Single(candidate => candidate.Name == nameof(StoreEdgeFDProduct.GetProductsByIdTypeAsync)
-                && candidate.GetParameters()[0].ParameterType == typeof(HttpClient));
-        var operation = Assert.IsAssignableFrom<Task<Result<List<StoreEdgeFDProduct>>>>(method.Invoke(null,
-            [client, new List<string> { "Contoso.App_abc" }, StoreIdType.PackageFamilyName, DeviceFamily.Desktop,
-                Market.US, Lang.en, TestContext.Current.CancellationToken]));
-        return await operation;
+        return await StoreEdgeFDProduct.GetProductsByIdTypeAsync(
+            ["Contoso.App_abc"], StoreIdType.PackageFamilyName, DeviceFamily.Desktop,
+            Market.US, Lang.en, client, TestContext.Current.CancellationToken);
     }
 
     private sealed class ResponseHandler(string json) : HttpMessageHandler

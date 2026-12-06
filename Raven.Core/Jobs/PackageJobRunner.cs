@@ -120,6 +120,7 @@ public sealed class PackageJobRunner
                     request.IgnoreDependencyFilter,
                     request.ArchRid,
                     request.VersionTarget,
+                    request.FreshStoreData,
                     cancellationToken
                 )
                 .ConfigureAwait(false);

@@ -79,7 +79,6 @@ public sealed class UpdateDetector(
         CancellationToken cancellationToken
     )
     {
-        // Nothing to compare: show the catalog version of the build that fits this device.
         if (installed is null)
         {
             var catalogVersion = SelectCatalogPackage(catalogPackages, architecture.SelectedArchRid, SystemInfo.GetExactWindowsVersion())

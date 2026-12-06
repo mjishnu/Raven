@@ -97,6 +97,7 @@ public sealed class BatchUpdateServiceTests : IDisposable
         await RunAsync(item => completed = item.Status);
         _dispatcher.Drain();
 
+        Assert.True(_h.Resolver.LastFreshStoreData);
         Assert.Equal(DownloadStatus.PendingRestart, _update.Status);
         Assert.Equal(DownloadStatus.PendingRestart, completed);
         Assert.Equal(DownloadStatus.PendingRestart, _downloads.GetDownload(Harness.ProductId)!.Status);

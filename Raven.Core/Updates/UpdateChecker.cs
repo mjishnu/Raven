@@ -27,7 +27,7 @@ public sealed partial class UpdateChecker
 
     internal Func<List<string>, Market, Lang, CancellationToken, Task<Result<List<StoreEdgeFDProduct>>>> LoadProducts { get; init; } =
         (families, market, language, ct) => StoreEdgeFDProduct.GetProductsByIdTypeAsync(
-            families, StoreIdType.PackageFamilyName, DeviceFamily.Desktop, market, language, ct);
+            families, StoreIdType.PackageFamilyName, DeviceFamily.Desktop, market, language, cancellationToken: ct);
     internal Func<IEnumerable<string>, Market, Lang, CancellationToken, Task<Result<IEnumerable<DCATPackage.DCATProduct>>>> LoadPackages { get; init; } =
         (ids, market, language, ct) => DCATPackage.GetMultiplePackagesAsync(ids, market, language, true, ct);
 
@@ -62,11 +62,20 @@ public sealed partial class UpdateChecker
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var options = new ParallelOptions { MaxDegreeOfParallelism = CONCURRENT_REQUESTS, CancellationToken = stop.Token };
 
-        await Task.WhenAll(
-            RunStageAsync(() => Parallel.ForEachAsync(batches, options, FindListingsAsync), () => listings.Writer.TryComplete()),
-            RunStageAsync(() => Parallel.ForEachAsync(listings.Reader.ReadAllAsync(stop.Token), options, ReadCatalogAsync), () => checkables.Writer.TryComplete()),
-            RunStageAsync(() => Parallel.ForEachAsync(checkables.Reader.ReadAllAsync(stop.Token), options, CheckVersionsAsync), () => { })
-        ).ConfigureAwait(false);
+        Exception? stageFailure = null;
+        try
+        {
+            await Task.WhenAll(
+                RunStageAsync(() => Parallel.ForEachAsync(batches, options, FindListingsAsync), () => listings.Writer.TryComplete()),
+                RunStageAsync(() => Parallel.ForEachAsync(listings.Reader.ReadAllAsync(stop.Token), options, ReadCatalogAsync), () => checkables.Writer.TryComplete()),
+                RunStageAsync(() => Parallel.ForEachAsync(checkables.Reader.ReadAllAsync(stop.Token), options, CheckVersionsAsync), () => { })
+            ).ConfigureAwait(false);
+        }
+        catch when (stageFailure is not null)
+        {
+            // The other stages end cancelled; the failure that stopped them is the one to report.
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(stageFailure);
+        }
 
         async Task RunStageAsync(Func<Task> work, Action complete)
         {
@@ -74,8 +83,10 @@ public sealed partial class UpdateChecker
             {
                 await work().ConfigureAwait(false);
             }
-            catch
+            catch (Exception ex)
             {
+                if (ex is not OperationCanceledException)
+                    Interlocked.CompareExchange(ref stageFailure, ex, null);
                 stop.Cancel();
                 throw;
             }
@@ -107,12 +118,7 @@ public sealed partial class UpdateChecker
             {
                 foreach (var pfn in batch)
                     LogUnchecked(pfn, "the Store lookup failed");
-                lock (counts)
-                {
-                    failed += batch.Count;
-                    completed += batch.Count;
-                    progress?.Report((completed, total));
-                }
+                Record(batch.Count, listedApps: 0, failedApps: batch.Count, unlistedApps: 0);
                 return;
             }
 
@@ -149,6 +155,7 @@ public sealed partial class UpdateChecker
             }
 
             var checkable = new List<(InstalledAppQuery Query, StoreEdgeFDProduct Product)>();
+            int uncheckable = 0, unlistedHere = 0;
             foreach (var pfn in batch)
             {
                 var product = productsByPfn.GetValueOrDefault(pfn);
@@ -159,19 +166,14 @@ public sealed partial class UpdateChecker
                     continue;
                 }
 
-                lock (counts)
-                {
-                    if (product is null)
-                        unlisted++;
-                    else
-                    {
-                        listed++;
-                        failed++;
-                    }
-                    completed++;
-                    progress?.Report((completed, total));
-                }
+                if (product is null)
+                    unlistedHere++;
+                else
+                    uncheckable++;
             }
+
+            if (uncheckable + unlistedHere > 0)
+                Record(uncheckable + unlistedHere, listedApps: uncheckable, failedApps: uncheckable, unlistedApps: unlistedHere);
 
             if (checkable.Count > 0)
                 await checkables.Writer.WriteAsync(checkable, token).ConfigureAwait(false);
@@ -182,23 +184,34 @@ public sealed partial class UpdateChecker
             var checks = await _detector
                 .CheckManyAsync(checkable.Select(c => c.Query).ToList(), market, language, token)
                 .ConfigureAwait(false);
+            var found = new List<AvailableUpdate>();
+            var unreadable = 0;
+            for (var i = 0; i < checkable.Count; i++)
+            {
+                var (query, product) = checkable[i];
+                if (checks[i].State == UpdateState.CheckFailed)
+                {
+                    LogUnchecked(query.Installed.PackageFamilyName, "no version could be read for this device");
+                    unreadable++;
+                }
+                else if (checks[i].HasUpdate)
+                {
+                    found.Add(ToUpdate(query.Installed, product, checks[i]));
+                }
+            }
+            Record(checkable.Count, listedApps: checkable.Count, failedApps: unreadable, unlistedApps: 0, found);
+        }
+
+        void Record(int apps, int listedApps, int failedApps, int unlistedApps, List<AvailableUpdate>? found = null)
+        {
             lock (counts)
             {
-                for (var i = 0; i < checkable.Count; i++)
-                {
-                    var (query, product) = checkable[i];
-                    listed++;
-                    if (checks[i].State == UpdateState.CheckFailed)
-                    {
-                        LogUnchecked(query.Installed.PackageFamilyName, "no version could be read for this device");
-                        failed++;
-                    }
-                    else if (checks[i].HasUpdate)
-                    {
-                        results.Add(ToUpdate(query.Installed, product, checks[i]));
-                    }
-                }
-                completed += checkable.Count;
+                listed += listedApps;
+                failed += failedApps;
+                unlisted += unlistedApps;
+                if (found is not null)
+                    results.AddRange(found);
+                completed += apps;
                 progress?.Report((completed, total));
             }
         }

@@ -135,7 +135,6 @@ public class UpdateDetectorTests
         Assert.Equal(0, _fe3.Calls);
     }
 
-    // PDF X: the catalog still listed 1.4.30 while FE3 already served 1.4.31.
     [Fact]
     public async Task AnInstalledApp_IsJudgedByFe3_EvenWhenTheCatalogLagsBehind()
     {
@@ -157,7 +156,6 @@ public class UpdateDetectorTests
         Assert.Equal((UpdateState.UpToDate, "1.0.0.0"), (check.State, check.StoreVersion));
     }
 
-    // A version outside System.Version's range can't be compared, so it can't prove anything.
     [Fact]
     public async Task AnFe3VersionThatCantBeCompared_IsCheckFailed()
     {
@@ -168,7 +166,6 @@ public class UpdateDetectorTests
         Assert.Equal(UpdateState.CheckFailed, check.State);
     }
 
-    // UpdateChecker took the highest AppVersion of every package, Xbox builds included.
     [Fact]
     public async Task NotInstalled_ShowsTheDesktopCatalogVersion_NotOtherDeviceFamilies()
     {

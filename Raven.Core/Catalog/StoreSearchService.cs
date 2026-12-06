@@ -43,7 +43,7 @@ public sealed class StoreSearchService
             skip,
             mediaType,
             price,
-            cancellationToken
+            cancellationToken: cancellationToken
         ).ConfigureAwait(false)).Cards;
 
     public async Task<StoreEdgeFDSuggestions> GetSuggestionsAsync(
@@ -69,7 +69,7 @@ public sealed class StoreSearchService
             DeviceFamily.Desktop,
             market,
             language,
-            cancellationToken
+            cancellationToken: cancellationToken
         ).ConfigureAwait(false));
 
         return products.Count > 0 ? products[0].ProductId : null;

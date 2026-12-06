@@ -15,7 +15,6 @@ public sealed class MouseNavigationDebounceTests
     [Fact]
     public void ChatteringSwitch_CountsAsOnePress()
     {
-        // One physical press, as a worn back button reported it: three presses 55 ms and 71 ms apart.
         var debounce = new MouseNavigationDebounce();
 
         Assert.True(debounce.Accept(1_000 * Ms));

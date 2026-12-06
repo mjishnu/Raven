@@ -1,5 +1,4 @@
 using System.Net;
-using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using StoreListings.Library;
@@ -97,15 +96,8 @@ public sealed class DcatIdentityTests
     private static HttpClient Client(string json) => new(new Handler((_, _) => Task.FromResult(
         new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") })));
 
-    private static async Task<Result<IEnumerable<DCATPackage>>> QueryAsync(HttpClient client, CancellationToken cancellationToken)
-    {
-        var method = typeof(DCATPackage).GetMethods(BindingFlags.Static | BindingFlags.NonPublic)
-            .Single(candidate => candidate.Name == nameof(DCATPackage.GetPackagesAsync)
-                && candidate.GetParameters()[0].ParameterType == typeof(HttpClient));
-        var operation = Assert.IsAssignableFrom<Task<Result<IEnumerable<DCATPackage>>>>(method.Invoke(null,
-            [client, "9REQUESTED", Market.US, Lang.en, true, cancellationToken]));
-        return await operation;
-    }
+    private static Task<Result<IEnumerable<DCATPackage>>> QueryAsync(HttpClient client, CancellationToken cancellationToken) =>
+        DCATPackage.GetPackagesAsync("9REQUESTED", Market.US, Lang.en, true, client, cancellationToken);
 
     private sealed class Handler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> respond) : HttpMessageHandler
     {

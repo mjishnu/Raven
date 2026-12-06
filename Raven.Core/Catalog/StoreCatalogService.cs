@@ -15,17 +15,17 @@ public sealed class StoreCatalogService
     private readonly IArchitectureSelectorService _architecture;
     private readonly IInstalledPackages _installed;
     private readonly UpdateDetector _updates;
-    private readonly DcatPrefetchCache _prefetch;
+    private readonly ProductCache _cache;
 
     internal Func<string, Market, Lang, CancellationToken, Task<Result<IEnumerable<DCATPackage>>>> LoadPackages { get; init; } =
-        (id, market, language, ct) => DCATPackage.GetPackagesAsync(id, market, language, true, ct);
+        (id, market, language, ct) => DCATPackage.GetPackagesAsync(id, market, language, true, cancellationToken: ct);
     internal Func<string, StoreEdgeFDArch, Market, Lang, CancellationToken, Task<ProductData>> LoadPage { get; init; } = LoadPageAsync;
     internal Func<string, DeviceFamily, Market, Lang, CancellationToken, Task<Result<StoreEdgeFDQuery>>> LoadBundles { get; init; } =
         StoreEdgeFDQuery.GetBundles;
 
     private static async Task<ProductData> LoadPageAsync(string id, StoreEdgeFDArch arch, Market market, Lang language, CancellationToken ct)
     {
-        var result = await StoreEdgeFDPage.GetProductAsync(id, arch, market, language, ct).ConfigureAwait(false);
+        var result = await StoreEdgeFDPage.GetProductAsync(id, arch, market, language, cancellationToken: ct).ConfigureAwait(false);
         if (!result.IsSuccess) throw result.Exception;
         return ProductData.FromStoreEdgeFDPage(result.Value);
     }
@@ -34,12 +34,12 @@ public sealed class StoreCatalogService
         IArchitectureSelectorService architecture,
         IInstalledPackages installed,
         UpdateDetector updates,
-        DcatPrefetchCache prefetch)
+        ProductCache cache)
     {
         _architecture = architecture;
         _installed = installed;
         _updates = updates;
-        _prefetch = prefetch;
+        _cache = cache;
     }
 
     public async Task<Product> ProductOrBundleAsync(
@@ -76,9 +76,7 @@ public sealed class StoreCatalogService
             if (packages.Count == 0)
                 throw new StoreCatalogException("No packages found for this product.");
 
-            // Remember this catalog response so an Install/Update click on the page we are
-            // about to open can skip re-fetching the identical DCAT data (5-minute TTL).
-            _prefetch.Store(productId, market, language, packages);
+            _cache.Open(productId, market, language, packages);
 
             // The desktop build for the preferred architecture (Xbox .70 / Core / Mobile builds are
             // ignored, so the shown version is the desktop one).
@@ -148,7 +146,7 @@ public sealed class StoreCatalogService
     /// </summary>
     private async Task ConfirmInstalledUpdateVersionAsync(
         ProductData productData,
-        IReadOnlyList<DCATPackage> prefetchedPackages,
+        IReadOnlyList<DCATPackage> catalogPackages,
         Market market,
         Lang language,
         CancellationToken cancellationToken
@@ -160,7 +158,7 @@ public sealed class StoreCatalogService
 
         // Show the version the detector compared (the installed architecture's build, verified by FE3
         // when it looked newer), so the page never offers an update the detector didn't confirm.
-        var check = await _updates.CheckAsync(productData.ProductId, installed, prefetchedPackages, market, language, cancellationToken).ConfigureAwait(false);
+        var check = await _updates.CheckAsync(productData.ProductId, installed, catalogPackages, market, language, cancellationToken).ConfigureAwait(false);
         productData.Version = check.StoreVersion;
     }
 }

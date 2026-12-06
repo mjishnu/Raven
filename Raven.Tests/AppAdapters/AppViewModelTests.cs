@@ -69,9 +69,9 @@ public sealed partial class AppViewModelTests : IDisposable
     {
         var architecture = new FixedArchitecture("x64");
         var installed = installedPackages ?? new EmptyInstalledPackages();
-        var fe3 = new Fe3CatalogClient(architecture, new TestLocale(), NullLogger<Fe3CatalogClient>.Instance, TimeProvider.System);
+        var fe3 = new Fe3CatalogClient(architecture, new TestLocale(), NullLogger<Fe3CatalogClient>.Instance, TimeProvider.System, new ProductCache());
         return new(catalog ?? new StoreCatalogService(architecture, installed,
-                new UpdateDetector(fe3, architecture, _h.Registration), new DcatPrefetchCache(TimeProvider.System)),
+                new UpdateDetector(fe3, architecture, _h.Registration), new ProductCache()),
             installed, _h.Registration, new Win32AppDiscovery(),
             new PackagedAppLauncher(NullLogger<PackagedAppLauncher>.Instance), new ShellLauncher(NullLogger<ShellLauncher>.Instance),
             runner ?? _runner, downloads ?? _downloads, new TestLocale(), _dialogs, NullLogger<AppViewModel>.Instance, _dispatcher, TestLocalizer.Instance, _h.Resolver, _autoUpdate);
@@ -921,7 +921,7 @@ public sealed partial class AppViewModelTests : IDisposable
                 TargetPlatforms = [],
             }).ToArray();
         var cookie = new FE3Handler.Cookie { CookieData = "cookie", Expiration = "" };
-        return new(updates, cookie, FE3OSArch.AMD64, StoreListings.Library.Version.Parse("10.0.26100.0", null),
+        return new(updates, FE3OSArch.AMD64, StoreListings.Library.Version.Parse("10.0.26100.0", null),
             architecture, new() { Updates = updates, Bundles = [], NewCookie = cookie }, StoreRing.Retail);
     }
 

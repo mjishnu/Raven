@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using Raven.Core.Catalog;
 using Raven.Core.Downloads;
 using Raven.Core.Packages;
 using Raven.Core.Platform;
@@ -10,8 +11,9 @@ namespace Raven.Core.Updates;
 
 /// <summary>
 /// The FE3 query layer: asks the update service which builds of a product fit this device, up to
-/// candidate filtering (no URL fetch), for the download resolver and for version checks. Register
-/// as a singleton: it caches the FE3 cookie for the lifetime of the process.
+/// candidate filtering (no URL fetch), for the download resolver and for version checks. A product's
+/// DCAT packages and FE3 builds come from <see cref="ProductCache"/> when it holds them. Register as
+/// a singleton: it caches the FE3 cookie for the lifetime of the process.
 /// </summary>
 public sealed partial class Fe3CatalogClient : IStoreVersionLookup
 {
@@ -19,23 +21,30 @@ public sealed partial class Fe3CatalogClient : IStoreVersionLookup
     private readonly ILocaleService _locale;
     private readonly ILogger<Fe3CatalogClient> _logger;
     private readonly TimeProvider _time;
+    private readonly ProductCache _cache;
 
-    public Fe3CatalogClient(IArchitectureSelectorService architecture, ILocaleService locale, ILogger<Fe3CatalogClient> logger, TimeProvider time)
+    public Fe3CatalogClient(IArchitectureSelectorService architecture, ILocaleService locale, ILogger<Fe3CatalogClient> logger, TimeProvider time, ProductCache cache)
     {
         _architecture = architecture;
         _locale = locale;
         _logger = logger;
         _time = time;
+        _cache = cache;
     }
+
+    internal Func<string, Market, Lang, CancellationToken, Task<Result<IEnumerable<DCATPackage>>>> LoadCatalog { get; init; } =
+        (productId, market, language, ct) => DCATPackage.GetPackagesAsync(productId, market, language, true, cancellationToken: ct);
+
+    internal Func<IReadOnlyCollection<string>, FE3OSArch, CancellationToken, Task<Fe3Result<FE3Handler.SyncUpdatesResponse>>>? SyncBuilds { get; init; }
 
     internal sealed record PackagedSelectionContext(
         IReadOnlyList<FE3Handler.SyncUpdatesResponse.Update> Candidates,
-        FE3Handler.Cookie NewCookie,
         FE3OSArch OsArch,
         StoreListings.Library.Version OsVersion,
         string ArchRid,
         FE3Handler.SyncUpdatesResponse SyncResponse,
-        StoreRing Ring
+        StoreRing Ring,
+        bool IsCached = false
     );
 
     /// <summary>An FE3 query's outcome: the value, or why there isn't one.</summary>
@@ -60,10 +69,8 @@ public sealed partial class Fe3CatalogClient : IStoreVersionLookup
             _ => FE3OSArch.AMD64,
         };
 
-    // FE3 cookies carry an Expiration and are protocol-sanctioned for reuse (SyncUpdates
-    // itself chains NewCookie). Caching one per process skips a GetCookie SOAP round trip
-    // (~100-400ms) on every install / version check after the first; "Update all" of N apps
-    // issues ~1 GetCookie instead of N.
+    // FE3 cookies carry an Expiration and are meant for reuse (SyncUpdates itself chains
+    // NewCookie), so one per process saves a GetCookie round trip on every later sync.
     private readonly object _cookieLock = new();
     private FE3Handler.Cookie? _cachedCookie;
     private DateTimeOffset _cachedCookieExpiryUtc;
@@ -81,7 +88,7 @@ public sealed partial class Fe3CatalogClient : IStoreVersionLookup
 
     private void CacheCookie(FE3Handler.Cookie cookie)
     {
-        // Unparseable expiration: don't cache — behavior stays exactly as before.
+        // An expiration that can't be parsed can't be honoured, so the cookie isn't kept.
         if (!DateTimeOffset.TryParse(
                 cookie.Expiration,
                 System.Globalization.CultureInfo.InvariantCulture,
@@ -111,27 +118,24 @@ public sealed partial class Fe3CatalogClient : IStoreVersionLookup
         CancellationToken cancellationToken = default
     )
     {
-        var (market, language, _, prefetchedPackages) = options;
+        var (market, language, _, catalogPackages, fresh) = options;
         var resolvedOsVersion = SystemInfo.GetExactWindowsVersion();
         var resolvedArchRid = options.ArchRid ?? _architecture.SelectedArchRid;
         const DeviceFamily deviceFamily = Fe3Defaults.DeviceFamily;
         var ring = _locale.Ring;
 
         IReadOnlyList<DCATPackage> packages;
-        if (prefetchedPackages != null)
+        if (catalogPackages is not null)
         {
-            packages = prefetchedPackages.ToList();
+            packages = catalogPackages.ToList();
+        }
+        else if (!fresh && _cache.GetCatalog(productId, market, language) is { } cachedCatalog)
+        {
+            packages = cachedCatalog;
         }
         else
         {
-            var packageResult = await DCATPackage.GetPackagesAsync(
-                productId,
-                market,
-                language,
-                true,
-                cancellationToken
-            ).ConfigureAwait(false);
-
+            var packageResult = await LoadCatalog(productId, market, language, cancellationToken).ConfigureAwait(false);
             if (!packageResult.IsSuccess)
             {
                 LogStoreQueryFailed(packageResult.Exception, "DCAT packages", productId);
@@ -139,6 +143,7 @@ public sealed partial class Fe3CatalogClient : IStoreVersionLookup
             }
 
             packages = packageResult.Value.ToList();
+            _cache.SetCatalog(productId, market, language, packages);
         }
 
         // A package without platform-dependency data can't be ruled out, so it doesn't block.
@@ -149,31 +154,41 @@ public sealed partial class Fe3CatalogClient : IStoreVersionLookup
 
         var osArch = GetOsArch(resolvedArchRid);
 
-        var wuCategoryId = packages[0].WuCategoryId;
-        if (string.IsNullOrEmpty(wuCategoryId))
+        var (category, identities) = ReadCatalog(packages);
+        if (identities.Length == 0)
             return Fe3Result<PackagedSelectionContext>.Fail(DownloadUrlFailureReason.StoreQueryFailed);
 
-        var sync = await SyncAsync(new[] { wuCategoryId }, market, language, osArch, resolvedOsVersion, productId, cancellationToken)
-            .ConfigureAwait(false);
-        if (sync.Value is not { } synced)
-            return Fe3Result<PackagedSelectionContext>.Fail(sync.Failure);
+        var cachedBuilds = fresh ? null : _cache.GetBuilds(productId, market, language, ring);
+        FE3Handler.SyncUpdatesResponse builds;
+        if (cachedBuilds is not null)
+        {
+            builds = cachedBuilds;
+        }
+        else
+        {
+            if (category is null)
+                return Fe3Result<PackagedSelectionContext>.Fail(DownloadUrlFailureReason.StoreQueryFailed);
 
-        var candidates = SelectCandidates(
-            synced.Updates,
-            packages.Select(p => p.PackageIdentityName).ToArray(),
-            deviceFamily,
-            resolvedOsVersion
-        );
+            var sync = await SyncAsync(new[] { category }, market, language, osArch, resolvedOsVersion, productId, cancellationToken)
+                .ConfigureAwait(false);
+            if (sync.Value is not { } synced)
+                return Fe3Result<PackagedSelectionContext>.Fail(sync.Failure);
+
+            builds = synced;
+            _cache.SetBuilds(productId, market, language, ring, builds);
+        }
+
+        var candidates = SelectCandidates(builds.Updates, identities, deviceFamily, resolvedOsVersion);
 
         return Fe3Result<PackagedSelectionContext>.Ok(
             new PackagedSelectionContext(
                 candidates,
-                synced.NewCookie,
                 osArch,
                 resolvedOsVersion,
                 resolvedArchRid,
-                synced,
-                ring
+                builds,
+                ring,
+                IsCached: cachedBuilds is not null
             )
         );
     }
@@ -193,6 +208,9 @@ public sealed partial class Fe3CatalogClient : IStoreVersionLookup
         CancellationToken cancellationToken
     )
     {
+        if (SyncBuilds is { } replacement)
+            return await replacement(categories, osArch, cancellationToken).ConfigureAwait(false);
+
         var (flightRing, flightingBranchName) = Fe3Defaults.GetFlight(_locale.Ring);
 
         Task<Result<FE3Handler.SyncUpdatesResponse>> Sync(FE3Handler.Cookie cookie) => FE3Handler.SyncUpdatesAsync(
@@ -269,10 +287,18 @@ public sealed partial class Fe3CatalogClient : IStoreVersionLookup
         string?[] identities,
         string archRid,
         StoreListings.Library.Version osVersion
-    )
+    ) => Newest(SelectCandidates(updates, identities, Fe3Defaults.DeviceFamily, osVersion), archRid);
+
+    /// <summary>The FE3 category and the product's own package identities, from its DCAT packages.</summary>
+    private static (string? Category, string[] Identities) ReadCatalog(IEnumerable<DCATPackage> packages) => (
+        packages.Select(p => p.WuCategoryId).FirstOrDefault(c => !string.IsNullOrEmpty(c)),
+        packages.Select(p => p.PackageIdentityName).Where(n => !string.IsNullOrEmpty(n)).ToArray()
+    );
+
+    private static Fe3Result<string> Newest(IEnumerable<FE3Handler.SyncUpdatesResponse.Update> candidates, string archRid)
     {
         var best = ArchSelection.OrderCandidatesByVersionAndArch(
-            SelectCandidates(updates, identities, Fe3Defaults.DeviceFamily, osVersion),
+            candidates,
             c => c.FileName ?? c.PackageIdentityName,
             c => c.Version,
             archRid,
@@ -285,10 +311,10 @@ public sealed partial class Fe3CatalogClient : IStoreVersionLookup
 
     /// <summary>
     /// The product's own app packages that can run on this device, newest first. FE3 also returns the
-    /// product's optional packages (iTunes's MobileDeviceSupport, say), which install only on top of
-    /// the app, so only the identities DCAT lists for the product count; DCAT may capitalise them.
+    /// product's optional packages, which install only on top of the app, so only the identities DCAT
+    /// lists for the product count; DCAT may capitalise them.
     /// </summary>
-    /// <param name="mainIdentities">DCAT's package identity names; when none is known, every app package counts.</param>
+    /// <param name="mainIdentities">DCAT's package identity names.</param>
     internal static List<FE3Handler.SyncUpdatesResponse.Update> SelectCandidates(
         IEnumerable<FE3Handler.SyncUpdatesResponse.Update> updates,
         string?[] mainIdentities,
@@ -301,7 +327,7 @@ public sealed partial class Fe3CatalogClient : IStoreVersionLookup
         return updates
             .Where(t =>
                 !t.IsFramework
-                && (identities.Count == 0 || identities.Contains(t.PackageIdentityName))
+                && identities.Contains(t.PackageIdentityName)
                 && t.TargetPlatforms.Any(p =>
                     (p.Family == deviceFamily || p.Family == DeviceFamily.Universal)
                     && p.MinVersion <= osVersion
@@ -317,7 +343,7 @@ public sealed partial class Fe3CatalogClient : IStoreVersionLookup
         CancellationToken cancellationToken = default
     )
     {
-        var (market, language, _, _) = options;
+        var (market, language, _, _, _) = options;
         var resolvedArchRid = options.ArchRid ?? _architecture.SelectedArchRid;
 
         var unpackagedResult = await StoreEdgeFDProduct.GetUnpackagedInstall(
@@ -431,26 +457,13 @@ public sealed partial class Fe3CatalogClient : IStoreVersionLookup
             productId, new Fe3QueryOptions(market, language, archRid, catalogPackages), cancellationToken
         ).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
-        if (result.Value is not { } selectionContext)
-            return Fe3Result<string>.Fail(result.Failure);
-
-        var bestMatch = ArchSelection.OrderCandidatesByVersionAndArch(
-            selectionContext.Candidates,
-            c => c.FileName ?? c.PackageIdentityName,
-            c => c.Version,
-            selectionContext.ArchRid,
-            isPackaged: true
-        ).FirstOrDefault();
-        return bestMatch is null
-            ? Fe3Result<string>.Fail(DownloadUrlFailureReason.ArchitectureIncompatible)
-            : Fe3Result<string>.Ok(bestMatch.Version.ToString());
+        return result.Value is { } selectionContext
+            ? Newest(selectionContext.Candidates, selectionContext.ArchRid)
+            : Fe3Result<string>.Fail(result.Failure);
     }
 
 
-    private const int BatchSize = 5;
-
-    private const int BatchParallelism = 4;
-
+    /// <summary>Looks the apps up in one FE3 sync; the caller decides how many apps share a call.</summary>
     public async Task<IReadOnlyDictionary<string, Fe3Result<string>>> GetLatestPackagedVersionsAsync(
         IReadOnlyList<StoreVersionQuery> apps,
         Market market,
@@ -458,43 +471,33 @@ public sealed partial class Fe3CatalogClient : IStoreVersionLookup
         CancellationToken cancellationToken
     )
     {
-        var results = new System.Collections.Concurrent.ConcurrentDictionary<string, Fe3Result<string>>(StringComparer.OrdinalIgnoreCase);
+        var results = new Dictionary<string, Fe3Result<string>>(StringComparer.OrdinalIgnoreCase);
         var osVersion = SystemInfo.GetExactWindowsVersion();
 
-        var queries = new List<(StoreVersionQuery App, string ArchRid, string Category, string?[] Identities)>();
+        var queries = new List<(StoreVersionQuery App, string ArchRid, string Category, string[] Identities)>();
         foreach (var app in apps)
         {
-            var category = app.CatalogPackages.Select(p => p.WuCategoryId).FirstOrDefault(c => !string.IsNullOrEmpty(c));
+            var (category, identities) = ReadCatalog(app.CatalogPackages);
             // Without its own identity an app would claim the other apps' packages in a shared sync.
-            var identities = app.CatalogPackages.Select(p => p.PackageIdentityName).Where(n => !string.IsNullOrEmpty(n)).ToArray();
             if (category is null || identities.Length == 0)
                 results[app.ProductId] = Fe3Result<string>.Fail(DownloadUrlFailureReason.StoreQueryFailed);
             else
                 queries.Add((app, app.ArchRid ?? _architecture.SelectedArchRid, category, identities));
         }
 
-        // The request names one OS architecture, so apps installed for another one sync apart.
-        var batches = queries
-            .GroupBy(q => GetOsArch(q.ArchRid))
-            .SelectMany(group => group.Chunk(BatchSize).Select(chunk => (OsArch: group.Key, Apps: chunk)))
-            .ToList();
+        if (queries.Count == 0)
+            return results;
 
-        await Parallel.ForEachAsync(
-            batches,
-            new ParallelOptions { MaxDegreeOfParallelism = BatchParallelism, CancellationToken = cancellationToken },
-            async (batch, ct) =>
-            {
-                var categories = batch.Apps.Select(q => q.Category).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-                var sync = await SyncAsync(categories, market, language, batch.OsArch, osVersion, $"{batch.Apps.Length} products", ct)
-                    .ConfigureAwait(false);
-                foreach (var query in batch.Apps)
-                {
-                    results[query.App.ProductId] = sync.Value is { } synced
-                        ? LatestVersion(synced.Updates, query.Identities, query.ArchRid, osVersion)
-                        : Fe3Result<string>.Fail(sync.Failure);
-                }
-            }
-        ).ConfigureAwait(false);
+        // FE3 returns every architecture's builds whichever one the request names.
+        var categories = queries.Select(q => q.Category).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var sync = await SyncAsync(categories, market, language, GetOsArch(_architecture.SelectedArchRid), osVersion,
+            $"{queries.Count} products", cancellationToken).ConfigureAwait(false);
+        foreach (var query in queries)
+        {
+            results[query.App.ProductId] = sync.Value is { } synced
+                ? LatestVersion(synced.Updates, query.Identities, query.ArchRid, osVersion)
+                : Fe3Result<string>.Fail(sync.Failure);
+        }
 
         return results;
     }

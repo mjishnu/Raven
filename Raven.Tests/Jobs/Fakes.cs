@@ -35,6 +35,7 @@ internal sealed class FakeResolver : IDownloadUrlResolver
     }
     public CancellationToken LastToken { get; private set; }
     public bool LastIgnoreDependencyFilter { get; private set; }
+    public bool LastFreshStoreData { get; private set; }
     public int Calls { get; private set; }
     public System.Collections.Concurrent.ConcurrentBag<string> Products { get; } = [];
 
@@ -46,6 +47,7 @@ internal sealed class FakeResolver : IDownloadUrlResolver
         bool ignoreDependencyFilter = false,
         string? archRid = null,
         PackageVersionTarget? versionTarget = null,
+        bool freshStoreData = false,
         CancellationToken cancellationToken = default
     )
     {
@@ -54,6 +56,7 @@ internal sealed class FakeResolver : IDownloadUrlResolver
         Products.Add(productId);
         LastToken = cancellationToken;
         LastIgnoreDependencyFilter = ignoreDependencyFilter;
+        LastFreshStoreData = freshStoreData;
         LastArchRid = archRid;
         LastVersionTarget = versionTarget;
         OnResolve?.Invoke();

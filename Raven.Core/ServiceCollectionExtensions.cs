@@ -57,7 +57,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<UpdateDetector>();
         services.AddSingleton<DownloadUrlResolver>();
         services.AddSingleton<IDownloadUrlResolver>(sp => sp.GetRequiredService<DownloadUrlResolver>());
-        services.AddSingleton<DcatPrefetchCache>();
+        services.AddSingleton<ProductCache>();
         services.AddSingleton<StoreCatalogService>();
         services.AddSingleton<StoreSearchService>();
         services.AddSingleton<UpdateChecker>();

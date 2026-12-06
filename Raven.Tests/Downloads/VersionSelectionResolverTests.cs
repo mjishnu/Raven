@@ -190,6 +190,26 @@ public sealed class VersionSelectionResolverTests
         Assert.Null(result.Failure);
     }
 
+    [Fact]
+    public async Task AutomaticPackagedResolution_NeverFallsBackToAnOlderVersion()
+    {
+        var newest = MainUpdate("neutral", "1.4.31.0");
+        var older = MainUpdate("neutral", "1.4.30.0");
+        var seen = new List<string>();
+
+        var result = await DownloadUrlResolver.ResolvePackagedAsync(
+            PackagedContext("x64", newest, older), false, null,
+            (update, dependencies) =>
+            {
+                seen.Add(update.UpdateID);
+                return Task.FromResult<FileEntry?>(update == newest ? null : Entry(update, dependencies));
+            });
+
+        Assert.Equal(DownloadUrlFailureReason.DownloadInfoUnavailable, result.Failure);
+        Assert.Null(result.Entry);
+        Assert.Equal([newest.UpdateID], seen);
+    }
+
     [Theory]
     [InlineData("x86", new[] { "x86", "neutral" })]
     [InlineData("x64", new[] { "x64", "x86", "neutral" })]
@@ -325,7 +345,7 @@ public sealed class VersionSelectionResolverTests
         string arch, params FE3Handler.SyncUpdatesResponse.Update[] candidates)
     {
         var cookie = new FE3Handler.Cookie { CookieData = "cookie", Expiration = "" };
-        return new(candidates, cookie, FE3OSArch.AMD64, Version.Parse("10.0.26100.0", null), arch,
+        return new(candidates, FE3OSArch.AMD64, Version.Parse("10.0.26100.0", null), arch,
             new() { Updates = candidates, Bundles = [], NewCookie = cookie }, StoreRing.Retail);
     }
 
