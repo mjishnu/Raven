@@ -1,6 +1,8 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media.Imaging;
 using Raven.Contracts.Services;
+using Raven.Views.Shared;
 
 namespace Raven.Views;
 
@@ -10,21 +12,32 @@ namespace Raven.Views;
 /// </summary>
 internal static class HandoverWaitView
 {
-    internal static UIElement Create(ILocalizer localizer)
+    /// <summary>The view, and the title bar the window should drag by.</summary>
+    internal static (UIElement View, UIElement TitleBar) Create(ILocalizer localizer)
     {
-        var panel = new StackPanel
+        var titleBar = new Microsoft.UI.Xaml.Controls.TitleBar
         {
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            Spacing = 16,
+            Title = localizer.Get("AppDisplayName"),
+            IconSource = new ImageIconSource { ImageSource = new BitmapImage(new Uri("ms-appx:///Assets/Raven.ico")) },
         };
-        panel.Children.Add(new ProgressRing { IsActive = true });
-        panel.Children.Add(new TextBlock
+        var loading = new LoadingIndicator
         {
             Text = localizer.Get("Handover_Waiting"),
-            TextAlignment = TextAlignment.Center,
-            TextWrapping = TextWrapping.Wrap,
-        });
-        return panel;
+            IsActive = true,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        Grid.SetRow(loading, 1);
+
+        var root = new Grid
+        {
+            RowDefinitions =
+            {
+                new RowDefinition { Height = GridLength.Auto },
+                new RowDefinition { Height = new GridLength(1, GridUnitType.Star) },
+            },
+            Children = { titleBar, loading },
+        };
+        return (root, titleBar);
     }
 }

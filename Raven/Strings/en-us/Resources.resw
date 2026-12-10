@@ -1252,7 +1252,7 @@ You can enable it by turning on Developer Mode in Windows Settings.</value>
     <value>Couldn't save this setting. Your previous choice is still active. Please try again.</value>
   </data>
   <data name="Handover_Waiting" xml:space="preserve">
-    <value>Finishing a background update…</value>
+    <value>Finishing a background update</value>
   </data>
   <data name="BackgroundWork_CloseTitle" xml:space="preserve">
     <value>Downloads are still running</value>

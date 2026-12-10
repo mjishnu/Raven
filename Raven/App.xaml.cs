@@ -279,7 +279,9 @@ public partial class App : Application
     /// </summary>
     private async Task<bool> AwaitHandoverAsync(Task<OwnerGuard?> pendingOwner)
     {
-        MainWindow.Content = HandoverWaitView.Create(Host.Services.GetRequiredService<ILocalizer>());
+        var (waitView, waitTitleBar) = HandoverWaitView.Create(Host.Services.GetRequiredService<ILocalizer>());
+        MainWindow.Content = waitView;
+        MainWindow.SetTitleBar(waitTitleBar);
         MainWindow.Activate();
 
         try

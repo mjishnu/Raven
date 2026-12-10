@@ -1250,7 +1250,7 @@ A Windows beállításokban a Fejlesztői mód bekapcsolásával engedélyezheti
     <value>A beállítás mentése nem sikerült. Továbbra is a korábbi beállítás érvényes. Próbálja újra.</value>
   </data>
   <data name="Handover_Waiting" xml:space="preserve">
-    <value>Háttérfrissítés befejezése…</value>
+    <value>Háttérfrissítés befejezése</value>
   </data>
   <data name="BackgroundWork_CloseTitle" xml:space="preserve">
     <value>A letöltések még folyamatban vannak</value>
