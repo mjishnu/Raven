@@ -7,30 +7,30 @@ public sealed class StartupNotificationTests
     [Fact]
     public void RedirectedNotificationBeforeStartup_IsDeliveredAfterNavigationIsReady()
     {
-        var opened = 0;
-        var activation = new StartupNotification(() => opened++);
+        List<string?> opened = [];
+        var activation = new StartupNotification(opened.Add);
 
-        activation.Request();
-        Assert.Equal(0, opened);
+        activation.Request("P1");
+        Assert.Empty(opened);
 
         activation.CompleteStartup();
-        Assert.Equal(1, opened);
+        Assert.Equal(["P1"], opened);
     }
 
     [Fact]
     public void MultipleStartupNotifications_AreCoalescedButLaterClicksAreDelivered()
     {
-        var opened = 0;
-        var activation = new StartupNotification(() => opened++);
-        activation.Request();
-        activation.Request();
+        List<string?> opened = [];
+        var activation = new StartupNotification(opened.Add);
+        activation.Request("P1");
+        activation.Request(null);
 
         activation.CompleteStartup();
         activation.CompleteStartup();
-        Assert.Equal(1, opened);
+        Assert.Equal([null], opened);
 
-        activation.Request();
-        activation.Request();
-        Assert.Equal(3, opened);
+        activation.Request("P2");
+        activation.Request(null);
+        Assert.Equal([null, "P2", null], opened);
     }
 }

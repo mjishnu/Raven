@@ -60,6 +60,7 @@ public sealed class AutoUpdateDataRecoveryTests : IDisposable
         Assert.Empty(AutoUpdateText.DetailLines(run, TestLocalizer.Instance));
         Assert.Null(AutoUpdateText.Notification(run, TestLocalizer.Instance));
         Assert.Empty(run.Updated);
+        Assert.Empty(run.UpdatedProductIds);
         Assert.Empty(run.Failed);
     }
 

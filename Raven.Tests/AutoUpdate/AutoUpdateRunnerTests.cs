@@ -397,7 +397,7 @@ public sealed class AutoUpdateRunnerTests : IDisposable
     public async Task Resume_MergesAppsCancelledByUser()
     {
         CancelledByUser.Add("P3");
-        var handover = new AutoUpdateHandover(Now.AddMinutes(-5), [Update("P2"), Update("P3")], ["App P1"], [], ["App P0"], 0);
+        var handover = new AutoUpdateHandover(Now.AddMinutes(-5), [Update("P2"), Update("P3")], ["App P1"], [], ["App P0"], 0, ["P1"]);
         var runner = await CreateRunnerAsync();
 
         var summary = await runner.ResumeAsync(handover, TestContext.Current.CancellationToken);
@@ -429,6 +429,7 @@ public sealed class AutoUpdateRunnerTests : IDisposable
         var summary = await RunAsync();
 
         Assert.Equal(["App A", "App B"], summary!.Updated);
+        Assert.Equal(["A", "B"], summary.UpdatedProductIds);
         Assert.Empty(_discarded);
     }
 
@@ -497,7 +498,7 @@ public sealed class AutoUpdateRunnerTests : IDisposable
     {
         // Conditions are not checked again: the pass already started.
         _conditions.Metered = true;
-        var handover = new AutoUpdateHandover(Now.AddMinutes(-5), [Update("P2")], ["App P1"], ["App P0"], [], 2);
+        var handover = new AutoUpdateHandover(Now.AddMinutes(-5), [Update("P2")], ["App P1"], ["App P0"], [], 2, ["P1"]);
         var runner = await CreateRunnerAsync();
 
         var summary = await runner.ResumeAsync(handover, TestContext.Current.CancellationToken);
@@ -507,6 +508,7 @@ public sealed class AutoUpdateRunnerTests : IDisposable
         Assert.Same(summary, Assert.Single(_history.Runs));
         Assert.Equal(AutoUpdateOutcome.Completed, summary.Outcome);
         Assert.Equal(["App P1", "App P2"], summary.Updated);
+        Assert.Equal(["P1", "P2"], summary.UpdatedProductIds);
         Assert.Equal(["App P0"], summary.Failed);
         Assert.Equal(2, summary.UncheckedCount);
         Assert.Equal(Now, summary.FinishedAt);
@@ -567,7 +569,7 @@ public sealed class AutoUpdateRunnerTests : IDisposable
             await cancel.CancelAsync();
             return await CancelledWhenAskedAsync(cancellationToken);
         };
-        var handover = new AutoUpdateHandover(Now.AddMinutes(-5), [Update("P2"), Update("P3")], ["App P1"], ["App P0"], [], 1);
+        var handover = new AutoUpdateHandover(Now.AddMinutes(-5), [Update("P2"), Update("P3")], ["App P1"], ["App P0"], [], 1, ["P1"]);
         var runner = await CreateRunnerAsync();
 
         var summary = await runner.ResumeAsync(handover, cancel.Token);

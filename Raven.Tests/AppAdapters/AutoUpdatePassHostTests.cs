@@ -67,7 +67,7 @@ public sealed class AutoUpdatePassHostTests : IDisposable
     }
 
     private static AutoUpdateHandover Handover(params string[] ids) =>
-        new(DateTimeOffset.UtcNow, [.. ids.Select(Update)], [], [], [], 0);
+        new(DateTimeOffset.UtcNow, [.. ids.Select(Update)], [], [], [], 0, []);
 
     [Fact]
     public async Task PassRequested_RunsOnePass()

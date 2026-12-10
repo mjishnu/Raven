@@ -126,6 +126,7 @@ public sealed partial class AutoUpdateRunner
         return await FinishAsync(resumed with
         {
             Updated = (string[])[.. handover.Updated, .. resumed.Updated],
+            UpdatedProductIds = (string[])[.. handover.UpdatedProductIds, .. resumed.UpdatedProductIds],
             Failed = (string[])[.. handover.Failed, .. resumed.Failed],
             Cancelled = (string[])[.. handover.Cancelled, .. resumed.Cancelled],
             UncheckedCount = handover.UncheckedCount,
@@ -190,6 +191,7 @@ public sealed partial class AutoUpdateRunner
         }
 
         List<string> updated = [];
+        List<string> updatedProductIds = [];
         List<string> failed = [];
         List<string> cancelledByUser = [];
         List<AvailableUpdate> remaining = [];
@@ -199,6 +201,7 @@ public sealed partial class AutoUpdateRunner
             {
                 case JobVerdict.Updated:
                     updated.Add(candidates[i].Title);
+                    updatedProductIds.Add(candidates[i].ProductId);
                     break;
                 case JobVerdict.Failed:
                     failed.Add(candidates[i].Title);
@@ -217,7 +220,7 @@ public sealed partial class AutoUpdateRunner
             }
         }
 
-        return new(cancelled ? AutoUpdateOutcome.Cancelled : AutoUpdateOutcome.Completed, updated, failed, cancelledByUser, 0, remaining);
+        return new(cancelled ? AutoUpdateOutcome.Cancelled : AutoUpdateOutcome.Completed, updated, failed, cancelledByUser, 0, remaining, updatedProductIds);
     }
 
     private async Task<JobVerdict> InstallAsync(
@@ -290,7 +293,7 @@ public sealed partial class AutoUpdateRunner
         {
             try
             {
-                await _handovers.SaveAsync(new(now, run.Remaining, run.Updated, run.Failed, run.Cancelled, run.UncheckedCount)).ConfigureAwait(false);
+                await _handovers.SaveAsync(new(now, run.Remaining, run.Updated, run.Failed, run.Cancelled, run.UncheckedCount, run.UpdatedProductIds)).ConfigureAwait(false);
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
@@ -299,12 +302,12 @@ public sealed partial class AutoUpdateRunner
         }
 
         LogHandedOver(run.Remaining.Count, run.Updated.Count, run.Failed.Count);
-        return new AutoUpdateRunSummary(now, AutoUpdateOutcome.HandedOver, run.Updated, run.Failed, run.UncheckedCount, run.Cancelled);
+        return new AutoUpdateRunSummary(now, AutoUpdateOutcome.HandedOver, run.Updated, run.Failed, run.UncheckedCount, run.Cancelled, run.UpdatedProductIds);
     }
 
     private async Task<AutoUpdateRunSummary> FinishAsync(RunResult run)
     {
-        var summary = new AutoUpdateRunSummary(_time.GetUtcNow(), run.Outcome, run.Updated, run.Failed, run.UncheckedCount, run.Cancelled);
+        var summary = new AutoUpdateRunSummary(_time.GetUtcNow(), run.Outcome, run.Updated, run.Failed, run.UncheckedCount, run.Cancelled, run.UpdatedProductIds);
         await RecordAsync(summary).ConfigureAwait(false);
         LogFinished(summary.Outcome, summary.Updated.Count, summary.Failed.Count, summary.Cancelled.Count, summary.UncheckedCount);
         return summary;
@@ -383,16 +386,18 @@ public sealed partial class AutoUpdateRunner
     /// <summary>How a run ended, before it is timestamped and recorded.</summary>
     /// <param name="Cancelled">Titles of apps the user cancelled from Downloads.</param>
     /// <param name="Remaining">Apps whose job never ran or was cancelled with the pass.</param>
+    /// <param name="UpdatedProductIds">Store IDs of the apps in <paramref name="Updated"/>, in the same order.</param>
     private sealed record RunResult(
         AutoUpdateOutcome Outcome,
         IReadOnlyList<string> Updated,
         IReadOnlyList<string> Failed,
         IReadOnlyList<string> Cancelled,
         int UncheckedCount,
-        IReadOnlyList<AvailableUpdate> Remaining)
+        IReadOnlyList<AvailableUpdate> Remaining,
+        IReadOnlyList<string> UpdatedProductIds)
     {
         public RunResult(AutoUpdateOutcome outcome, int uncheckedCount = 0)
-            : this(outcome, [], [], [], uncheckedCount, [])
+            : this(outcome, [], [], [], uncheckedCount, [], [])
         {
         }
     }

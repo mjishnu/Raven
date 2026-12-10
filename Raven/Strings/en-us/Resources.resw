@@ -1261,7 +1261,7 @@ You can enable it by turning on Developer Mode in Windows Settings.</value>
     <value>Raven can keep downloading and updating in the background and close when it's done.</value>
   </data>
   <data name="BackgroundWork_KeepRunning" xml:space="preserve">
-    <value>Keep running in background</value>
+    <value>Run in background</value>
   </data>
   <data name="BackgroundWork_CancelAndExit" xml:space="preserve">
     <value>Cancel all and exit</value>

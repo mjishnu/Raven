@@ -3,7 +3,8 @@ using Raven.Core.AutoUpdate;
 
 namespace Raven.Services;
 
-public sealed record AutoUpdateNotification(string Title, IReadOnlyList<string> Lines);
+/// <param name="ProductId">The app a click opens; null opens Updates.</param>
+public sealed record AutoUpdateNotification(string Title, IReadOnlyList<string> Lines, string? ProductId = null);
 
 /// <summary>The words for a background update run: its toast, and its line in Settings.</summary>
 public static class AutoUpdateText
@@ -16,8 +17,11 @@ public static class AutoUpdateText
         if (run.Updated.Count == 0 && run.Failed.Count == 0)
             return null;
 
-        var title = run.Failed.Count > 0 ? "AutoUpdate_NotificationFailedTitle" : "AutoUpdate_NotificationUpdatedTitle";
-        return new AutoUpdateNotification(localizer.Get(title), DetailLines(run, localizer));
+        if (run.Failed.Count > 0)
+            return new AutoUpdateNotification(localizer.Get("AutoUpdate_NotificationFailedTitle"), DetailLines(run, localizer));
+
+        var productId = run.UpdatedProductIds is [var only] ? only : null;
+        return new AutoUpdateNotification(localizer.Get("AutoUpdate_NotificationUpdatedTitle"), DetailLines(run, localizer), productId);
     }
 
     /// <summary>One line describing the outcome, for Settings.</summary>

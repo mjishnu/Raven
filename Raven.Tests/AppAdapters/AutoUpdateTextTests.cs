@@ -15,8 +15,9 @@ public sealed class AutoUpdateTextTests
         string[]? updated = null,
         string[]? failed = null,
         int uncheckedCount = 0,
-        string[]? cancelled = null) =>
-        new(Now, outcome, updated ?? [], failed ?? [], uncheckedCount, cancelled ?? []);
+        string[]? cancelled = null,
+        string[]? updatedProductIds = null) =>
+        new(Now, outcome, updated ?? [], failed ?? [], uncheckedCount, cancelled ?? [], updatedProductIds ?? []);
 
     [Fact]
     public void Notification_WhenNothingChanged_IsNull()
@@ -33,6 +34,26 @@ public sealed class AutoUpdateTextTests
         Assert.NotNull(notification);
         Assert.Equal("AutoUpdate_NotificationUpdatedTitle", notification.Title);
         Assert.Equal(["AutoUpdate_UpdatedApps(App A, App B)"], notification.Lines);
+        Assert.Null(notification.ProductId);
+    }
+
+    [Fact]
+    public void Notification_OneAppUpdated_OpensThatApp()
+    {
+        var notification = AutoUpdateText.Notification(Run(updated: ["App A"], updatedProductIds: ["PA"]), Localizer);
+
+        Assert.NotNull(notification);
+        Assert.Equal("PA", notification.ProductId);
+    }
+
+    [Fact]
+    public void Notification_OneAppUpdatedAndOneFailed_OpensUpdates()
+    {
+        var notification = AutoUpdateText.Notification(
+            Run(updated: ["App A"], failed: ["App B"], updatedProductIds: ["PA"]), Localizer);
+
+        Assert.NotNull(notification);
+        Assert.Null(notification.ProductId);
     }
 
     [Fact]

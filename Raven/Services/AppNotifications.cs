@@ -10,8 +10,17 @@ namespace Raven.Services;
 /// </summary>
 public sealed class AppNotifications(ILogger<AppNotifications> logger)
 {
-    /// <summary>Starts delivering clicks on Raven's notifications to <paramref name="invoked"/>, which runs on a thread-pool thread.</summary>
-    public void RegisterForUi(Action invoked)
+    private const string ProductIdArgument = "productId";
+
+    /// <summary>The app a clicked notification names; null when it names none.</summary>
+    public static string? ProductId(AppNotificationActivatedEventArgs args) =>
+        args.Arguments.TryGetValue(ProductIdArgument, out var productId) && !string.IsNullOrEmpty(productId) ? productId : null;
+
+    /// <summary>
+    /// Starts delivering clicks on Raven's notifications to <paramref name="invoked"/>, with the app the
+    /// notification names; it runs on a thread-pool thread.
+    /// </summary>
+    public void RegisterForUi(Action<string?> invoked)
     {
         try
         {
@@ -23,11 +32,11 @@ public sealed class AppNotifications(ILogger<AppNotifications> logger)
 
             var manager = AppNotificationManager.Default;
             // The handler goes first: Register() can deliver the click that launched this process.
-            manager.NotificationInvoked += (_, _) =>
+            manager.NotificationInvoked += (_, args) =>
             {
                 try
                 {
-                    invoked();
+                    invoked(ProductId(args));
                 }
                 catch (Exception error)
                 {
@@ -97,6 +106,8 @@ public sealed class AppNotifications(ILogger<AppNotifications> logger)
         var builder = new AppNotificationBuilder().AddText(notification.Title);
         foreach (var line in notification.Lines)
             builder.AddText(line);
+        if (notification.ProductId is { } productId)
+            builder.AddArgument(ProductIdArgument, productId);
         return builder.BuildNotification();
     }
 }

@@ -29,7 +29,8 @@ public sealed class AutoUpdateHandoverStoreTests : IDisposable
         ["App P1"],
         ["App P0"],
         ["App P3"],
-        3);
+        3,
+        ["P1"]);
 
     [Fact]
     public async Task Take_ReturnsAndDeletes()
@@ -47,6 +48,7 @@ public sealed class AutoUpdateHandoverStoreTests : IDisposable
         Assert.Equal(["App P0"], taken.Failed);
         Assert.Equal(["App P3"], taken.Cancelled);
         Assert.Equal(3, taken.UncheckedCount);
+        Assert.Equal(["P1"], taken.UpdatedProductIds);
         Assert.False(File.Exists(_paths.AutoUpdateHandoverFile));
         Assert.Null(await _store.TakeAsync());
     }
@@ -76,7 +78,7 @@ public sealed class AutoUpdateHandoverStoreTests : IDisposable
     {
         Directory.CreateDirectory(_paths.ApplicationDataDirectory);
         await File.WriteAllTextAsync(_paths.AutoUpdateHandoverFile, """
-            {"CreatedAt":"2026-11-01T12:00:00+00:00","Remaining":[null],"Updated":[],"Failed":[],"Cancelled":[],"UncheckedCount":0}
+            {"CreatedAt":"2026-11-01T12:00:00+00:00","Remaining":[null],"Updated":[],"Failed":[],"Cancelled":[],"UncheckedCount":0,"UpdatedProductIds":[]}
             """, TestContext.Current.CancellationToken);
 
         Assert.Null(await _store.TakeAsync());

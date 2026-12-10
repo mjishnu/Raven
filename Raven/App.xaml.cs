@@ -8,12 +8,12 @@ using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.Windows.AppLifecycle;
+using Microsoft.Windows.AppNotifications;
 using Raven.Contracts.Services;
 using Raven.Core.AutoUpdate;
 using Raven.Hosting;
 using Raven.Helpers;
 using Raven.Services;
-using Raven.ViewModels;
 using Raven.Views;
 
 namespace Raven;
@@ -69,7 +69,7 @@ public partial class App : Application
 
     public App()
     {
-        _startupNotification = new StartupNotification(OpenUpdatesFromNotification);
+        _startupNotification = new StartupNotification(OpenFromNotification);
         InitializeComponent();
 
         Host = RavenHost.BuildUi(DispatcherQueue.GetForCurrentThread());
@@ -83,19 +83,21 @@ public partial class App : Application
     {
         if (_logger.IsEnabled(LogLevel.Information))
             _logger.LogInformation("Activation redirected | Kind={ActivationKind}", args.Kind);
-        if (args.Kind == ExtendedActivationKind.AppNotification)
-            _startupNotification.Request();
+        if (args.Data is AppNotificationActivatedEventArgs notification)
+            _startupNotification.Request(AppNotifications.ProductId(notification));
         else if (MainWindow is not null)
             BringToFront();
     }
 
-    /// <summary>A click on a background-update notification: show Updates and look for updates now.</summary>
-    private void OpenUpdatesFromNotification()
+    /// <summary>A click on a background-update notification: show the one app it updated, or Updates.</summary>
+    private void OpenFromNotification(string? productId)
     {
         BringToFront();
-        Host.Services.GetRequiredService<INavigationService>().NavigateTo(PageKeys.Updates);
-        // Ignored while a check or an update is already running.
-        Host.Services.GetRequiredService<UpdatesViewModel>().CheckForUpdatesCommand.Execute(null);
+        var navigation = Host.Services.GetRequiredService<INavigationService>();
+        if (productId is null)
+            navigation.NavigateTo(PageKeys.Updates);
+        else
+            navigation.NavigateTo(PageKeys.App, productId);
     }
 
     private void BringToFront()
@@ -173,13 +175,13 @@ public partial class App : Application
 
         // A click on a background-update notification reaches a running Raven as NotificationInvoked. The
         // click that launched Raven is reported as NotificationInvoked or as an AppNotification activation,
-        // and only after the registration, so both are handled; opening Updates twice is harmless. The
+        // and only after the registration, so both are handled; opening the page twice is harmless. The
         // handler runs on a thread-pool thread, so it must not read the window's dispatcher itself.
         var dispatcher = MainWindow.DispatcherQueue;
         Host.Services.GetRequiredService<AppNotifications>()
-            .RegisterForUi(() => dispatcher.TryEnqueue(_startupNotification.Request));
-        if (AppInstance.GetCurrent().GetActivatedEventArgs().Kind == ExtendedActivationKind.AppNotification)
-            _startupNotification.Request();
+            .RegisterForUi(productId => dispatcher.TryEnqueue(() => _startupNotification.Request(productId)));
+        if (AppInstance.GetCurrent().GetActivatedEventArgs().Data is AppNotificationActivatedEventArgs notification)
+            _startupNotification.Request(AppNotifications.ProductId(notification));
         MainWindow.Activate();
         await theme.SetRequestedThemeAsync();
         // No startup navigation may overwrite notification intent after this point.

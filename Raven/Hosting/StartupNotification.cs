@@ -1,17 +1,23 @@
 namespace Raven.Hosting;
 
 /// <summary>Handles notification navigation on the UI thread after startup.</summary>
-internal sealed class StartupNotification(Action openUpdates)
+/// <param name="open">Opens the app with the given Store ID, or Updates when it is null.</param>
+internal sealed class StartupNotification(Action<string?> open)
 {
     private bool _ready;
     private bool _pending;
+    private string? _pendingProductId;
 
-    public void Request()
+    public void Request(string? productId)
     {
         if (_ready)
-            openUpdates();
-        else
-            _pending = true;
+        {
+            open(productId);
+            return;
+        }
+
+        _pending = true;
+        _pendingProductId = productId;
     }
 
     public void CompleteStartup()
@@ -20,6 +26,7 @@ internal sealed class StartupNotification(Action openUpdates)
         if (!_pending)
             return;
         _pending = false;
-        openUpdates();
+        open(_pendingProductId);
+        _pendingProductId = null;
     }
 }

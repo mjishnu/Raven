@@ -14,13 +14,15 @@ namespace Raven.Core.AutoUpdate;
 /// <param name="Failed">Titles of apps whose update failed in the headless pass.</param>
 /// <param name="Cancelled">Titles of apps the user cancelled in the headless pass; not to be tried again.</param>
 /// <param name="UncheckedCount">Installed apps whose update check failed.</param>
+/// <param name="UpdatedProductIds">Store IDs of the apps in <paramref name="Updated"/>, in the same order.</param>
 public sealed record AutoUpdateHandover(
     DateTimeOffset CreatedAt,
     IReadOnlyList<AvailableUpdate> Remaining,
     IReadOnlyList<string> Updated,
     IReadOnlyList<string> Failed,
     IReadOnlyList<string> Cancelled,
-    int UncheckedCount);
+    int UncheckedCount,
+    IReadOnlyList<string> UpdatedProductIds);
 
 /// <summary>Keeps one <see cref="AutoUpdateHandover"/> in <c>AutoUpdateHandover.json</c> between two processes.</summary>
 public sealed class AutoUpdateHandoverStore(RavenPaths paths, TimeProvider time)
@@ -65,7 +67,7 @@ public sealed class AutoUpdateHandoverStore(RavenPaths paths, TimeProvider time)
             return null;
         }
 
-        return handover is { Remaining: not null, Updated: not null, Failed: not null, Cancelled: not null }
+        return handover is { Remaining: not null, Updated: not null, Failed: not null, Cancelled: not null, UpdatedProductIds: not null }
             && !handover.Remaining.Any(update => update is null)
             && time.GetUtcNow() - handover.CreatedAt <= MaxAge
                 ? handover

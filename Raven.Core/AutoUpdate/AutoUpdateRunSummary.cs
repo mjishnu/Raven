@@ -23,18 +23,21 @@ public enum AutoUpdateOutcome
 /// <param name="Failed">Titles of apps whose update failed.</param>
 /// <param name="UncheckedCount">Installed apps whose update check failed.</param>
 /// <param name="Cancelled">Titles of apps the user cancelled from Downloads during the run.</param>
+/// <param name="UpdatedProductIds">Store IDs of the apps in <paramref name="Updated"/>, in the same order.</param>
 public sealed record AutoUpdateRunSummary(
     DateTimeOffset FinishedAt,
     AutoUpdateOutcome Outcome,
     IReadOnlyList<string> Updated,
     IReadOnlyList<string> Failed,
     int UncheckedCount = 0,
-    IReadOnlyList<string>? Cancelled = null)
+    IReadOnlyList<string>? Cancelled = null,
+    IReadOnlyList<string>? UpdatedProductIds = null)
 {
     // Missing or null collections in a saved row contain no recorded app names.
     public IReadOnlyList<string> Updated { get; init => field = value ?? []; } = Updated ?? [];
     public IReadOnlyList<string> Failed { get; init => field = value ?? []; } = Failed ?? [];
     public IReadOnlyList<string> Cancelled { get; init => field = value ?? []; } = Cancelled ?? [];
+    public IReadOnlyList<string> UpdatedProductIds { get; init => field = value ?? []; } = UpdatedProductIds ?? [];
 
     public static JsonTypeInfo<List<AutoUpdateRunSummary>> JsonTypeInfo { get; } =
         CoreJsonContext.Default.ListAutoUpdateRunSummary;
