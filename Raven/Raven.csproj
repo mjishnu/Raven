@@ -43,7 +43,7 @@
 		<PackageReference Include="Serilog" Version="4.4.2" />
 		<PackageReference Include="Serilog.Extensions.Hosting" Version="10.0.0" />
 		<PackageReference Include="Serilog.Sinks.File" Version="7.0.0" />
-		<PackageReference Include="WinUIEx" Version="2.9.3" />
+		<PackageReference Include="WinUIEx" Version="2.10.0" />
 		<ProjectReference Include="..\StoreListings\StoreListings.Library\StoreListings.Library.csproj" />
 		<ProjectReference Include="..\Raven.Updater\Raven.Updater.csproj">
 			<ReferenceOutputAssembly>false</ReferenceOutputAssembly>
