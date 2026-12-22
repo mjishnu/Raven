@@ -89,7 +89,7 @@ public partial class App : Application
             BringToFront();
     }
 
-    /// <summary>A click on a background-update notification: show the one app it updated, or Updates.</summary>
+    /// <summary>A click on a notification: show the one app it names, or Updates.</summary>
     private void OpenFromNotification(string? productId)
     {
         BringToFront();
@@ -154,6 +154,7 @@ public partial class App : Application
         await Host.Services.GetRequiredService<ILocaleService>().InitializeAsync();
         await Host.Services.GetRequiredService<IArchitectureSelectorService>().InitializeAsync();
         await Host.Services.GetRequiredService<AutoUpdateService>().InitializeAsync();
+        await Host.Services.GetRequiredService<NotificationSettingsService>().InitializeAsync();
 
         var passes = Host.Services.GetRequiredService<AutoUpdatePassHost>();
         // Any owner takes it: a launch whose wait ran out, or whose window closed during the wait, left it behind.
@@ -173,7 +174,7 @@ public partial class App : Application
         Host.Services.GetRequiredService<INavigationService>()
             .NavigateTo(PageKeys.Home, args.Arguments);
 
-        // A click on a background-update notification reaches a running Raven as NotificationInvoked. The
+        // A click on a notification reaches a running Raven as NotificationInvoked. The
         // click that launched Raven is reported as NotificationInvoked or as an AppNotification activation,
         // and only after the registration, so both are handled; opening the page twice is harmless. The
         // handler runs on a thread-pool thread, so it must not read the window's dispatcher itself.

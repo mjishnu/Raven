@@ -43,6 +43,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IArchitectureSelectorService, ArchitectureSelectorService>();
         services.AddSingleton<ILocaleService, LocaleService>();
         services.AddSingleton<IProxyService, ProxyService>();
+        services.AddSingleton<NotificationSettingsService>();
         services.AddSingleton<SideloadingCheckService>();
         services.AddSingleton<ShellLauncher>();
 

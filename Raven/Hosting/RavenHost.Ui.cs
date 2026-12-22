@@ -66,6 +66,7 @@ public static partial class RavenHost
         services.AddSingleton<SettingsViewModel>();
         services.AddTransient<AppearanceSettingsViewModel>();
         services.AddTransient<StoreSettingsViewModel>();
+        services.AddTransient<NotificationSettingsViewModel>();
         services.AddTransient<ProxySettingsViewModel>();
         services.AddTransient<ArchitectureSettingsViewModel>();
         services.AddTransient<StorageSettingsViewModel>();
@@ -82,11 +83,13 @@ public static partial class RavenHost
 
         services.AddSingleton<ILocalizer, ResourceLocalizer>();
         services.AddSingleton<AppNotifications>();
+        services.AddSingleton<Action<ToastContent>>(sp => sp.GetRequiredService<AppNotifications>().Show);
         services.AddSingleton(sp => new AutoUpdatePassHost(
             sp.GetRequiredService<AutoUpdateRunner>(),
-            sp.GetRequiredService<AppNotifications>().Show,
+            sp.GetRequiredService<Action<ToastContent>>(),
             sp.GetRequiredService<ILocalizer>(),
             () => ((MainWindow)App.MainWindow).IsShown,
+            sp.GetRequiredService<NotificationSettingsService>(),
             sp.GetRequiredService<ILogger<AutoUpdatePassHost>>()));
         services.AddSingleton<BackgroundWork>();
         services.AddSingleton(sp => new AppShutdownService(

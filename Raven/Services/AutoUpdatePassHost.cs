@@ -8,15 +8,16 @@ namespace Raven.Services;
 /// Runs auto-update passes in the UI owner: a pass a scheduled launch asks for, and the rest of a pass a
 /// headless owner handed over. One at a time: a request while a pass or a resume runs is ignored, which
 /// also keeps two passes from appending to history at once. A finished pass shows its toast only while
-/// the window is hidden; an open window shows the result in Downloads and Settings.
+/// the window is hidden and the user wants it; an open window shows the result in Downloads and Settings.
 /// </summary>
 /// <param name="show">Shows a toast: AppNotifications.Show in the app.</param>
 /// <param name="isWindowVisible">Called on any thread.</param>
 public sealed partial class AutoUpdatePassHost(
     AutoUpdateRunner runner,
-    Action<AutoUpdateNotification> show,
+    Action<ToastContent> show,
     ILocalizer localizer,
     Func<bool> isWindowVisible,
+    NotificationSettingsService notifications,
     ILogger<AutoUpdatePassHost> logger) : IDisposable
 {
     private readonly Lock _gate = new();
@@ -97,7 +98,7 @@ public sealed partial class AutoUpdatePassHost(
         try
         {
             var summary = await run(pass.Token).ConfigureAwait(false);
-            if (summary is not null && AutoUpdateText.Notification(summary, localizer) is { } toast && !isWindowVisible())
+            if (summary is not null && notifications.Current.AutomaticUpdates && AutoUpdateText.Notification(summary, localizer) is { } toast && !isWindowVisible())
                 show(toast);
         }
         catch (Exception error)

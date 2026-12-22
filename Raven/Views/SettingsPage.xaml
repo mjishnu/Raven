@@ -139,6 +139,18 @@
               Message="{x:Bind ViewModel.AutoUpdate.ErrorMessage, Mode=OneWay}" IsClosable="False" />
         </StackPanel>
         <StackPanel Style="{StaticResource SettingsSectionStyle}">
+          <TextBlock x:Uid="Settings_Notifications" Style="{StaticResource SettingsHeadingStyle}" />
+          <TextBlock x:Uid="Settings_NotificationsDescription" Style="{StaticResource SettingsDescriptionStyle}" />
+          <ToggleSwitch x:Name="NotifyAppInstallsToggle" x:Uid="Settings_NotifyAppInstalls"
+              IsOn="{x:Bind ViewModel.Notifications.AppInstalls, Mode=TwoWay}" />
+          <ToggleSwitch x:Name="NotifyAutomaticUpdatesToggle" x:Uid="Settings_NotifyAutomaticUpdates"
+              IsOn="{x:Bind ViewModel.Notifications.AutomaticUpdates, Mode=TwoWay}" />
+          <InfoBar x:Name="NotificationPreferenceErrorInfoBar" Severity="Error" IsClosable="False"
+              IsOpen="{x:Bind ViewModel.Notifications.HasError, Mode=OneWay}"
+              Visibility="{x:Bind ViewModel.Notifications.HasError, Mode=OneWay}"
+              Message="{x:Bind ViewModel.Notifications.ErrorMessage, Mode=OneWay}" />
+        </StackPanel>
+        <StackPanel Style="{StaticResource SettingsSectionStyle}">
           <TextBlock x:Name="ProxyHeading" x:Uid="Settings_Proxy" Style="{StaticResource SettingsHeadingStyle}" />
           <TextBlock x:Uid="Settings_ProxyDescription" Style="{StaticResource SettingsDescriptionStyle}" />
           <ComboBox x:Name="ProxyModeSelector" Style="{StaticResource SettingsComboBoxStyle}"

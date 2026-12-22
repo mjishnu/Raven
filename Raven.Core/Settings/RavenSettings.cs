@@ -41,6 +41,8 @@ public static class RavenSettings
     /// <summary>When Raven last checked GitHub for a newer Raven, successfully.</summary>
     public static Setting<DateTimeOffset?> LastAppUpdateCheck { get; } = new("LastAppUpdateCheckUtc", null, CoreJsonContext.Default.NullableDateTimeOffset);
 
+    public static Setting<NotificationSettings> Notifications { get; } = new("Notifications", new NotificationSettings(), CoreJsonContext.Default.NotificationSettings);
+
     /// <summary>The background update preferences; off until the user turns them on.</summary>
     public static Setting<AutoUpdateSettings> AutoUpdate { get; } = new("AutoUpdate", new AutoUpdateSettings(), CoreJsonContext.Default.AutoUpdateSettings);
 

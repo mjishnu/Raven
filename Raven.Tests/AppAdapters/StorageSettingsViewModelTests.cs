@@ -81,6 +81,7 @@ public sealed class StorageSettingsViewModelTests : IDisposable
     private readonly FakeSchtasks _schtasks = new();
     private readonly MemorySettingsStore _settings = new();
     private readonly AutoUpdateService _autoUpdate;
+    private readonly NotificationSettingsService _notifications;
     private readonly string _root = Path.Combine(Path.GetTempPath(), "raven-settings-tests-" + Guid.NewGuid().ToString("N"));
     private readonly DownloadItem _item;
     private readonly DownloadManagerService _downloads;
@@ -96,7 +97,8 @@ public sealed class StorageSettingsViewModelTests : IDisposable
             Options.Create(new PackageDownloaderOptions { DownloadsRoot = Path.Combine(_root, "Downloads") }),
             NullLogger<DownloadManagerService>.Instance, TimeProvider.System, TestLocalizer.Instance);
         _autoUpdate = _schtasks.CreateService(_settings);
-        _model = new(_preferences, _preferences, _preferences, _preferences, _autoUpdate, _downloads, _dialogs, TestLocalizer.Instance, _preferences,
+        _notifications = new(_settings);
+        _model = new(_preferences, _preferences, _preferences, _preferences, _autoUpdate, _notifications, _downloads, _dialogs, TestLocalizer.Instance, _preferences,
             new RavenPaths(Path.Combine(_root, "Data"), Path.Combine(_root, "Temp")),
             new ShellLauncher(NullLogger<ShellLauncher>.Instance), NullLogger<StorageSettingsViewModel>.Instance);
     }
@@ -261,6 +263,7 @@ public sealed class StorageSettingsViewModelTests : IDisposable
         new StoreSettingsViewModel(_preferences, _preferences, _dialogs, NullLogger<StoreSettingsViewModel>.Instance),
         new AutoUpdateSettingsViewModel(_autoUpdate, new FakeInstalledPackages(), () => new MemoryHistoryStore(),
             TestLocalizer.Instance, NullLogger<AutoUpdateSettingsViewModel>.Instance),
+        new NotificationSettingsViewModel(_notifications, NullLogger<NotificationSettingsViewModel>.Instance),
         new ProxySettingsViewModel(_preferences, TestLocalizer.Instance, NullLogger<ProxySettingsViewModel>.Instance),
         new ArchitectureSettingsViewModel(_preferences, NullLogger<ArchitectureSettingsViewModel>.Instance),
         _model, _dialogs, NullLogger<SettingsViewModel>.Instance);
@@ -336,11 +339,14 @@ public sealed class StorageSettingsViewModelTests : IDisposable
         Assert.Equal(1, page.AutoUpdate.SelectedIntervalIndex);
         Assert.True(page.AutoUpdate.SkipOnMeteredConnection);
         Assert.True(page.AutoUpdate.SkipOnBatterySaver);
+        Assert.True(page.Notifications.AppInstalls);
+        Assert.True(page.Notifications.AutomaticUpdates);
     }
 
     [Fact]
     public async Task Reset_RefreshesEverySectionBeforeRestartWithoutSavingDisplayedValues()
     {
+        await _notifications.UpdateAsync(_ => new() { AppInstalls = false, AutomaticUpdates = false });
         await _autoUpdate.UpdateAsync(s => s with
         {
             Enabled = true, Interval = AutoUpdateInterval.Weekly,

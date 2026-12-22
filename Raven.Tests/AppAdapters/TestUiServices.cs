@@ -66,6 +66,7 @@ namespace Raven.Tests.AppAdapters
                 Microsoft.Extensions.Logging.Abstractions.NullLogger<Raven.Services.DownloadManagerService>.Instance,
                 TimeProvider.System, TestLocalizer.Instance);
             var passes = new Raven.Services.AutoUpdatePassHost(null!, _ => { }, TestLocalizer.Instance, () => true,
+                new NotificationSettingsService(new Settings.MemorySettingsStore()),
                 Microsoft.Extensions.Logging.Abstractions.NullLogger<Raven.Services.AutoUpdatePassHost>.Instance);
             return new(downloads, passes, dispatcher);
         }

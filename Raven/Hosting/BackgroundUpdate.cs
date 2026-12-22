@@ -70,6 +70,7 @@ internal static class BackgroundUpdate
 
             // A handed-over pass is finished by the UI owner, which records and reports it.
             if (summary is { Outcome: not AutoUpdateOutcome.HandedOver }
+                && host.Services.GetRequiredService<NotificationSettingsService>().Current.AutomaticUpdates
                 && AutoUpdateText.Notification(summary, host.Services.GetRequiredService<ILocalizer>()) is { } toast)
             {
                 host.Services.GetRequiredService<AppNotifications>().ShowFromBackground(toast);
@@ -136,6 +137,7 @@ internal static class BackgroundUpdate
         await services.GetRequiredService<IProxyService>().InitializeAsync();
         await services.GetRequiredService<ILocaleService>().InitializeAsync();
         await services.GetRequiredService<IArchitectureSelectorService>().InitializeAsync();
+        await services.GetRequiredService<NotificationSettingsService>().InitializeAsync();
         return await services.GetRequiredService<AutoUpdateRunner>().RunOnceAsync(cancellationToken, handover);
     }
 

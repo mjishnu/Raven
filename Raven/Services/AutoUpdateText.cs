@@ -3,25 +3,22 @@ using Raven.Core.AutoUpdate;
 
 namespace Raven.Services;
 
-/// <param name="ProductId">The app a click opens; null opens Updates.</param>
-public sealed record AutoUpdateNotification(string Title, IReadOnlyList<string> Lines, string? ProductId = null);
-
 /// <summary>The words for a background update run: its toast, and its line in Settings.</summary>
 public static class AutoUpdateText
 {
     private const int NamesShown = 3;
 
     /// <summary>Null when the run neither updated nor failed an app; the user knows what they cancelled.</summary>
-    public static AutoUpdateNotification? Notification(AutoUpdateRunSummary run, ILocalizer localizer)
+    public static ToastContent? Notification(AutoUpdateRunSummary run, ILocalizer localizer)
     {
         if (run.Updated.Count == 0 && run.Failed.Count == 0)
             return null;
 
         if (run.Failed.Count > 0)
-            return new AutoUpdateNotification(localizer.Get("AutoUpdate_NotificationFailedTitle"), DetailLines(run, localizer));
+            return new ToastContent(localizer.Get("AutoUpdate_NotificationFailedTitle"), DetailLines(run, localizer));
 
         var productId = run.UpdatedProductIds is [var only] ? only : null;
-        return new AutoUpdateNotification(localizer.Get("AutoUpdate_NotificationUpdatedTitle"), DetailLines(run, localizer), productId);
+        return new ToastContent(localizer.Get("AutoUpdate_NotificationUpdatedTitle"), DetailLines(run, localizer), productId);
     }
 
     /// <summary>One line describing the outcome, for Settings.</summary>

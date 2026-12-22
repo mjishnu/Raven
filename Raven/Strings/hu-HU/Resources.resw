@@ -219,6 +219,18 @@
   <data name="Settings_AutoUpdateSaveFailed" xml:space="preserve">
     <value>Nem sikerült menteni az automatikus frissítési beállításokat. A részleteket lásd a naplóban.</value>
   </data>
+  <data name="Settings_Notifications.Text" xml:space="preserve">
+    <value>Értesítések</value>
+  </data>
+  <data name="Settings_NotificationsDescription.Text" xml:space="preserve">
+    <value>Válassza ki, mikor jelenítsen meg a Raven Windows-értesítést. Az automatikus frissítések értesítései csak akkor jelennek meg, ha a Raven ablaka be van zárva.</value>
+  </data>
+  <data name="Settings_NotifyAppInstalls.Header" xml:space="preserve">
+    <value>Alkalmazástelepítések</value>
+  </data>
+  <data name="Settings_NotifyAutomaticUpdates.Header" xml:space="preserve">
+    <value>Automatikus frissítések</value>
+  </data>
   <data name="Settings_Proxy.Text" xml:space="preserve">
     <value>Proxy</value>
   </data>
@@ -1191,6 +1203,9 @@ A Windows beállításokban a Fejlesztői mód bekapcsolásával engedélyezheti
   </data>
   <data name="AppPage_Version_ListName" xml:space="preserve">
     <value>Elérhető verziók</value>
+  </data>
+  <data name="Install_NotificationTitle" xml:space="preserve">
+    <value>Alkalmazás telepítve</value>
   </data>
   <data name="AutoUpdate_NotificationUpdatedTitle" xml:space="preserve">
     <value>Alkalmazások frissítve</value>

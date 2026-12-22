@@ -64,13 +64,13 @@ public sealed class AppNotifications(ILogger<AppNotifications> logger)
     }
 
     /// <summary>Shows the notification from the UI process, which is already registered.</summary>
-    public void Show(AutoUpdateNotification notification) => TryShow(manager => manager.Show(Build(notification)));
+    public void Show(ToastContent notification) => TryShow(manager => manager.Show(Build(notification)));
 
     /// <summary>
     /// Shows the notification from the windowless process, then unregisters so that a click starts
     /// a new (UI) Raven instead of waiting on this process.
     /// </summary>
-    public void ShowFromBackground(AutoUpdateNotification notification) => TryShow(manager =>
+    public void ShowFromBackground(ToastContent notification) => TryShow(manager =>
     {
         manager.Register();
         try
@@ -89,7 +89,7 @@ public sealed class AppNotifications(ILogger<AppNotifications> logger)
         {
             if (!AppNotificationManager.IsSupported())
             {
-                logger.LogInformation("App notifications aren't supported here; not showing the update result");
+                logger.LogInformation("App notifications aren't supported here; not showing the notification");
                 return;
             }
 
@@ -97,11 +97,11 @@ public sealed class AppNotifications(ILogger<AppNotifications> logger)
         }
         catch (Exception error)
         {
-            logger.LogWarning(error, "Couldn't show the update notification");
+            logger.LogWarning(error, "Couldn't show the notification");
         }
     }
 
-    private static AppNotification Build(AutoUpdateNotification notification)
+    private static AppNotification Build(ToastContent notification)
     {
         var builder = new AppNotificationBuilder().AddText(notification.Title);
         foreach (var line in notification.Lines)

@@ -208,6 +208,27 @@ public sealed class PreferenceSaveFailureTests
         public void Apply(Lang language, Market market) { }
     }
 
+    [Fact]
+    public async Task NotificationSaveFailure_ShowsTheSavedChoiceAndRetryClearsFeedback()
+    {
+        var store = new ControlledStore { FailKey = RavenSettings.Notifications.Key };
+        var notifications = new NotificationSettingsService(store);
+        var model = new NotificationSettingsViewModel(notifications, NullLogger<NotificationSettingsViewModel>.Instance);
+
+        model.AppInstalls = false;
+        await model.PendingSave;
+        Assert.True(model.AppInstalls);
+        Assert.True(notifications.Current.AppInstalls);
+        Assert.True(model.HasError);
+
+        store.FailKey = null;
+        model.AppInstalls = false;
+        await model.PendingSave;
+        Assert.False(notifications.Current.AppInstalls);
+        Assert.True(notifications.Current.AutomaticUpdates);
+        Assert.False(model.HasError);
+    }
+
     private sealed class ControlledStore : ISettingsStore
     {
         private readonly Dictionary<string, object?> _values = new()

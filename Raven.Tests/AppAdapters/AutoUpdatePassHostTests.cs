@@ -14,7 +14,8 @@ public sealed class AutoUpdatePassHostTests : IDisposable
 
     private readonly string _root = Path.Combine(Path.GetTempPath(), "raven-pass-host-" + Guid.NewGuid().ToString("N"));
     private readonly MemorySettingsStore _settings = new();
-    private readonly List<AutoUpdateNotification> _shown = [];
+    private readonly List<ToastContent> _shown = [];
+    private readonly NotificationSettingsService _notifications = new(new MemorySettingsStore());
     private int _checks;
     private int _jobs;
 
@@ -46,7 +47,7 @@ public sealed class AutoUpdatePassHostTests : IDisposable
         var runner = new AutoUpdateRunner(_settings, locale, new IdleConditions(), CheckAsync, new FakeJobs(this),
             new AutoUpdateHandoverStore(paths, TimeProvider.System), () => new MemoryHistoryStore(), TimeProvider.System,
             NullLogger<AutoUpdateRunner>.Instance);
-        return new AutoUpdatePassHost(runner, _shown.Add, TestLocalizer.Instance, () => WindowVisible,
+        return new AutoUpdatePassHost(runner, _shown.Add, TestLocalizer.Instance, () => WindowVisible, _notifications,
             NullLogger<AutoUpdatePassHost>.Instance);
     }
 
@@ -164,7 +165,7 @@ public sealed class AutoUpdatePassHostTests : IDisposable
     }
 
     [Fact]
-    public async Task Toast_OnlyWhenWindowHidden()
+    public async Task Toast_OnlyWhenWindowHiddenAndWanted()
     {
         using var host = await CreateHostAsync();
 
@@ -177,6 +178,10 @@ public sealed class AutoUpdatePassHostTests : IDisposable
         Assert.Equal("AutoUpdate_NotificationUpdatedTitle", toast.Title);
 
         await host.ResumeAsync(Handover("A"));
+        Assert.Equal(2, _shown.Count);
+
+        await _notifications.UpdateAsync(s => s with { AutomaticUpdates = false });
+        await host.RunPassAsync();
         Assert.Equal(2, _shown.Count);
     }
 

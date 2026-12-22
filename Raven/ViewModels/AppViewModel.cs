@@ -35,6 +35,8 @@ public sealed partial class AppViewModel : ObservableObject
     private readonly IUiDispatcher _dispatcher;
     private readonly ILocalizer _localizer;
     private readonly IDownloadUrlResolver _resolver;
+    private readonly Action<ToastContent> _showToast;
+    private readonly NotificationSettingsService _notifications;
 
     // Cancels product loads and update checks when the page goes away.
     private readonly CancellationTokenSource _pageCts = new();
@@ -67,7 +69,9 @@ public sealed partial class AppViewModel : ObservableObject
         IDialogService dialogs,
         ILogger<AppViewModel> logger,
         IUiDispatcher dispatcher, ILocalizer localizer, IDownloadUrlResolver resolver,
-        AutoUpdateSettingsViewModel autoUpdate
+        AutoUpdateSettingsViewModel autoUpdate,
+        Action<ToastContent> showToast,
+        NotificationSettingsService notifications
     )
     {
         _catalog = catalog;
@@ -84,6 +88,8 @@ public sealed partial class AppViewModel : ObservableObject
         _dispatcher = dispatcher;
         _localizer = localizer;
         _resolver = resolver;
+        _showToast = showToast;
+        _notifications = notifications;
         AutoUpdate = autoUpdate;
         AutoUpdate.PreferencesChanged += OnAutoUpdatePreferencesChanged;
     }
@@ -680,6 +686,9 @@ public sealed partial class AppViewModel : ObservableObject
         try
         {
             result = await run(request, new DownloadItemJobReporter(_downloads, item, _dispatcher), cts.Token);
+            // Before the claim ends: a hidden Raven exits once its last job does.
+            if (result is { Succeeded: true, Stage: PackageJobStage.Install } && _notifications.Current.AppInstalls)
+                _showToast(InstalledToast(item, result));
         }
         finally
         {
@@ -697,6 +706,11 @@ public sealed partial class AppViewModel : ObservableObject
 
         return result;
     }
+
+    private ToastContent InstalledToast(DownloadItem item, PackageJobResult result) => new(
+        _localizer.Get("Install_NotificationTitle"),
+        result.IsRegistrationDeferred ? new[] { item.Title, _localizer.Get("Status_PendingRestart") } : new[] { item.Title },
+        item.ProductId);
 
     // ── Progress line ────────────────────────────────────────────
 

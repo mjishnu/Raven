@@ -15,6 +15,7 @@ public sealed partial class SettingsViewModel
         AppearanceSettingsViewModel appearance,
         StoreSettingsViewModel store,
         AutoUpdateSettingsViewModel autoUpdate,
+        NotificationSettingsViewModel notifications,
         ProxySettingsViewModel proxy,
         ArchitectureSettingsViewModel architecture,
         StorageSettingsViewModel storage,
@@ -24,6 +25,7 @@ public sealed partial class SettingsViewModel
         Appearance = appearance;
         Store = store;
         AutoUpdate = autoUpdate;
+        Notifications = notifications;
         Proxy = proxy;
         Architecture = architecture;
         Storage = storage;
@@ -41,6 +43,7 @@ public sealed partial class SettingsViewModel
     public AppearanceSettingsViewModel Appearance { get; }
     public StoreSettingsViewModel Store { get; }
     public AutoUpdateSettingsViewModel AutoUpdate { get; }
+    public NotificationSettingsViewModel Notifications { get; }
     public ProxySettingsViewModel Proxy { get; }
     public ArchitectureSettingsViewModel Architecture { get; }
     public StorageSettingsViewModel Storage { get; }
@@ -59,7 +62,7 @@ public sealed partial class SettingsViewModel
     internal Task[] PendingSaves =>
     [
         Appearance.SwitchThemeCommand.ExecutionTask ?? Task.CompletedTask,
-        Store.PendingSave, AutoUpdate.PendingSave, Proxy.PendingSave, Architecture.PendingSave,
+        Store.PendingSave, AutoUpdate.PendingSave, Notifications.PendingSave, Proxy.PendingSave, Architecture.PendingSave,
     ];
 
     private async Task WaitForPendingSavesAsync()
@@ -75,7 +78,7 @@ public sealed partial class SettingsViewModel
 
     private void RefreshSections()
     {
-        Action[] refreshers = [Appearance.Refresh, Store.Refresh, AutoUpdate.Refresh, Proxy.Refresh, Architecture.Refresh];
+        Action[] refreshers = [Appearance.Refresh, Store.Refresh, AutoUpdate.Refresh, Notifications.Refresh, Proxy.Refresh, Architecture.Refresh];
         foreach (var refresh in refreshers)
         {
             try { refresh(); }

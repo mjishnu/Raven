@@ -13,6 +13,7 @@ public sealed partial class StorageSettingsViewModel(
     IProxyService proxyService,
     IArchitectureSelectorService architectureSelectorService,
     AutoUpdateService autoUpdate,
+    NotificationSettingsService notifications,
     DownloadManagerService downloads,
     IDialogService dialogs,
     ILocalizer localizer,
@@ -57,6 +58,7 @@ public sealed partial class StorageSettingsViewModel(
                     await architectureSelectorService.ResetToDefaultAsync();
                     await proxyService.ResetToDefaultAsync();
                     await autoUpdate.ResetToDefaultAsync();
+                    await notifications.ResetToDefaultAsync();
                     preferencesReset = true;
                 }
                 finally

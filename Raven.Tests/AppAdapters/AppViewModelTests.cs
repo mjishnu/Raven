@@ -38,6 +38,8 @@ public sealed partial class AppViewModelTests : IDisposable
     private readonly DownloadManagerService _downloads;
     private readonly PackageJobRunner _runner;
     private readonly AppDialogs _dialogs = new();
+    private readonly List<ToastContent> _toasts = [];
+    private readonly NotificationSettingsService _notifications = new(new MemorySettingsStore());
     private readonly FakeDownloader _downloader;
     private readonly FakeSchtasks _autoUpdateTasks = new();
     private readonly MemorySettingsStore _autoUpdateSettings = new();
@@ -74,7 +76,7 @@ public sealed partial class AppViewModelTests : IDisposable
                 new UpdateDetector(fe3, architecture, _h.Registration), new ProductCache()),
             installed, _h.Registration, new Win32AppDiscovery(),
             new PackagedAppLauncher(NullLogger<PackagedAppLauncher>.Instance), new ShellLauncher(NullLogger<ShellLauncher>.Instance),
-            runner ?? _runner, downloads ?? _downloads, new TestLocale(), _dialogs, NullLogger<AppViewModel>.Instance, _dispatcher, TestLocalizer.Instance, _h.Resolver, _autoUpdate);
+            runner ?? _runner, downloads ?? _downloads, new TestLocale(), _dialogs, NullLogger<AppViewModel>.Instance, _dispatcher, TestLocalizer.Instance, _h.Resolver, _autoUpdate, _toasts.Add, _notifications);
     }
 
     [Theory]
@@ -173,6 +175,54 @@ public sealed partial class AppViewModelTests : IDisposable
             Assert.True(_downloads.GetDownload(Harness.ProductId)!.WasDownloadOnly);
             Assert.Equal(DownloadStatus.Completed, _downloads.GetDownload(Harness.ProductId)!.Status);
             Assert.False(_h.Installer.WasCalled);
+            Assert.Empty(_toasts);
+        }
+        finally { model.Unload(); }
+    }
+
+    [Theory]
+    [InlineData(InstallOutcome.Registered)]
+    [InlineData(InstallOutcome.RegistrationDeferred)]
+    public async Task Install_ShowsAToastForTheApp_BeforeTheJobEnds(InstallOutcome outcome)
+    {
+        var model = CreateModel();
+        await model.LoadAsync(_product);
+        _h.Installer.Outcome = outcome;
+        var toastsAtJobEnd = -1;
+        _downloads.ActiveJobsChanged += (_, _) =>
+        {
+            if (_downloads.ActiveJobCount == 0) toastsAtJobEnd = _toasts.Count;
+        };
+        Task job = Task.CompletedTask;
+        try
+        {
+            _dispatcher.Execute(() => job = model.PrimaryActionCommand.ExecuteAsync(null));
+            await job;
+            _dispatcher.Drain();
+
+            var toast = Assert.Single(_toasts);
+            Assert.Equal("Install_NotificationTitle", toast.Title);
+            Assert.Equal(outcome == InstallOutcome.Registered ? ["Contoso"] : ["Contoso", "Status_PendingRestart"], toast.Lines);
+            Assert.Equal(Harness.ProductId, toast.ProductId);
+            Assert.Equal(1, toastsAtJobEnd);
+        }
+        finally { model.Unload(); }
+    }
+
+    [Fact]
+    public async Task Install_WithInstallNotificationsOff_ShowsNoToast()
+    {
+        await _notifications.UpdateAsync(s => s with { AppInstalls = false });
+        var model = CreateModel();
+        await model.LoadAsync(_product);
+        Task job = Task.CompletedTask;
+        try
+        {
+            _dispatcher.Execute(() => job = model.PrimaryActionCommand.ExecuteAsync(null));
+            await job;
+            _dispatcher.Drain();
+            Assert.True(_h.Installer.WasCalled);
+            Assert.Empty(_toasts);
         }
         finally { model.Unload(); }
     }
@@ -191,6 +241,7 @@ public sealed partial class AppViewModelTests : IDisposable
             _dispatcher.Drain();
             Assert.Equal(1, _dialogs.InstallRetryCalls);
             Assert.Null(_dialogs.LastTitle);
+            Assert.Empty(_toasts);
         }
         finally { model.Unload(); }
     }

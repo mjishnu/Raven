@@ -289,7 +289,7 @@ public sealed class ReliabilityCorrectionTests : IDisposable
 
     private StorageSettingsViewModel Storage(DownloadManagerService manager, Preferences preferences, Dialogs dialogs) =>
         new(preferences, preferences, preferences, preferences, new FakeSchtasks().CreateService(new MemorySettingsStore()),
-            manager, dialogs, TestLocalizer.Instance, preferences,
+            new NotificationSettingsService(new MemorySettingsStore()), manager, dialogs, TestLocalizer.Instance, preferences,
             new RavenPaths(PathAt("data"), PathAt("temp")), new ShellLauncher(NullLogger<ShellLauncher>.Instance),
             NullLogger<StorageSettingsViewModel>.Instance);
 

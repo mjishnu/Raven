@@ -45,7 +45,7 @@ public sealed class BackgroundWorkTests : IDisposable
         var runner = new AutoUpdateRunner(_settings, locale, new IdleConditions(), CheckAsync, new NoJobs(),
             new AutoUpdateHandoverStore(paths, TimeProvider.System), () => new MemoryHistoryStore(), TimeProvider.System,
             NullLogger<AutoUpdateRunner>.Instance);
-        return new AutoUpdatePassHost(runner, _ => { }, TestLocalizer.Instance, () => true,
+        return new AutoUpdatePassHost(runner, _ => { }, TestLocalizer.Instance, () => true, new NotificationSettingsService(_settings),
             NullLogger<AutoUpdatePassHost>.Instance);
     }
 

@@ -81,6 +81,7 @@
 		<Compile Include="..\Raven\ViewModels\UpdatesViewModel.cs" Link="AppAdapters\UpdatesViewModel.cs" />
 		<Compile Include="..\Raven\Contracts\Services\ILocalizer.cs" Link="AppAdapters\ILocalizer.cs" />
 		<Compile Include="..\Raven\Services\AutoUpdateText.cs" Link="AppAdapters\AutoUpdateText.cs" />
+		<Compile Include="..\Raven\Services\ToastContent.cs" Link="AppAdapters\ToastContent.cs" />
 		<Compile Include="..\Raven\Contracts\Services\IAppUpdater.cs" Link="AppAdapters\IAppUpdater.cs" />
 		<Compile Include="..\Raven\Contracts\Services\IAppLifetime.cs" Link="AppAdapters\IAppLifetime.cs" />
 		<Compile Include="..\Raven\ViewModels\UpdateDialogViewModel.cs" Link="AppAdapters\UpdateDialogViewModel.cs" />
@@ -93,6 +94,7 @@
 		<Compile Include="..\Raven\Contracts\Services\AppTheme.cs" Link="AppAdapters\AppTheme.cs" />
 		<Compile Include="..\Raven\ViewModels\AppearanceSettingsViewModel.cs" Link="AppAdapters\AppearanceSettingsViewModel.cs" />
 		<Compile Include="..\Raven\ViewModels\StorageSettingsViewModel.cs" Link="AppAdapters\StorageSettingsViewModel.cs" />
+		<Compile Include="..\Raven\ViewModels\NotificationSettingsViewModel.cs" Link="AppAdapters\NotificationSettingsViewModel.cs" />
 		<Compile Include="..\Raven\ViewModels\ProxySettingsViewModel.cs" Link="AppAdapters\ProxySettingsViewModel.cs" />
 		<Compile Include="..\Raven\ViewModels\AutoUpdateSettingsViewModel.cs" Link="AppAdapters\AutoUpdateSettingsViewModel.cs" />
 		<Compile Include="..\Raven\Models\AutoUpdateAppItem.cs" Link="AppAdapters\AutoUpdateAppItem.cs" />
