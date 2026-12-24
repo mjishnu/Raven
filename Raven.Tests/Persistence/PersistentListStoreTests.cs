@@ -140,6 +140,11 @@ public sealed class PersistentListStoreTests : IDisposable
         actual[0]!.AsObject().Remove("VersionTarget");
         Assert.False(actual[0]!["IsFromUpdateFlow"]!.GetValue<bool>());
         actual[0]!.AsObject().Remove("IsFromUpdateFlow");
+        // Saving rewrites the offset to the local time zone; only the instant must survive.
+        Assert.Equal(expected[0]!["LastAccessedAt"]!.GetValue<DateTimeOffset>().UtcDateTime,
+            actual[0]!["LastAccessedAt"]!.GetValue<DateTimeOffset>().UtcDateTime);
+        expected[0]!.AsObject().Remove("LastAccessedAt");
+        actual[0]!.AsObject().Remove("LastAccessedAt");
         Assert.Equal(expected.ToJsonString(), actual.ToJsonString());
     }
 

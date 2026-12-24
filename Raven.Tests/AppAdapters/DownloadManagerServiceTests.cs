@@ -332,7 +332,8 @@ public sealed class DownloadManagerServiceTests : IDisposable
         try
         {
             var locked = Path.Combine(items[0].DownloadPath!, "package.msix");
-            using (new FileStream(locked, FileMode.Open, FileAccess.Read, FileShare.None))
+            // Still blocks deletion, but tolerates a virus scanner reading the new file.
+            using (new FileStream(locked, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
                 Assert.Equal(ResetDownloadsResult.Failed, await Reset(downloads));
 
             Assert.Equal("a", Assert.Single(downloads.Downloads).ProductId);

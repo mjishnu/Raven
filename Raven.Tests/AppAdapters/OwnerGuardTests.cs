@@ -81,7 +81,10 @@ public sealed class OwnerGuardTests
         });
         OnAnotherThread(() => Assert.True(abandoned.WaitOne(0)));
 
-        using var recovered = OwnerGuard.TryAcquire(name);
+        // Windows abandons the mutex shortly after Join reports the thread finished.
+        OwnerGuard? acquired = null;
+        SpinWait.SpinUntil(() => (acquired = OwnerGuard.TryAcquire(name)) is not null, TimeSpan.FromSeconds(5));
+        using var recovered = acquired;
         Assert.NotNull(recovered);
         OnAnotherThread(() =>
         {

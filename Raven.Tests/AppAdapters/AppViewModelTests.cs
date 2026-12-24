@@ -1054,12 +1054,22 @@ public sealed partial class AppViewModelTests : IDisposable
             _product.Version = "2.0.0.0";
             await model.LoadAsync(_product);
             _h.Resolver.VersionsResult = new([OtherTarget, X86Target]);
+            // Each choice updates the action twice: at once, then from a background refresh that would
+            // overlap the next step here, because the test has no UI thread.
+            var updates = 0;
+            model.PropertyChanged += (_, change) =>
+            {
+                if (change.PropertyName == nameof(model.VersionTargetText))
+                    Interlocked.Increment(ref updates);
+            };
             _dialogs.VersionResult = X86Target;
             await model.SelectVersionCommand.ExecuteAsync(null);
+            Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref updates) == 2, TimeSpan.FromSeconds(5)));
             Assert.Equal(AppAction.Install, model.PrimaryAction);
 
             _dialogs.VersionResult = OtherTarget;
             await model.SelectVersionCommand.ExecuteAsync(null);
+            Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref updates) == 4, TimeSpan.FromSeconds(5)));
             Assert.Null(model.SelectedVersion);
             Assert.Equal(AppAction.Update, model.PrimaryAction);
 
