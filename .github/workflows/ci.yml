@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Build, test and publish (win-x64)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          global-json-file: global.json
+
+      - name: Setup MSVC Toolchain (for NativeAOT)
+        shell: pwsh
+        run: ./.github/scripts/Initialize-Msvc.ps1 -Architecture x64
+
+      - name: Cache NuGet Packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('global.json', '**/*.csproj', 'Directory.*.props', '**/Directory.*.props', '**/packages.lock.json') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Build Debug x64
+        run: dotnet build Raven/Raven.csproj -c Debug -p:Platform=x64 -p:CI=true
+
+      - name: Run Unit Tests
+        run: dotnet test --project Raven.Tests/Raven.Tests.csproj -p:CI=true
+
+      - name: Publish NativeAOT App and Updater
+        run: dotnet publish Raven/Raven.csproj -c Release -r win-x64 -p:CI=true -p:IlcUseEnvironmentalTools=true

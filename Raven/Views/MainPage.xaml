@@ -2,13 +2,8 @@
     x:Class="Raven.Views.MainPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:layout="using:Raven.Layouts"
-    xmlns:model="using:StoreListings.Library"
     xmlns:shared="using:Raven.Views.Shared">
     <shared:CardViewControl
         x:Name="CardView"
-        HeaderText="{x:Bind ViewModel.HeaderText, Mode=OneWay}"
-        ItemSourceFilter1="{x:Bind ViewModel.ItemSourceFilter1, Mode=OneWay}"
-        ItemSourceFilter2="{x:Bind ViewModel.ItemSourceFilter2, Mode=OneWay}"
-        ItemsSource="{x:Bind ViewModel.Cards, Mode=OneWay}" />
+        HeaderText="{x:Bind ViewModel.HeaderText, Mode=OneWay}" />
 </Page>

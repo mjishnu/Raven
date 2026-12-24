@@ -1,69 +1,22 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
-using System.Text.Json.Serialization;
-using StoreListings.Library;
+using Raven.Core.Downloads;
+using Raven.Core.Installation;
+using Raven.Core.Jobs;
+using Raven.Contracts.Services;
 using Raven.Helpers;
+using StoreListings.Library;
 
 namespace Raven.Models;
 
-public enum DownloadStatus
-{
-    Pending = 0,
-    Downloading = 1,
-    Installing = 2,
-    Failed = 4,
-    Cancelling = 5,
-    Cancelled = 6,
-    Completed = 7,
-}
-
-// Bound with {Binding} in the Downloads/Updates item templates; this generates the
-// property accessors that reflection used to provide (unavailable when trimmed/NativeAOT).
+// Templates use compiled x:Bind. Retain generated WinRT property metadata until an
+// AOT runtime check establishes that no remaining consumer needs it.
 [WinRT.GeneratedBindableCustomProperty]
-public partial class DownloadItem : INotifyPropertyChanged
+public partial class DownloadItem(ILocalizer localizer) : INotifyPropertyChanged
 {
-    public sealed class DownloadedFile
-    {
-        public string Path { get; set; } = string.Empty;
-        public string? Hash { get; set; }
-        public bool IsMainPackage { get; set; }
-    }
+    internal ILocalizer Localizer { get; } = localizer;
 
-    public class PersistedInstallError
-    {
-        public string ExceptionType { get; set; } = string.Empty;
-        public string Message { get; set; } = string.Empty;
-        public int HResult { get; set; }
-        public int InnerHResult { get; set; }
-    }
-
-    private DateTime _lastAccessedAt = DateTime.Now;
-    public DateTime LastAccessedAt
-    {
-        get => _lastAccessedAt;
-        set
-        {
-            if (_lastAccessedAt != value)
-            {
-                _lastAccessedAt = value;
-                OnPropertyChanged();
-            }
-        }
-    }
-
-    private string? _storeVersion;
-    public string? StoreVersion
-    {
-        get => _storeVersion;
-        set
-        {
-            if (_storeVersion != value)
-            {
-                _storeVersion = value;
-                OnPropertyChanged();
-            }
-        }
-    }
+    public DateTime LastAccessedAt { get; set; } = DateTime.UtcNow;
 
     private string _productId = string.Empty;
     public string ProductId
@@ -146,13 +99,17 @@ public partial class DownloadItem : INotifyPropertyChanged
                 _status = value;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(StatusText));
+                OnPropertyChanged(nameof(IsActive));
+                OnPropertyChanged(nameof(IsProgressVisible));
+                OnPropertyChanged(nameof(IsVersionVisible));
+                OnPropertyChanged(nameof(IsProgressIndeterminate));
+                OnPropertyChanged(nameof(IsCancelButtonVisible));
             }
         }
     }
 
     private double _progress;
 
-    [JsonIgnore]
     public double Progress
     {
         get => _progress;
@@ -170,51 +127,10 @@ public partial class DownloadItem : INotifyPropertyChanged
         }
     }
 
-    public void SetProgressSilent(double value) => _progress = value;
+    public List<DownloadedFile> DownloadedFiles { get; set; } = [];
 
-    // Silent write for the per-progress-tick "touch": nothing binds LastAccessedAt (it is
-    // only read for sort order at load and during JSON saves), so raising PropertyChanged
-    // for it on every throttled progress tick was pure dispatcher/event churn.
-    public void SetLastAccessedAtSilent(DateTime value) => _lastAccessedAt = value;
-
-    private List<DownloadedFile> _downloadedFiles = [];
-
-    /// <summary>
-    /// List of downloaded files with optional computed hash.
-    /// </summary>
-    public List<DownloadedFile> DownloadedFiles
-    {
-        get => _downloadedFiles;
-        set
-        {
-            if (_downloadedFiles != value)
-            {
-                _downloadedFiles = value;
-                OnPropertyChanged();
-                OnPropertyChanged(nameof(DownloadedFilePaths));
-            }
-        }
-    }
-
-    [JsonIgnore]
-    public List<string> DownloadedFilePaths
-    {
-        get
-        {
-            if (!string.IsNullOrWhiteSpace(DownloadPath) && Directory.Exists(DownloadPath))
-            {
-                try
-                {
-                    return Directory.GetFiles(DownloadPath, "*", SearchOption.AllDirectories).ToList();
-                }
-                catch
-                {
-                   // Fallback to memory list if directory access fails
-                }
-            }
-            return DownloadedFiles.Select(f => f.Path).ToList();
-        }
-    }
+    public bool IsActive => Status is DownloadStatus.Pending or DownloadStatus.Downloading
+        or DownloadStatus.Installing or DownloadStatus.Cancelling;
 
     public InstallerType InstallerType { get; set; }
 
@@ -223,6 +139,9 @@ public partial class DownloadItem : INotifyPropertyChanged
     /// Persisted so Retry can repeat the correct action after an app restart.
     /// </summary>
     public bool WasDownloadOnly { get; set; }
+
+    /// <summary>The build chosen for this job, retained so Retry uses the same target after restart.</summary>
+    public PackageVersionTarget? VersionTarget { get; set; }
 
     /// <summary>
     /// True when this item was started with the "bypass dependency filter" option.
@@ -243,66 +162,37 @@ public partial class DownloadItem : INotifyPropertyChanged
     public string? DownloadPath { get; set; }
 
     // For storing the original product info to navigate back
-    [JsonIgnore]
     public ProductData? ProductInfo { get; set; }
 
-    public PersistedInstallError? PersistedError { get; set; }
-
-    [JsonIgnore]
-    public string FailureReason
+    private InstallFailureInfo? _persistedError;
+    private Exception? _lastInstallError;
+    public InstallFailureInfo? PersistedError
     {
-        get
+        get => _persistedError;
+        set
         {
-            if (LastInstallError == null) return string.Empty;
-            return Raven.Helpers.InstallHelper.GetFriendlyErrorMessage(LastInstallError);
+            _persistedError = value;
+            _lastInstallError = value?.ToException();
+            OnPropertyChanged(nameof(LastInstallError));
+            OnPropertyChanged(nameof(FailureReason));
         }
     }
 
-    [JsonIgnore]
+    public string FailureReason =>
+        LastInstallError is { } error ? InstallErrorMessages.GetFriendlyErrorMessage(error, Localizer) : string.Empty;
+
+    /// <summary>
+    /// The last job error, restored once from <see cref="PersistedError"/>. The types
+    /// and HRESULTs the install-failure dialog classifies by survive the round trip.
+    /// </summary>
     public Exception? LastInstallError
     {
-        get
-        {
-            if (PersistedError == null) return null;
-            var err = PersistedError;
-            if (err.ExceptionType == nameof(System.Runtime.InteropServices.COMException))
-                return new System.Runtime.InteropServices.COMException(err.Message, err.HResult);
-                
-            if (err.ExceptionType == nameof(UnauthorizedAccessException))
-                return new UnauthorizedAccessException(err.Message);
-
-            if (err.ExceptionType == nameof(InvalidOperationException))
-            {
-                if (err.InnerHResult != 0)
-                    return new InvalidOperationException(err.Message, new System.Runtime.InteropServices.COMException(err.Message, err.InnerHResult));
-                return new InvalidOperationException(err.Message);
-            }
-
-            return new Exception(err.Message) { HResult = err.HResult };
-        }
+        get => _lastInstallError;
         set
         {
-            if (value == null)
-            {
-                PersistedError = null;
-                OnPropertyChanged(nameof(LastInstallError));
-                OnPropertyChanged(nameof(FailureReason));
-                return;
-            }
-            
-            var persisted = new PersistedInstallError
-            {
-                ExceptionType = value.GetType().Name,
-                Message = value.Message,
-                HResult = value.HResult
-            };
-
-            if (value is InvalidOperationException { InnerException: System.Runtime.InteropServices.COMException inner })
-            {
-                persisted.InnerHResult = inner.HResult;
-            }
-            
-            PersistedError = persisted;
+            PersistedError = value is null
+                ? null
+                : InstallFailureInfo.FromException(value, PackageJobStage.Install);
             OnPropertyChanged(nameof(LastInstallError));
             OnPropertyChanged(nameof(FailureReason));
         }
@@ -310,100 +200,57 @@ public partial class DownloadItem : INotifyPropertyChanged
 
     /// <summary>
     /// True when this download was initiated by the Updates page bulk-update flow.
-    /// Used to show the appropriate error dialog on failure (retry vs force-install).
+    /// Failures belong to the Updates banner rather than an AppPage popup.
     /// </summary>
-    [JsonIgnore]
     public bool IsFromUpdateFlow { get; set; }
 
-    private string? _statusTextOverride;
-
-    [JsonIgnore]
-    public string? StatusTextOverride
+    private bool _isResolving;
+    public bool IsResolving
     {
-        get => _statusTextOverride;
-        set
-        {
-            if (_statusTextOverride != value)
-            {
-                _statusTextOverride = value;
-                OnPropertyChanged();
-                OnPropertyChanged(nameof(StatusText));
-            }
-        }
+        get => _isResolving;
+        set { if (_isResolving != value) { _isResolving = value; OnPropertyChanged(); OnPropertyChanged(nameof(StatusText)); } }
     }
 
-    [JsonIgnore]
+    private int _fileIndex;
+    public int FileIndex
+    {
+        get => _fileIndex;
+        set { if (_fileIndex != value) { _fileIndex = value; OnPropertyChanged(nameof(StatusText)); } }
+    }
+
+    private int _fileCount;
+    public int FileCount
+    {
+        get => _fileCount;
+        set { if (_fileCount != value) { _fileCount = value; OnPropertyChanged(nameof(StatusText)); } }
+    }
+
+    public bool IsProgressVisible => IsActive;
+    public bool IsVersionVisible => !IsActive;
+    public bool IsProgressIndeterminate => Status is DownloadStatus.Pending or DownloadStatus.Cancelling;
+    public bool IsCancelButtonVisible => Status is DownloadStatus.Pending or DownloadStatus.Downloading or DownloadStatus.Installing;
+
     public string StatusText =>
         Status switch
         {
-            DownloadStatus.Pending => !string.IsNullOrWhiteSpace(StatusTextOverride)
-                ? StatusTextOverride
-                : "Status_Pending".GetLocalized(),
-            DownloadStatus.Downloading => !string.IsNullOrWhiteSpace(StatusTextOverride)
-                ? StatusTextOverride
-                : "Status_Downloading".GetLocalized(),
-            DownloadStatus.Installing => !string.IsNullOrWhiteSpace(StatusTextOverride)
-                ? StatusTextOverride
-                : "Status_Installing".GetLocalized(),
-            DownloadStatus.Completed => "Status_Completed".GetLocalized(),
-            DownloadStatus.Cancelling => !string.IsNullOrWhiteSpace(StatusTextOverride)
-                ? StatusTextOverride
-                : "Status_Cancelling".GetLocalized(),
-            DownloadStatus.Failed => "Status_Failed".GetLocalized(),
-            DownloadStatus.Cancelled => "Status_Cancelled".GetLocalized(),
-            _ => "Status_Unknown".GetLocalized(),
+            DownloadStatus.Pending when IsResolving => Localizer.Get("Download_Status_Fetching"),
+            DownloadStatus.Pending => Localizer.Get("Status_Pending"),
+            DownloadStatus.Downloading when FileCount > 0 => Localizer.Format("Download_Status_DownloadingFiles",
+                FileIndex, FileCount, FileCount == 1 ? Localizer.Get("Download_File") : Localizer.Get("Download_Files")),
+            DownloadStatus.Downloading => Localizer.Get("Status_Downloading"),
+            DownloadStatus.Installing => Localizer.Get("Status_Installing"),
+            DownloadStatus.PendingRestart => Localizer.Get("Status_PendingRestart"),
+            DownloadStatus.Completed => Localizer.Get("Status_Completed"),
+            DownloadStatus.Cancelling => Localizer.Get("Status_Cancelling"),
+            DownloadStatus.Failed => Localizer.Get("Status_Failed"),
+            DownloadStatus.Cancelled => Localizer.Get("Status_Cancelled"),
+            _ => Localizer.Get("Status_Unknown"),
         };
 
-    private long? _receivedBytes;
-
-    [JsonIgnore]
-    public long? ReceivedBytes
-    {
-        get => _receivedBytes;
-        set
-        {
-            if (_receivedBytes != value)
-            {
-                _receivedBytes = value;
-                // Don't fire PropertyChanged for bytes - it's too frequent.
-                // ProgressDetailsText is computed on-demand when needed.
-            }
-        }
-    }
-
-    private long? _totalBytes;
-
-    [JsonIgnore]
-    public long? TotalBytes
-    {
-        get => _totalBytes;
-        set
-        {
-            if (_totalBytes != value)
-            {
-                _totalBytes = value;
-                // Don't fire PropertyChanged for bytes - it's too frequent.
-            }
-        }
-    }
-
-    [JsonIgnore]
-    public string ProgressDetailsText
-    {
-        get
-        {
-            if (TotalBytes is null or <= 0 || ReceivedBytes is null or < 0)
-                return string.Empty;
-
-            return $" � {FormatBytes((long)ReceivedBytes)} / {FormatBytes((long)TotalBytes)}";
-        }
-    }
-
-    // Stores the full details text (e.g., "45% � 500 MB / 1.2 GB") for display.
-    // Updated by DownloadHelper; survives page navigation.
+    // Stores the full details text (e.g., "45% • 500 MB / 1.2 GB") for display.
+    // Updated by DownloadItemJobReporter; survives page navigation.
     private string _displayDetailsText = string.Empty;
 
-    [JsonIgnore]
     public string DisplayDetailsText
     {
         get => _displayDetailsText;
@@ -417,28 +264,51 @@ public partial class DownloadItem : INotifyPropertyChanged
         }
     }
 
-    /// <summary>
-    /// Update display details text without firing PropertyChanged. Use when nobody is observing.
-    /// </summary>
-    public void SetDisplayDetailsTextSilent(string value) => _displayDetailsText = value;
-
-    private static string FormatBytes(long bytes)
-    {
-        const double KB = 1024.0;
-        const double MB = KB * 1024.0;
-        const double GB = MB * 1024.0;
-
-        if (bytes >= GB)
-            return $"{bytes / GB:0.#} GB";
-        if (bytes >= MB)
-            return $"{bytes / MB:0.#} MB";
-        if (bytes >= KB)
-            return $"{bytes / KB:0.#} KB";
-        return $"{bytes} B";
-    }
-
     public event PropertyChangedEventHandler? PropertyChanged;
 
     protected void OnPropertyChanged([CallerMemberName] string propertyName = "") =>
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+
+    public DownloadRecord ToRecord() => new()
+    {
+        LastAccessedAt = LastAccessedAt,
+        ProductId = ProductId,
+        RevisionId = RevisionId,
+        Title = Title,
+        LogoUrl = LogoUrl,
+        PublisherName = PublisherName,
+        Status = Status,
+        DownloadedFiles = DownloadedFiles.Select(file => new DownloadedFile { Path = file.Path, Hash = file.Hash, IsMainPackage = file.IsMainPackage }).ToList(),
+        InstallerType = InstallerType,
+        WasDownloadOnly = WasDownloadOnly,
+        IsFromUpdateFlow = IsFromUpdateFlow,
+        VersionTarget = VersionTarget,
+        IgnoreDependencyFilter = IgnoreDependencyFilter,
+        InstallDependenciesSeparately = InstallDependenciesSeparately,
+        PackageFamilyName = PackageFamilyName,
+        DownloadPath = DownloadPath,
+        PersistedError = PersistedError,
+    };
+
+    public static DownloadItem FromRecord(DownloadRecord record, ILocalizer localizer) => new(localizer)
+    {
+        LastAccessedAt = record.LastAccessedAt,
+        ProductId = record.ProductId,
+        RevisionId = record.RevisionId,
+        Title = record.Title,
+        LogoUrl = record.LogoUrl,
+        PublisherName = record.PublisherName,
+        Status = record.Status,
+        DownloadedFiles = (record.DownloadedFiles ?? []).Where(file => file is not null)
+            .Select(file => new DownloadedFile { Path = file.Path, Hash = file.Hash, IsMainPackage = file.IsMainPackage }).ToList(),
+        InstallerType = record.InstallerType,
+        WasDownloadOnly = record.WasDownloadOnly,
+        IsFromUpdateFlow = record.IsFromUpdateFlow,
+        VersionTarget = record.VersionTarget,
+        IgnoreDependencyFilter = record.IgnoreDependencyFilter,
+        InstallDependenciesSeparately = record.InstallDependenciesSeparately,
+        PackageFamilyName = record.PackageFamilyName,
+        DownloadPath = record.DownloadPath,
+        PersistedError = record.PersistedError,
+    };
 }

@@ -1,21 +1,34 @@
 using Microsoft.UI.Xaml.Controls;
-using Raven.Helpers;
+using Raven.ViewModels;
 
 namespace Raven.Views.Dialogs;
 
-public sealed partial class UpdateDialogContent : UserControl
+public sealed partial class UpdateDialogContent : ContentDialog
 {
-    public UpdateDialogContent()
+    private readonly GitHubReleaseInfo? _release;
+    public UpdateDialogViewModel ViewModel { get; }
+
+    public UpdateDialogContent(UpdateDialogViewModel viewModel, GitHubReleaseInfo? release)
     {
+        ViewModel = viewModel;
+        _release = release;
         InitializeComponent();
-        StartupPreferenceCheckBox.Content = "Settings_UpdaterStartupCheckbox".GetLocalized();
     }
 
-    public TextBlock StatusMessageTextBlockControl => StatusMessageTextBlock;
+    private async void Dialog_Opened(ContentDialog sender, ContentDialogOpenedEventArgs args) =>
+        await ViewModel.PrepareAsync(_release);
 
-    public CheckBox StartupPreferenceCheckBoxControl => StartupPreferenceCheckBox;
+    private async void Dialog_PrimaryButtonClick(ContentDialog sender, ContentDialogButtonClickEventArgs args)
+    {
+        args.Cancel = true;
+        await ViewModel.PrimaryActionCommand.ExecuteAsync(null);
+    }
 
-    public ProgressBar StatusProgressBarControl => StatusProgressBar;
+    private void Dialog_Closing(ContentDialog sender, ContentDialogClosingEventArgs args)
+    {
+        args.Cancel = ViewModel.IsDownloading;
+        ViewModel.Cancel();
+    }
 
-    public TextBlock StatusProgressTextBlockControl => StatusProgressTextBlock;
+    private void Dialog_Closed(ContentDialog sender, ContentDialogClosedEventArgs args) => Bindings.StopTracking();
 }

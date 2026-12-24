@@ -1,0 +1,26 @@
+# The repository stores text with LF line endings; Windows checkouts get CRLF.
+* text=auto
+
+# Windows source, project and script files always check out with CRLF.
+*.cs        text eol=crlf
+*.xaml      text eol=crlf
+*.csproj    text eol=crlf
+*.props     text eol=crlf
+*.targets   text eol=crlf
+*.slnx      text eol=crlf
+*.resw      text eol=crlf
+*.manifest  text eol=crlf
+*.bat       text eol=crlf
+*.cmd       text eol=crlf
+*.ps1       text eol=crlf
+
+# Shell scripts must keep LF.
+*.sh        text eol=lf
+
+# Binary files.
+*.ico       binary
+*.png       binary
+*.jpg       binary
+*.pfx       binary
+*.cer       binary
+*.zip       binary

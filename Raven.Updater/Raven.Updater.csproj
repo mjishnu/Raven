@@ -1,17 +1,18 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0</TargetFramework>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
+    <TargetFramework>net11.0</TargetFramework>
     <AssemblyName>Raven.Updater</AssemblyName>
     <RootNamespace>Raven.Updater</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <IsAotCompatible>true</IsAotCompatible>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <PublishAot>true</PublishAot>
-    <RuntimeIdentifiers>win-x86;win-x64;win-arm64</RuntimeIdentifiers>
     <InvariantGlobalization>true</InvariantGlobalization>
-    <!-- Disabled due to .NET 9 runtime regression on older Windows 10 (https://github.com/dotnet/docs/issues/42600) -->
-    <CETCompat>false</CETCompat>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- Keep filesystem safety/ownership rules identical without pulling Core's Windows dependencies into this executable. -->
+    <Compile Include="..\Raven.Core\Updates\SelfUpdateFiles.cs" Link="SelfUpdateFiles.cs" />
+    <Compile Include="..\Raven.Core\Updates\SelfUpdateProxyHandoff.cs" Link="SelfUpdateProxyHandoff.cs" />
+  </ItemGroup>
 </Project>

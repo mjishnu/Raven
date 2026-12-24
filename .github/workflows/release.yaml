@@ -9,6 +9,9 @@ on:
         default: "1.0.0.0"
         type: string
 
+permissions:
+  contents: read
+
 jobs:
   prepare:
     name: Prepare Release Version
@@ -71,14 +74,14 @@ jobs:
 
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: recursive
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v6
+        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
         with:
-          dotnet-version: "10.0.x"
+          global-json-file: global.json
 
       - name: Ensure VC++ ARM64 Tools
         if: matrix.arch == 'arm64'
@@ -116,20 +119,19 @@ jobs:
           }
 
       - name: Setup MSVC Toolchain (for NativeAOT)
-        # NativeAOT links a native binary, so it needs the MSVC linker and the
-        # target-architecture libraries on PATH/LIB. The runner is x64, so x86 and
-        # arm64 are cross-compiled (amd64_x86 / amd64_arm64). The AOT publishes below
-        # (the app and the updater) consume this environment via -p:IlcUseEnvironmentalTools=true.
-        uses: ilammy/msvc-dev-cmd@v1
-        with:
-          arch: ${{ matrix.arch == 'arm64' && 'amd64_arm64' || matrix.arch == 'x86' && 'amd64_x86' || 'amd64' }}
+        shell: pwsh
+        run: ./.github/scripts/Initialize-Msvc.ps1 -Architecture $env:ARCH
 
       - name: Cache NuGet Packages
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.nuget/packages
-          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/packages.lock.json') }}
+          key: nuget-${{ runner.os }}-${{ hashFiles('global.json', '**/*.csproj', 'Directory.*.props', '**/Directory.*.props', '**/packages.lock.json') }}
           restore-keys: nuget-${{ runner.os }}-
+
+      - name: Run Unit Tests
+        if: matrix.arch == 'x64'
+        run: dotnet test --project Raven.Tests/Raven.Tests.csproj -c Release
 
       - name: Publish WinUI 3 App (NativeAOT, Framework-Dependent Windows App SDK)
         shell: pwsh
@@ -143,6 +145,10 @@ jobs:
           -p:AssemblyVersion=$env:NUMERIC_VERSION
           -p:FileVersion=$env:NUMERIC_VERSION
           -p:InformationalVersion=$env:RELEASE_TAG
+
+      - name: Preserve Framework-Dependent NativeAOT Symbols
+        shell: pwsh
+        run: ./.github/scripts/Collect-NativeAotSymbols.ps1 -PublishPath ./publish_output -OutputPath ./symbols/framework-dependent
 
       - name: Clean Intermediates Before Self-Contained Publish
         shell: pwsh
@@ -181,6 +187,17 @@ jobs:
             }
           }
 
+      - name: Preserve Self-Contained NativeAOT Symbols
+        shell: pwsh
+        run: ./.github/scripts/Collect-NativeAotSymbols.ps1 -PublishPath ./publish_output_full -OutputPath ./symbols/self-contained
+
+      - name: Upload NativeAOT Symbols
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Raven-symbols-${{ matrix.arch }}
+          path: ./symbols
+          if-no-files-found: error
+
       - name: Decode Certificate
         shell: pwsh
         env:
@@ -199,12 +216,20 @@ jobs:
             $env:CERT_PASSWORD
           )
 
-          Get-ChildItem -Path ./publish_output, ./publish_output_full -Include *.exe,*.dll -Recurse | ForEach-Object {
-            Set-AuthenticodeSignature -FilePath $_.FullName -Certificate $cert -TimestampServer "http://timestamp.digicert.com" | Out-Null
-          }
-
           $certBytes = $cert.Export([System.Security.Cryptography.X509Certificates.X509ContentType]::Cert)
           [System.IO.File]::WriteAllBytes("RavenCert.cer", $certBytes)
+          # Trust only the public certificate for validation on this disposable CI runner.
+          Import-Certificate -FilePath "RavenCert.cer" -CertStoreLocation Cert:\CurrentUser\Root | Out-Null
+
+          foreach ($dir in @('./publish_output', './publish_output_full')) {
+            foreach ($name in @('Raven.exe', 'Raven.Updater.exe')) {
+              $file = Join-Path $dir $name
+              $signature = Set-AuthenticodeSignature -FilePath $file -Certificate $cert -HashAlgorithm SHA256 -TimestampServer "http://timestamp.digicert.com"
+              if ($signature.Status -ne 'Valid') {
+                throw "Signing '$file' failed: $($signature.Status) - $($signature.StatusMessage)"
+              }
+            }
+          }
 
       - name: Create Zip Archives
         shell: pwsh
@@ -225,7 +250,7 @@ jobs:
           Compress-Archive -Path (Join-Path $bundleDir "*") -DestinationPath "raven_cert.zip" -Force
 
       - name: Upload App Artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Raven-${{ matrix.arch }}
           path: |
@@ -234,7 +259,7 @@ jobs:
 
       - name: Upload Auto Install Certificate Artifact
         if: matrix.arch == 'x64'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Auto-Install-Cert
           path: raven_cert.zip
@@ -248,13 +273,14 @@ jobs:
 
     steps:
       - name: Download Artifacts
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: ./artifacts
+          pattern: '{Raven-x64,Raven-x86,Raven-arm64,Auto-Install-Cert}'
           merge-multiple: true
 
       - name: Create Draft GitHub Release
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
           tag_name: ${{ needs.prepare.outputs.release_tag }}
           name: Raven ${{ needs.prepare.outputs.release_tag }}

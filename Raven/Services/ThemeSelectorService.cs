@@ -1,63 +1,36 @@
-﻿using Microsoft.UI.Xaml;
-
+﻿using Microsoft.UI.Windowing;
+using Microsoft.UI.Xaml;
 using Raven.Contracts.Services;
-using Raven.Helpers;
 
 namespace Raven.Services;
 
-public class ThemeSelectorService : IThemeSelectorService
+public sealed partial class ThemeSelectorService(ISettingsStore settings, IWindowProvider window) : IThemeSelectorService
 {
-    private const string SettingsKey = "AppBackgroundRequestedTheme";
-
-    public ElementTheme Theme { get; set; } = ElementTheme.Default;
-
-    private readonly ILocalSettingsService _localSettingsService;
-
-    public ThemeSelectorService(ILocalSettingsService localSettingsService)
-    {
-        _localSettingsService = localSettingsService;
-    }
+    public AppTheme Theme { get; private set; } = AppTheme.Default;
 
     public async Task InitializeAsync()
     {
-        Theme = await LoadThemeFromSettingsAsync();
-        await Task.CompletedTask;
+        var name = await settings.GetAsync(RavenSettings.Theme);
+        Theme = ParseTheme(name);
     }
 
-    public async Task SetThemeAsync(ElementTheme theme)
+    public async Task SetThemeAsync(AppTheme theme)
     {
+        await settings.SetAsync(RavenSettings.Theme, theme.ToString());
         Theme = theme;
-
         await SetRequestedThemeAsync();
-        await SaveThemeInSettingsAsync(Theme);
     }
 
-    public async Task SetRequestedThemeAsync()
+    public Task SetRequestedThemeAsync()
     {
-        if (App.MainWindow.Content is FrameworkElement rootElement)
+        if (window.Window.Content is FrameworkElement root)
+            root.RequestedTheme = (ElementTheme)Theme;
+        window.Window.AppWindow.TitleBar.PreferredTheme = Theme switch
         {
-            rootElement.RequestedTheme = Theme;
-
-            TitleBarHelper.UpdateTitleBar(Theme);
-        }
-
-        await Task.CompletedTask;
-    }
-
-    private async Task<ElementTheme> LoadThemeFromSettingsAsync()
-    {
-        var themeName = await _localSettingsService.ReadSettingAsync<string>(SettingsKey);
-
-        if (Enum.TryParse(themeName, out ElementTheme cacheTheme))
-        {
-            return cacheTheme;
-        }
-
-        return ElementTheme.Default;
-    }
-
-    private async Task SaveThemeInSettingsAsync(ElementTheme theme)
-    {
-        await _localSettingsService.SaveSettingAsync(SettingsKey, theme.ToString());
+            AppTheme.Light => TitleBarTheme.Light,
+            AppTheme.Dark => TitleBarTheme.Dark,
+            _ => TitleBarTheme.UseDefaultAppMode,
+        };
+        return Task.CompletedTask;
     }
 }

@@ -1,6 +1,7 @@
+using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml.Media;
 using Raven.Helpers;
-using Windows.UI.ViewManagement;
+using System.Runtime.InteropServices;
 
 namespace Raven;
 
@@ -8,12 +9,29 @@ namespace Raven;
 // metadata for WinUIEx's obsolete Icon type, which surfaced as a CS0618 warning.
 public sealed partial class MainWindow : WindowEx
 {
-    private Microsoft.UI.Dispatching.DispatcherQueue dispatcherQueue;
+    [LibraryImport("user32.dll")]
+    private static partial int EnableWindow(nint window, int enable);
 
-    private UISettings settings;
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool IsWindowVisible(nint window);
+
+    private readonly nint _handle;
+
+    /// <summary>Whether the window is shown (minimized counts as shown); safe to read on any thread.</summary>
+    internal bool IsShown => IsWindowVisible(_handle);
+
+    // Disable the HWND so PopupRoot-hosted dialogs cannot accept edits during the final save.
+    internal void SetInputEnabled(bool enabled) =>
+        _ = EnableWindow(_handle, enabled ? 1 : 0);
 
     public MainWindow()
     {
+        _handle = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        ExtendsContentIntoTitleBar = true;
+        AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
+        // Device-independent pixels, so the limit follows display scaling (unlike the presenter's
+        // PreferredMinimum*, which are raw pixels).
         MinWidth = 500;
         MinHeight = 500;
         PersistenceId = "MainWindow";
@@ -22,19 +40,5 @@ public sealed partial class MainWindow : WindowEx
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets/Raven.ico"));
         Content = null;
         Title = "AppDisplayName".GetLocalized();
-        dispatcherQueue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
-        settings = new UISettings();
-        settings.ColorValuesChanged += Settings_ColorValuesChanged;
-    }
-
-    // this handles updating the caption button colors correctly when indows system theme is changed
-    // while the app is open
-    private void Settings_ColorValuesChanged(UISettings sender, object args)
-    {
-        // This calls comes off-thread, hence we will need to dispatch it to current app's thread
-        dispatcherQueue.TryEnqueue(() =>
-        {
-            TitleBarHelper.ApplySystemThemeToCaptionButtons();
-        });
     }
 }

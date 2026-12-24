@@ -1,0 +1,245 @@
+﻿<Page
+  x:Class="Raven.Views.AdvancedSearchPage"
+  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:shared="using:Raven.Views.Shared"
+  xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+  xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+  mc:Ignorable="d"
+>
+  <Grid Margin="{StaticResource NavigationViewPageContentMargin}">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+    <!--  Header  -->
+    <Grid Grid.Row="0" Margin="0,24">
+      <TextBlock x:Uid="AdvancedSearch_Header" Style="{StaticResource TitleTextBlockStyle}" />
+    </Grid>
+    <!--  Content area  -->
+    <Grid Grid.Row="1">
+      <!--  Scrollable content (search card + error + info cards)  -->
+      <ScrollViewer x:Name="AdvancedSearchScroller" Visibility="{x:Bind ViewModel.IsLoading, Mode=OneWay, Converter={StaticResource InverseBoolToVisibilityConverter}}">
+        <StackPanel Padding="0,0,0,32" Spacing="{StaticResource PageSectionSpacing}">
+          <!--  Search card  -->
+          <Grid
+            Padding="20"
+            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+            BorderThickness="1"
+            CornerRadius="{ThemeResource OverlayCornerRadius}"
+            RowSpacing="12"
+          >
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <TextBlock
+              x:Uid="AdvancedSearch_SearchHint"
+              Grid.Row="0"
+              Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+              Style="{StaticResource BodyTextBlockStyle}"
+            />
+            <Grid Grid.Row="1" ColumnSpacing="{StaticResource ControlContentSpacing}">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <!--  Search type selector  -->
+              <ComboBox
+                x:Name="SearchTypeSelector" x:Uid="AdvancedSearch_TypeSelector"
+                Grid.Column="0"
+                MinWidth="196"
+                SelectedIndex="{x:Bind ViewModel.SelectedTypeIndex, Mode=TwoWay}"
+              >
+                <ComboBoxItem x:Name="AdvancedInput1" x:Uid="AdvancedSearch_TypeUrl" />
+                <ComboBoxItem x:Name="AdvancedInput2" x:Uid="AdvancedSearch_TypeProductId" />
+                <ComboBoxItem x:Name="AdvancedInput3" x:Uid="AdvancedSearch_TypePfn" />
+              </ComboBox>
+              <!--  Query input  -->
+              <TextBox
+                x:Name="QueryBox" x:Uid="AdvancedSearch_Query"
+                Grid.Column="1"
+                KeyDown="QueryBox_KeyDown"
+                PlaceholderText="{x:Bind ViewModel.PlaceholderText, Mode=OneWay}"
+                Text="{x:Bind ViewModel.Query, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+              />
+              <!--  Search button  -->
+              <Button
+                x:Name="SearchAdvancedButton" x:Uid="AdvancedSearch_Action"
+                Grid.Column="2"
+                Command="{x:Bind ViewModel.SearchCommand}"
+                Style="{ThemeResource AccentButtonStyle}"
+              >
+                <StackPanel Orientation="Horizontal" Spacing="{StaticResource ControlContentSpacing}">
+                  <FontIcon FontSize="14" Glyph="&#xE721;" />
+                  <TextBlock x:Uid="AdvancedSearch_SearchBtn" />
+                </StackPanel>
+              </Button>
+            </Grid>
+          </Grid>
+          <InfoBar x:Name="SearchErrorInfoBar" x:Uid="AdvancedSearch_ErrorInfo"
+              IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}" IsClosable="False" Severity="Error"
+              Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}" />
+          <!--  Info cards: shown on page load and after type change  -->
+          <Grid
+            ColumnSpacing="12"
+            Visibility="{x:Bind ViewModel.ShowInfoCards, Mode=OneWay}"
+          >
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <!--  URL card  -->
+            <Grid
+              Grid.Column="0"
+              Padding="{StaticResource CardContentPadding}"
+              Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+              BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+              BorderThickness="1"
+              CornerRadius="{ThemeResource OverlayCornerRadius}"
+              RowSpacing="{StaticResource ControlContentSpacing}"
+            >
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+              </Grid.RowDefinitions>
+              <FontIcon
+                Grid.Row="0"
+                Margin="0,0,0,4"
+                HorizontalAlignment="Left"
+                FontSize="28"
+                Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                Glyph="&#xE71B;"
+              />
+              <TextBlock
+                Grid.Row="1"
+                x:Uid="AdvancedSearch_UrlCard_Title"
+                FontWeight="SemiBold"
+                Style="{StaticResource BodyTextBlockStyle}"
+              />
+              <TextBlock
+                x:Uid="AdvancedSearch_UrlCard_Desc"
+                Grid.Row="2"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                Style="{StaticResource CaptionTextBlockStyle}"
+                TextWrapping="Wrap"
+              />
+              <TextBlock
+                x:Uid="AdvancedSearch_UrlCard_Example"
+                Grid.Row="3"
+                Margin="0,8,0,0"
+                FontStyle="Italic"
+                Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                Style="{StaticResource CaptionTextBlockStyle}"
+                TextTrimming="CharacterEllipsis"
+              />
+            </Grid>
+            <!--  Product ID card  -->
+            <Grid
+              Grid.Column="1"
+              Padding="{StaticResource CardContentPadding}"
+              Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+              BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+              BorderThickness="1"
+              CornerRadius="{ThemeResource OverlayCornerRadius}"
+              RowSpacing="{StaticResource ControlContentSpacing}"
+            >
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+              </Grid.RowDefinitions>
+              <FontIcon
+                Grid.Row="0"
+                Margin="0,0,0,4"
+                HorizontalAlignment="Left"
+                FontSize="28"
+                Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                Glyph="&#xE8EC;"
+              />
+              <TextBlock
+                Grid.Row="1"
+                x:Uid="AdvancedSearch_ProductIdCard_Title"
+                FontWeight="SemiBold"
+                Style="{StaticResource BodyTextBlockStyle}"
+              />
+              <TextBlock
+                x:Uid="AdvancedSearch_ProductIdCard_Desc"
+                Grid.Row="2"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                Style="{StaticResource CaptionTextBlockStyle}"
+                TextWrapping="Wrap"
+              />
+              <TextBlock
+                x:Uid="AdvancedSearch_ProductIdCard_Example"
+                Grid.Row="3"
+                Margin="0,8,0,0"
+                FontStyle="Italic"
+                Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                Style="{StaticResource CaptionTextBlockStyle}"
+                TextTrimming="CharacterEllipsis"
+              />
+            </Grid>
+            <!--  Package Family Name card  -->
+            <Grid
+              Grid.Column="2"
+              Padding="{StaticResource CardContentPadding}"
+              Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+              BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+              BorderThickness="1"
+              CornerRadius="{ThemeResource OverlayCornerRadius}"
+              RowSpacing="{StaticResource ControlContentSpacing}"
+            >
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+              </Grid.RowDefinitions>
+              <FontIcon
+                Grid.Row="0"
+                Margin="0,0,0,4"
+                HorizontalAlignment="Left"
+                FontSize="28"
+                Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                Glyph="&#xECAA;"
+              />
+              <TextBlock
+                Grid.Row="1"
+                x:Uid="AdvancedSearch_PfnCard_Title"
+                FontWeight="SemiBold"
+                Style="{StaticResource BodyTextBlockStyle}"
+              />
+              <TextBlock
+                x:Uid="AdvancedSearch_PfnCard_Desc"
+                Grid.Row="2"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                Style="{StaticResource CaptionTextBlockStyle}"
+                TextWrapping="Wrap"
+              />
+              <TextBlock
+                x:Uid="AdvancedSearch_PfnCard_Example"
+                Grid.Row="3"
+                Margin="0,8,0,0"
+                FontStyle="Italic"
+                Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                Style="{StaticResource CaptionTextBlockStyle}"
+                TextTrimming="CharacterEllipsis"
+              />
+            </Grid>
+          </Grid>
+        </StackPanel>
+      </ScrollViewer>
+      <shared:LoadingIndicator x:Name="SearchLoadingIndicator" x:Uid="AdvancedSearch_LookingUp"
+          Margin="0,0,0,70" HorizontalAlignment="Center" VerticalAlignment="Center"
+          IsActive="{x:Bind ViewModel.IsLoading, Mode=OneWay}"
+          Visibility="{x:Bind ViewModel.IsLoading, Mode=OneWay}" />
+    </Grid>
+  </Grid>
+</Page>

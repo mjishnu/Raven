@@ -1,50 +1,40 @@
 <Project Sdk="Microsoft.NET.Sdk">
 	<PropertyGroup>
 		<OutputType>WinExe</OutputType>
-		<TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
-		<TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
-		<SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+		<TargetFramework>$(RavenWindowsTfm)</TargetFramework>
 		<Platforms>x86;x64;arm64</Platforms>
-		<RuntimeIdentifiers>win-x86;win-x64;win-arm64</RuntimeIdentifiers>
 		<RootNamespace>Raven</RootNamespace>
 		<AssemblyName>Raven</AssemblyName>
 		<AssemblyTitle>Raven</AssemblyTitle>
-		<FileVersion>1.0.0.0</FileVersion>
-		<AssemblyVersion>1.0.0.0</AssemblyVersion>
 		<ApplicationIcon>Assets\Raven.ico</ApplicationIcon>
 		<ApplicationManifest>app.manifest</ApplicationManifest>
-		<ImplicitUsings>enable</ImplicitUsings>
-		<Nullable>enable</Nullable>
 		<UseWinUI>true</UseWinUI>
 		<WindowsPackageType>None</WindowsPackageType>
+		<!-- Unpackaged WinUI still needs MSIX tooling to generate resources.pri. -->
 		<EnableMsixTooling>true</EnableMsixTooling>
-		<WebView2UseWpf>false</WebView2UseWpf>
-		<WebView2UseWinForms>false</WebView2UseWinForms>
-		<WebView2DispatchAdapterNamespace>Raven</WebView2DispatchAdapterNamespace>
     <!-- Disabled due to .NET 9 runtime regression on older Windows 10 (https://github.com/dotnet/docs/issues/42600) -->
 		<CETCompat>false</CETCompat>
-		<DefineConstants>DISABLE_XAML_GENERATED_MAIN</DefineConstants>
-		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+		<DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
 		<PublishAot>true</PublishAot>
+		<!-- The updater reference is content only; the publish target replaces it with its AOT executable. -->
 		<ValidateExecutableReferencesMatchSelfContained>false</ValidateExecutableReferencesMatchSelfContained>
-		<CsWinRTAotWarningLevel>2</CsWinRTAotWarningLevel>
+		<!-- WinUI depends on WebView2 but Raven has no WebView; WebView2's own switch stops it copying Microsoft.Web.WebView2.Core.dll. -->
+		<WebView2EnableCsWinRTProjectionExcludeCoreRef>true</WebView2EnableCsWinRTProjectionExcludeCoreRef>
 	</PropertyGroup>
 	<PropertyGroup Condition="'$(PublishAot)' != 'true' and '$(PublishTrimmed)' == 'true'">
 		<DynamicCodeSupport>false</DynamicCodeSupport>
 	</PropertyGroup>
 	<ItemGroup>
-		<PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
-		<PackageReference Include="CommunityToolkit.WinUI.Media" Version="8.3.261208" />
-		<PackageReference Include="Downloader" Version="5.10.2" />
-		<PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.16" />
-		<PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.2" />
-		<PackageReference Include="Microsoft.Windows.AI.MachineLearning" Version="2.6.93" ExcludeAssets="runtime;native" />
-		<PackageReference Include="Microsoft.Xaml.Behaviors.WinUI.Managed" Version="3.0.1" />
-		<PackageReference Include="Serilog" Version="4.4.2" />
-		<PackageReference Include="Serilog.Extensions.Hosting" Version="10.0.0" />
-		<PackageReference Include="Serilog.Sinks.File" Version="7.0.0" />
-		<PackageReference Include="WinUIEx" Version="2.10.0" />
-		<ProjectReference Include="..\StoreListings\StoreListings.Library\StoreListings.Library.csproj" />
+		<PackageReference Include="CommunityToolkit.Mvvm" />
+		<PackageReference Include="Microsoft.Extensions.Hosting" />
+        <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" />
+		<PackageReference Include="Microsoft.WindowsAppSDK.Foundation" />
+		<PackageReference Include="Microsoft.WindowsAppSDK.Runtime" Condition="'$(WindowsAppSDKSelfContained)' != 'true'" />
+		<PackageReference Include="Serilog" />
+		<PackageReference Include="Serilog.Extensions.Hosting" />
+		<PackageReference Include="Serilog.Sinks.File" />
+		<PackageReference Include="WinUIEx" />
+		<ProjectReference Include="..\Raven.Core\Raven.Core.csproj" />
 		<ProjectReference Include="..\Raven.Updater\Raven.Updater.csproj">
 			<ReferenceOutputAssembly>false</ReferenceOutputAssembly>
 			<OutputItemType>Content</OutputItemType>
@@ -55,9 +45,6 @@
 	</ItemGroup>
 	<ItemGroup>
 		<Manifest Include="$(ApplicationManifest)" />
-		<None Update="appsettings.json">
-			<CopyToOutputDirectory>Always</CopyToOutputDirectory>
-		</None>
 		<Content Remove="Assets\**\*" />
 		<Content Include="Assets\**\*">
 			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
@@ -75,4 +62,10 @@
 		<Delete Files="@(_FrameworkDependentUpdaterFiles)" />
 		<Copy SourceFiles="$(_UpdaterAotPublishDir)Raven.Updater.exe" DestinationFolder="$(PublishDir)" />
 	</Target>
+  <Target Name="WriteSelfUpdateFileManifest" AfterTargets="PublishNativeAotUpdater" Condition="'$(PublishAot)' == 'true' and '$(RuntimeIdentifier)' != ''">
+    <ItemGroup>
+      <_SelfUpdateFiles Include="$(PublishDir)**/*" Exclude="$(PublishDir)raven-release-files.txt;$(PublishDir)**/*.pdb;$(PublishDir)**/*.pfx;$(PublishDir)**/*.cer" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(PublishDir)raven-release-files.txt" Lines="@(_SelfUpdateFiles->'%(RecursiveDir)%(Filename)%(Extension)')" Overwrite="true" Encoding="UTF-8" />
+  </Target>
 </Project>

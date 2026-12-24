@@ -1,124 +1,92 @@
-﻿using System.Collections.ObjectModel;
-using CommunityToolkit.Mvvm.ComponentModel;
-using StoreListings.Library;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
+using Microsoft.Extensions.Logging;
 using Raven.Contracts.Services;
-using Raven.Helpers;
+using StoreListings.Library;
 
 namespace Raven.ViewModels;
 
-public partial class SearchViewModel : ObservableRecipient, ICardViewModel
+/// <summary>Search results for <see cref="Query"/>, filtered by department and price.</summary>
+public sealed partial class SearchViewModel : CardListViewModel
 {
-    public string Query = "";
-    public int F1Index = 0;
-    public int F2Index = 0;
-    public MediaTypeSearch MediaType = MediaTypeSearch.All;
-    public PriceType Price = PriceType.All;
+    // Indexed by the filter menus' order.
+    private static readonly MediaTypeSearch[] MediaTypes =
+        [MediaTypeSearch.All, MediaTypeSearch.Apps, MediaTypeSearch.Games, MediaTypeSearch.Fonts, MediaTypeSearch.Themes];
 
-    public ObservableCollection<Card> Cards { get; set; } = [];
+    private static readonly PriceType[] Prices = [PriceType.All, PriceType.Free, PriceType.Paid];
 
-    public int CurrentSkipItem { get; set; }
+    private readonly StoreSearchService _store;
 
-    public int FirstVisibleIndex { get; set; }
-
-    public bool HasMoreItems { get; set; }
-
-    public bool HasCachedResults { get; set; }
-
-    public string HeaderText
+    public SearchViewModel(
+        ILocaleService localeService,
+        INavigationService navigationService,
+        StoreSearchService store,
+        ILogger<SearchViewModel> logger, ILocalizer localizer)
+        : base(localeService, navigationService, logger, localizer)
     {
-        get
-        {
-            if (!string.IsNullOrEmpty(Query))
-            {
-                return $"\"{Query}\"";
-            }
-            return "";
-        }
-    }
-
-    public object Filter1
-    {
-        get => MediaType;
-        set
-        {
-            if (value is int index)
-            {
-                MediaType = MediaTypePairs[index];
-                F1Index = index;
-            }
-        }
-    }
-
-    public object Filter2
-    {
-        get => Price;
-        set
-        {
-            if (value is int index)
-            {
-                Price = PriceTypePairs[index];
-                F2Index = index;
-            }
-        }
-    }
-    [ObservableProperty]
-    public partial List<string> ItemSourceFilter1 { get; set; } = [];
-
-    [ObservableProperty]
-    public partial List<string> ItemSourceFilter2 { get; set; } = [];
-    private static readonly Dictionary<int, MediaTypeSearch> MediaTypePairs = new()
-    {
-        { 0, MediaTypeSearch.All },
-        { 1, MediaTypeSearch.Apps },
-        { 2, MediaTypeSearch.Games },
-        { 3, MediaTypeSearch.Fonts },
-        { 4, MediaTypeSearch.Themes },
-    };
-
-    private static readonly Dictionary<int, PriceType> PriceTypePairs = new()
-    {
-        { 0, PriceType.All },
-        { 1, PriceType.Free },
-        { 2, PriceType.Paid },
-    };
-
-    public SearchViewModel(ILocaleService localeService)
-    {
-        localeService.LocaleChanged += (_, _) =>
-        {
-            RefreshLocalizedFilters();
-            ClearCache();
-        };
-
+        _store = store;
         RefreshLocalizedFilters();
     }
 
-    private void RefreshLocalizedFilters()
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HeaderText))]
+    public partial string Query { get; set; } = string.Empty;
+
+    public string HeaderText => string.IsNullOrEmpty(Query) ? string.Empty : $"\"{Query}\"";
+
+    public override async Task ActivateAsync(object? parameter, bool isNew)
+    {
+        if (parameter is string query)
+        {
+            bool cached = HasCachedResults && Query == query;
+            if (cached && !isNew)
+            {
+                RestoreAppliedFilters();
+                return;
+            }
+            if (cached)
+            {
+                FirstVisibleIndex = 0;
+                if (AppliedFilter1Index == 0 && AppliedFilter2Index == 0)
+                {
+                    RestoreAppliedFilters();
+                    return;
+                }
+            }
+            Query = query;
+            SetFilters(0, 0);
+            await LoadCardsAsync();
+        }
+        else if (parameter is Card card)
+        {
+            RestoreAppliedFilters();
+            if (isNew)
+                await OpenProductAsync(card.ProductId, card.InstallerType);
+        }
+    }
+
+    protected override Task<IReadOnlyList<Card>> QueryAsync(Market market, Lang language, int skip, CancellationToken ct) =>
+        _store.SearchAsync(Query, MediaTypes[AppliedFilter1Index], Prices[AppliedFilter2Index], market, language, skip, ct);
+
+    protected override void RefreshLocalizedFilters()
     {
         ItemSourceFilter1 =
         [
-            "Search_Filter_AllDepartments".GetLocalized(),
-            "Filter_Apps".GetLocalized(),
-            "Filter_Games".GetLocalized(),
-            "Search_Filter_Fonts".GetLocalized(),
-            "Search_Filter_Themes".GetLocalized(),
+            Localizer.Get("Search_Filter_AllDepartments"),
+            Localizer.Get("Filter_Apps"),
+            Localizer.Get("Filter_Games"),
+            Localizer.Get("Search_Filter_Fonts"),
+            Localizer.Get("Search_Filter_Themes"),
         ];
         ItemSourceFilter2 =
         [
-            "Search_Filter_AllTypes".GetLocalized(),
-            "Search_Filter_Free".GetLocalized(),
-            "Search_Filter_Paid".GetLocalized(),
+            Localizer.Get("Search_Filter_AllTypes"),
+            Localizer.Get("Search_Filter_Free"),
+            Localizer.Get("Search_Filter_Paid"),
         ];
     }
 
-    private void ClearCache()
+    protected override void ClearCache()
     {
-        Cards.Clear();
-        HasCachedResults = false;
-        CurrentSkipItem = 0;
-        FirstVisibleIndex = 0;
+        base.ClearCache();
         Query = string.Empty;
-        F1Index = 0;
-        F2Index = 0;
     }
 }

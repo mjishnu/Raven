@@ -13,6 +13,8 @@
     <File Path="README.md" />
     <File Path="renovate.json" />
   </Folder>
+  <Project Path="Raven.Core/Raven.Core.csproj" />
+  <Project Path="Raven.Tests/Raven.Tests.csproj" />
   <Project Path="Raven.Updater/Raven.Updater.csproj" />
   <Project Path="Raven/Raven.csproj">
     <Platform Solution="*|Any CPU" Project="x64" />

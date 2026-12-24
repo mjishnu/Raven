@@ -1,68 +1,26 @@
-﻿using CommunityToolkit.Mvvm.ComponentModel;
-
-using Microsoft.UI.Xaml.Controls;
-
-using Raven.Contracts.Services;
-using Raven.ViewModels;
+﻿using Raven.Contracts.Services;
 using Raven.Views;
 
 namespace Raven.Services;
 
-public class PageService : IPageService
+public sealed class PageService
 {
-    // In your PageService.cs
-    private readonly Dictionary<string, Type> _pages = [];
-
-    public PageService()
+    private readonly Dictionary<string, Type> _pages = new()
     {
-        Configure<MainViewModel, MainPage>();
-        Configure<AppViewModel, AppPage>();
-        Configure<BundlesViewModel, BundlesPage>();
-        Configure<SearchViewModel, SearchPage>();
-        Configure<SettingsViewModel, SettingsPage>();
-        Configure<DownloadsViewModel, DownloadsPage>();
-        Configure<InstallationsViewModel, InstallationsPage>();
-        Configure<UpdatesViewModel, UpdatesPage>();
-        Configure<Advanced_SearchViewModel, Advanced_SearchPage>();
-    }
+        [PageKeys.Home] = typeof(MainPage),
+        [PageKeys.App] = typeof(AppPage),
+        [PageKeys.Bundles] = typeof(BundlesPage),
+        [PageKeys.Search] = typeof(SearchPage),
+        [PageKeys.Settings] = typeof(SettingsPage),
+        [PageKeys.Downloads] = typeof(DownloadsPage),
+        [PageKeys.Installations] = typeof(InstallationsPage),
+        [PageKeys.Updates] = typeof(UpdatesPage),
+        [PageKeys.AdvancedSearch] = typeof(AdvancedSearchPage),
+    };
 
-    public Type GetPageType(string key)
-    {
-        Type? pageType;
-        lock (_pages)
-        {
-            if (!_pages.TryGetValue(key, out pageType))
-            {
-                throw new ArgumentException(
-                    $"Page not found: {key}. Did you forget to call PageService.Configure?"
-                );
-            }
-        }
+    public string GetPageKey(Type pageType) => _pages.First(pair => pair.Value == pageType).Key;
 
-        return pageType;
-    }
-
-    private void Configure<VM, V>()
-        where VM : ObservableObject
-        where V : Page
-    {
-        lock (_pages)
-        {
-            var key = typeof(VM).FullName!;
-            if (_pages.ContainsKey(key))
-            {
-                throw new ArgumentException($"The key {key} is already configured in PageService");
-            }
-
-            var type = typeof(V);
-            if (_pages.ContainsValue(type))
-            {
-                throw new ArgumentException(
-                    $"This type is already configured with key {_pages.First(p => p.Value == type).Key}"
-                );
-            }
-
-            _pages.Add(key, type);
-        }
-    }
+    public Type GetPageType(string key) => _pages.TryGetValue(key, out var page)
+        ? page
+        : throw new ArgumentException($"Page not found: {key}", nameof(key));
 }

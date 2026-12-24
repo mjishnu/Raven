@@ -1,0 +1,9 @@
+<UserControl x:Class="Raven.Views.Dialogs.LicenseContent"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!--  The license as plain monospace text on a recessed panel, like the old license view.  -->
+  <ScrollViewer x:Name="LicenseScroller" Padding="4" CornerRadius="{ThemeResource ControlCornerRadius}"
+      Background="{ThemeResource LayerFillColorDefaultBrush}">
+    <TextBlock x:Name="LicenseText" Margin="4" FontFamily="Consolas" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+  </ScrollViewer>
+</UserControl>

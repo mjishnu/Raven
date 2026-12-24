@@ -12,7 +12,7 @@
             MinHeight="32"
             Padding="12,0"
             Background="{TemplateBinding Background}"
-            CornerRadius="4">
+            CornerRadius="{ThemeResource ControlCornerRadius}">
             <CheckBox
               x:Name="CheckBoxControl"
               Margin="0"
@@ -35,7 +35,13 @@
                     <Setter Target="LayoutRoot.Background" Value="{ThemeResource MenuFlyoutItemBackgroundPressed}" />
                   </VisualState.Setters>
                 </VisualState>
-                <VisualState x:Name="Disabled" />
+                <VisualState x:Name="Disabled">
+                  <VisualState.Setters>
+                    <Setter Target="CheckBoxControl.IsEnabled" Value="False" />
+                    <Setter Target="CheckBoxControl.Foreground" Value="{ThemeResource MenuFlyoutItemForegroundDisabled}" />
+                    <Setter Target="LayoutRoot.Background" Value="{ThemeResource MenuFlyoutItemBackgroundDisabled}" />
+                  </VisualState.Setters>
+                </VisualState>
               </VisualStateGroup>
               <!--  The item drives these states from IsChecked; mirroring them onto the
                     CheckBox needs no binding (so no reflection under trimming/NativeAOT).  -->
@@ -69,7 +75,7 @@
             x:Name="LayoutRoot"
             MinHeight="32"
             Background="{TemplateBinding Background}"
-            CornerRadius="4">
+            CornerRadius="{ThemeResource ControlCornerRadius}">
             <TextBlock
               x:Name="TextBlock"
               HorizontalAlignment="Center"

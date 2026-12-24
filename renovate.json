@@ -1,12 +1,14 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
-    "config:recommended"
+    "config:recommended",
+    "helpers:pinGitHubActionDigests"
   ],
   "timezone": "Asia/Kolkata",
+  "schedule": ["* 3-5 * * 1"],
   "dependencyDashboard": false,
   "platformAutomerge": true,
-  "ignoreTests": true,
+  "ignoreTests": false,
   "packageRules": [
     {
       "matchUpdateTypes": [
@@ -58,6 +60,19 @@
         "major"
       ],
       "groupName": "nuget major dependencies"
+    },
+    {
+      "matchManagers": ["nuget"],
+      "matchPackageNames": [
+        "Microsoft.WindowsAppSDK*"
+      ],
+      "groupName": "Windows App SDK",
+      "automerge": false
+    },
+    {
+      "matchManagers": ["nuget"],
+      "matchPackageNames": ["Microsoft.Extensions.*"],
+      "groupName": "Microsoft.Extensions"
     }
   ]
 }

@@ -1,135 +1,58 @@
-﻿using System.Collections.ObjectModel;
-using CommunityToolkit.Mvvm.ComponentModel;
-using StoreListings.Library;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
+using Microsoft.Extensions.Logging;
 using Raven.Contracts.Services;
-using Raven.Contracts.ViewModels;
-using Raven.Helpers;
+using StoreListings.Library;
 
 namespace Raven.ViewModels;
 
-public partial class MainViewModel : ObservableRecipient, INavigationAware, ICardViewModel
+/// <summary>Home: the Store's recommendation lists (top free, top paid, …) for apps or games.</summary>
+public sealed partial class MainViewModel : CardListViewModel
 {
-    public int F1Index = 0;
-    public int F2Index = 0;
-    public MediaTypeRecommendation MediaType = MediaTypeRecommendation.Apps;
-    public Category Category = Category.TopFree;
+    // Indexed by the filter menus' order.
+    private static readonly MediaTypeRecommendation[] MediaTypes = [MediaTypeRecommendation.Apps, MediaTypeRecommendation.Games];
 
-    [ObservableProperty]
-    public partial string HeaderText { get; set; } = "";
+    private static readonly Category[] Categories =
+        [Category.TopFree, Category.TopPaid, Category.TopTrending, Category.Deal, Category.TopGrossing];
 
-    public ObservableCollection<Card> Cards { get; set; } = [];
+    private readonly StoreSearchService _store;
 
-    public int CurrentSkipItem { get; set; }
-
-    public int FirstVisibleIndex { get; set; }
-
-    public bool HasMoreItems { get; set; }
-
-    public bool HasCachedResults { get; set; }
-
-    public object Filter1
+    public MainViewModel(
+        ILocaleService localeService,
+        INavigationService navigationService,
+        StoreSearchService store,
+        ILogger<MainViewModel> logger, ILocalizer localizer)
+        : base(localeService, navigationService, logger, localizer)
     {
-        get => MediaType;
-        set
-        {
-            if (value is int index)
-            {
-                MediaType = MediaTypePairs[index];
-                F1Index = index;
-            }
-        }
-    }
-
-    public object Filter2
-    {
-        get => Category;
-        set
-        {
-            if (value is int index)
-            {
-                Category = CategoryTypePairs[index];
-                F2Index = index;
-
-                if (index >= 0 && index < ItemSourceFilter2.Count)
-                {
-                    HeaderText = ItemSourceFilter2[index];
-                }
-            }
-        }
-    }
-
-    [ObservableProperty]
-    public partial List<string> ItemSourceFilter1 { get; set; } = [];
-
-    [ObservableProperty]
-    public partial List<string> ItemSourceFilter2 { get; set; } = [];
-
-    private static readonly Dictionary<int, MediaTypeRecommendation> MediaTypePairs = new()
-    {
-        { 0, MediaTypeRecommendation.Apps },
-        { 1, MediaTypeRecommendation.Games },
-    };
-
-    private static readonly Dictionary<int, Category> CategoryTypePairs = new()
-    {
-        { 0, Category.TopFree },
-        { 1, Category.TopPaid },
-        { 2, Category.TopTrending },
-        { 3, Category.Deal },
-        { 4, Category.TopGrossing },
-    };
-
-    public MainViewModel(ILocaleService localeService)
-    {
-        localeService.LocaleChanged += (_, _) =>
-        {
-            RefreshLocalizedFilters();
-            ClearCache();
-        };
-
+        _store = store;
         RefreshLocalizedFilters();
     }
 
-    private void RefreshLocalizedFilters()
+    /// <summary>The selected category's name.</summary>
+    [ObservableProperty]
+    public partial string HeaderText { get; private set; } = string.Empty;
+
+    protected override Task<IReadOnlyList<Card>> QueryAsync(Market market, Lang language, int skip, CancellationToken ct) =>
+        _store.GetRecommendationsAsync(Categories[AppliedFilter2Index], MediaTypes[AppliedFilter1Index], market, language, skip, ct);
+
+    protected override void OnFiltersChanged() => UpdateHeader();
+
+    protected override void RefreshLocalizedFilters()
     {
-        ItemSourceFilter1 =
-        [
-            "Filter_Apps".GetLocalized(),
-            "Filter_Games".GetLocalized(),
-        ];
+        ItemSourceFilter1 = [Localizer.Get("Filter_Apps"), Localizer.Get("Filter_Games")];
         ItemSourceFilter2 =
         [
-            "Filter_TopFree".GetLocalized(),
-            "Filter_TopPaid".GetLocalized(),
-            "Filter_TopTrending".GetLocalized(),
-            "Filter_Specials".GetLocalized(),
-            "Filter_BestSelling".GetLocalized(),
+            Localizer.Get("Filter_TopFree"),
+            Localizer.Get("Filter_TopPaid"),
+            Localizer.Get("Filter_TopTrending"),
+            Localizer.Get("Filter_Specials"),
+            Localizer.Get("Filter_BestSelling"),
         ];
-
-        if (ItemSourceFilter2.Count > 0)
-        {
-            var selectedIndex = Math.Clamp(F2Index, 0, ItemSourceFilter2.Count - 1);
-            HeaderText = ItemSourceFilter2[selectedIndex];
-        }
+        UpdateHeader();
     }
 
-    private void ClearCache()
+    private void UpdateHeader()
     {
-        Cards.Clear();
-        HasCachedResults = false;
-        CurrentSkipItem = 0;
-        FirstVisibleIndex = 0;
-        F1Index = 0;
-        F2Index = 0;
-        MediaType = MediaTypeRecommendation.Apps;
-        Category = Category.TopFree;
+        if (AppliedFilter2Index < ItemSourceFilter2.Count)
+            HeaderText = ItemSourceFilter2[AppliedFilter2Index];
     }
-
-    public void OnNavigatedTo(object parameter)
-    {
-        var frame = App.GetService<INavigationService>().Frame;
-        frame?.BackStack.Clear();
-    }
-
-    public void OnNavigatedFrom() { }
 }

@@ -123,7 +123,7 @@
   <data name="Shell_Main.Content" xml:space="preserve">
     <value>Home</value>
   </data>
-  <data name="Shell_Advanced_Search.Content" xml:space="preserve">
+  <data name="Shell_AdvancedSearch.Content" xml:space="preserve">
     <value>Advanced Search</value>
   </data>
   <data name="Shell_Install.Content" xml:space="preserve">
@@ -135,13 +135,10 @@
   <data name="Shell_Downloads.Content" xml:space="preserve">
     <value>Downloads</value>
   </data>
-  <data name="Shell_App.Content" xml:space="preserve">
-    <value>Apps</value>
-  </data>
   <data name="Shell_SearchBox.PlaceholderText" xml:space="preserve">
     <value>Search</value>
   </data>
-  <data name="Shell_AppTitleBarText.Text" xml:space="preserve">
+  <data name="Shell_AppTitleBar.Title" xml:space="preserve">
     <value>Raven</value>
   </data>
   <data name="Settings_Title.Text" xml:space="preserve">
@@ -159,13 +156,13 @@
   <data name="Settings_Theme_Default.Content" xml:space="preserve">
     <value>System Default</value>
   </data>
-  <data name="Settings_LocaleAndRegion.Text" xml:space="preserve">
-    <value>Language &amp; Region</value>
+  <data name="Settings_General.Text" xml:space="preserve">
+    <value>General</value>
   </data>
-  <data name="Settings_Language.Text" xml:space="preserve">
+  <data name="Settings_Language.Header" xml:space="preserve">
     <value>Language</value>
   </data>
-  <data name="Settings_Market.Text" xml:space="preserve">
+  <data name="Settings_Market.Header" xml:space="preserve">
     <value>Market (Region)</value>
   </data>
   <data name="Settings_RelaunchInfoBar.Title" xml:space="preserve">
@@ -177,14 +174,128 @@
   <data name="Settings_RelaunchButton.Content" xml:space="preserve">
     <value>Relaunch</value>
   </data>
-  <data name="Settings_Architecture.Text" xml:space="preserve">
+  <data name="Settings_AutoUpdate.Text" xml:space="preserve">
+    <value>Automatic updates</value>
+  </data>
+  <data name="Settings_AutoUpdateDescription.Text" xml:space="preserve">
+    <value>Raven checks for Store app updates and installs them in the background, even when Raven is closed. Apps that are open update the next time they start.</value>
+  </data>
+  <data name="Settings_AutoUpdateToggle.Header" xml:space="preserve">
+    <value>Update apps automatically</value>
+  </data>
+  <data name="Settings_AutoUpdateInterval.Header" xml:space="preserve">
+    <value>Check for updates</value>
+  </data>
+  <data name="Settings_AutoUpdateSkipMetered.Content" xml:space="preserve">
+    <value>Skip on metered connections</value>
+  </data>
+  <data name="Settings_AutoUpdateSkipBatterySaver.Content" xml:space="preserve">
+    <value>Skip while battery saver is on</value>
+  </data>
+  <data name="Settings_AutoUpdateDeleteAfterUpdate.Content" xml:space="preserve">
+    <value>Delete downloaded files after updating</value>
+  </data>
+  <data name="Settings_AutoUpdateDeleteAfterUpdate.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Turn off to keep update packages in your downloads folder.</value>
+  </data>
+  <data name="Settings_AutoUpdateAppsHeader" xml:space="preserve">
+    <value>Apps to update ({0} of {1})</value>
+  </data>
+  <data name="Settings_AutoUpdateAppsSearch.PlaceholderText" xml:space="preserve">
+    <value>Search apps</value>
+  </data>
+  <data name="Settings_AutoUpdateHistory.Header" xml:space="preserve">
+    <value>Recent runs</value>
+  </data>
+  <data name="Settings_AutoUpdateNeverRun" xml:space="preserve">
+    <value>Hasn't run yet</value>
+  </data>
+  <data name="Settings_AutoUpdateLastRun" xml:space="preserve">
+    <value>Last run {0}: {1}</value>
+  </data>
+  <data name="Settings_AutoUpdateErrorInfoBar.Title" xml:space="preserve">
+    <value>Automatic updates</value>
+  </data>
+  <data name="Settings_AutoUpdateSaveFailed" xml:space="preserve">
+    <value>Couldn't save the automatic update settings. See the log for details.</value>
+  </data>
+  <data name="Settings_Notifications.Text" xml:space="preserve">
+    <value>Notifications</value>
+  </data>
+  <data name="Settings_NotificationsDescription.Text" xml:space="preserve">
+    <value>Choose when Raven shows a Windows notification. Automatic update notifications appear only while the Raven window is closed.</value>
+  </data>
+  <data name="Settings_NotifyAppInstalls.Header" xml:space="preserve">
+    <value>App installs</value>
+  </data>
+  <data name="Settings_NotifyAutomaticUpdates.Header" xml:space="preserve">
+    <value>Automatic updates</value>
+  </data>
+  <data name="Settings_Proxy.Text" xml:space="preserve">
+    <value>Proxy</value>
+  </data>
+  <data name="Settings_ProxyDescription.Text" xml:space="preserve">
+    <value>Store queries, downloads and update checks go through this proxy.</value>
+  </data>
+  <data name="Settings_ProxyMode_System" xml:space="preserve">
+    <value>Use system proxy</value>
+  </data>
+  <data name="Settings_ProxyMode_None" xml:space="preserve">
+    <value>No proxy</value>
+  </data>
+  <data name="Settings_ProxyMode_Custom" xml:space="preserve">
+    <value>Custom proxy</value>
+  </data>
+  <data name="Settings_ProxyType.Header" xml:space="preserve">
+    <value>Type</value>
+  </data>
+  <data name="Settings_ProxyHost.Header" xml:space="preserve">
+    <value>Host</value>
+  </data>
+  <data name="Settings_ProxyHost.PlaceholderText" xml:space="preserve">
+    <value>127.0.0.1</value>
+  </data>
+  <data name="Settings_ProxyPort.Header" xml:space="preserve">
+    <value>Port</value>
+  </data>
+  <data name="Settings_ProxyUsername.Header" xml:space="preserve">
+    <value>User name (optional)</value>
+  </data>
+  <data name="Settings_ProxyPassword.Header" xml:space="preserve">
+    <value>Password (optional)</value>
+  </data>
+  <data name="Settings_ProxySaveButton.Content" xml:space="preserve">
+    <value>Save</value>
+  </data>
+  <data name="Settings_ProxyErrorInfoBar.Title" xml:space="preserve">
+    <value>Proxy not saved</value>
+  </data>
+  <data name="Settings_ProxyInvalidUrl" xml:space="preserve">
+    <value>Enter the proxy's host and port, for example 127.0.0.1 and 8080.</value>
+  </data>
+  <data name="Settings_ProxySaveFailed" xml:space="preserve">
+    <value>Raven couldn't save the proxy settings.</value>
+  </data>
+  <data name="Settings_Architecture.Header" xml:space="preserve">
     <value>Architecture</value>
   </data>
-  <data name="Settings_ArchitectureDescription.Text" xml:space="preserve">
-    <value>Select your system architecture</value>
+  <data name="Settings_StoreRing.Header" xml:space="preserve">
+    <value>Release ring</value>
   </data>
-  <data name="Settings_Reset.Text" xml:space="preserve">
-    <value>Reset</value>
+  <data name="Settings_StoreRing_Retail" xml:space="preserve">
+    <value>Retail</value>
+  </data>
+  <data name="Settings_StoreRing_ReleasePreview" xml:space="preserve">
+    <value>Release Preview</value>
+  </data>
+  <data name="Settings_StoreRing_Slow" xml:space="preserve">
+    <value>Slow (Beta)</value>
+  </data>
+  <data name="Settings_StoreRing_Fast" xml:space="preserve">
+    <value>Fast (Dev)</value>
+  </data>
+  <data name="Settings_Troubleshooting.Text" xml:space="preserve">
+    <value>Troubleshooting</value>
   </data>
   <data name="Settings_ResetDescription.Text" xml:space="preserve">
     <value>Reset Raven to default settings.</value>
@@ -196,13 +307,28 @@
     <value>Reset app data?</value>
   </data>
   <data name="Settings_ResetDialogContent" xml:space="preserve">
-    <value>This will remove all downloaded files and cached download data, and restore language, region, and architecture to defaults. The app will restart automatically. This action cannot be undone.</value>
+    <value>This will remove all downloaded files and cached download data, and restore language, region, architecture, and proxy to defaults. The app will restart automatically. This action cannot be undone.</value>
   </data>
   <data name="Settings_ResetDialogPrimary" xml:space="preserve">
     <value>Reset</value>
   </data>
   <data name="Settings_ResetDialogCancel" xml:space="preserve">
     <value>Cancel</value>
+  </data>
+  <data name="Settings_ResetPartialFailedContent" xml:space="preserve">
+    <value>Some app data or preferences were reset, but the reset could not finish. Review the current settings and try again.</value>
+  </data>
+  <data name="Settings_ResetRestartFailedContent" xml:space="preserve">
+    <value>App data and preferences were reset, but Raven could not restart. Close and reopen Raven manually.</value>
+  </data>
+  <data name="Settings_ResetErrorTitle" xml:space="preserve">
+    <value>Couldn't reset app data</value>
+  </data>
+  <data name="Settings_ResetBusyContent" xml:space="preserve">
+    <value>Downloads, installs or updates are still running. Finish or cancel them, then try again.</value>
+  </data>
+  <data name="Settings_ResetFailedContent" xml:space="preserve">
+    <value>Some download data couldn't be removed. Close any app using downloaded files and try again. Your settings weren't changed.</value>
   </data>
   <data name="Settings_About.Text" xml:space="preserve">
     <value>About this application</value>
@@ -219,17 +345,11 @@
   <data name="SettingsPage_LicenseLink.Content" xml:space="preserve">
     <value>License</value>
   </data>
-  <data name="Settings_DiagnosticsLogs.Text" xml:space="preserve">
-    <value>Diagnostics logs</value>
-  </data>
   <data name="Settings_DiagnosticsLogsDescription.Text" xml:space="preserve">
     <value>Open the logs folder for troubleshooting.</value>
   </data>
   <data name="Settings_DiagnosticsLogsButton.Content" xml:space="preserve">
-    <value>Open logs folder</value>
-  </data>
-  <data name="Settings_AppUpdates.Text" xml:space="preserve">
-    <value>Application updates</value>
+    <value>Open logs</value>
   </data>
   <data name="Settings_AppUpdatesButton.Content" xml:space="preserve">
     <value>Check for updates</value>
@@ -270,7 +390,7 @@
   <data name="Settings_UpdaterCheckCanceledContent" xml:space="preserve">
     <value>Check canceled. Try again anytime.</value>
   </data>
-  <data name="Settings_UpdaterStartupCheckbox" xml:space="preserve">
+  <data name="Settings_CheckOnStartup.Content" xml:space="preserve">
     <value>Check for updates on startup</value>
   </data>
   <data name="Settings_UpdaterProgressPercent" xml:space="preserve">
@@ -378,9 +498,6 @@
   <data name="AdvancedSearch_Placeholder_Pfn" xml:space="preserve">
     <value>e.g. Microsoft.WindowsTerminal_8wekyb3d8bbwe</value>
   </data>
-  <data name="AdvancedSearch_Placeholder_Default" xml:space="preserve">
-    <value>Enter a value to search</value>
-  </data>
   <data name="AdvancedSearch_Error_EmptyQuery" xml:space="preserve">
     <value>Please enter a value to search.</value>
   </data>
@@ -396,11 +513,11 @@
   <data name="AppPage_Loading.Text" xml:space="preserve">
     <value>Loading</value>
   </data>
+  <data name="AppPage_EnableAutoUpdate.Text" xml:space="preserve">
+    <value>Auto Update</value>
+  </data>
   <data name="AppPage_BypassFilters.Text" xml:space="preserve">
     <value>Bypass Filters</value>
-  </data>
-  <data name="AppPage_CheckUpdates.Text" xml:space="preserve">
-    <value>Check Updates</value>
   </data>
   <data name="AppPage_Screenshots.Text" xml:space="preserve">
     <value>Screenshots</value>
@@ -425,18 +542,6 @@
   </data>
   <data name="AppPage_Error_LoadMessage" xml:space="preserve">
     <value>Could not load app details: {0}</value>
-  </data>
-  <data name="AppPage_Error_CheckUpdatesTitle" xml:space="preserve">
-    <value>Check Updates</value>
-  </data>
-  <data name="AppPage_Error_VersionCheckMsg" xml:space="preserve">
-    <value>Could not retrieve the latest version. The app may not be available or the check failed.</value>
-  </data>
-  <data name="AppPage_Error_UpdateCheckFailed" xml:space="preserve">
-    <value>Failed to check for updates: {0}</value>
-  </data>
-  <data name="AppPage_Error_OperationCanceled" xml:space="preserve">
-    <value>Operation canceled.</value>
   </data>
   <data name="AppPage_Error_NotSupportedTitle" xml:space="preserve">
     <value>App not supported</value>
@@ -479,9 +584,6 @@
   </data>
   <data name="AppPage_Error_UnsupportedTypeMsg" xml:space="preserve">
     <value>This app uses an installer type that Raven doesn't support yet.</value>
-  </data>
-  <data name="AppPage_Error_FailedToInstall" xml:space="preserve">
-    <value>Failed to install.</value>
   </data>
   <data name="AppPage_Error_UnableToOpenTitle" xml:space="preserve">
     <value>Unable to open app</value>
@@ -575,17 +677,11 @@ Installed version: {0}</value>
   <data name="Download_Status_Stalled" xml:space="preserve">
     <value>Error: Download stalled and exhausted retries.</value>
   </data>
-  <data name="Download_Status_FailedRetries" xml:space="preserve">
-    <value>Error: Download failed after retries.</value>
-  </data>
-  <data name="Download_Status_Canceled" xml:space="preserve">
-    <value>Download canceled.</value>
-  </data>
-  <data name="Download_Status_Completed" xml:space="preserve">
-    <value>Download completed.</value>
-  </data>
   <data name="Download_Status_MissingPackage" xml:space="preserve">
     <value>Install failed: main package missing.</value>
+  </data>
+  <data name="Download_Status_HashMismatch" xml:space="preserve">
+    <value>Download failed: the file doesn't match its published hash.</value>
   </data>
   <data name="Install_Error_ConflictingVersion" xml:space="preserve">
     <value>A newer or the same version is already installed.</value>
@@ -662,15 +758,6 @@ Installed version: {0}</value>
   <data name="Download_Status_Fetching" xml:space="preserve">
     <value>Fetching download URLs</value>
   </data>
-  <data name="Download_Status_Downloading" xml:space="preserve">
-    <value>Downloading</value>
-  </data>
-  <data name="Download_Status_Installing" xml:space="preserve">
-    <value>Installing</value>
-  </data>
-  <data name="Download_Status_Cancelling" xml:space="preserve">
-    <value>Cancelling</value>
-  </data>
   <data name="InstallationsPage_Header.Text" xml:space="preserve">
     <value>Install package</value>
   </data>
@@ -680,10 +767,7 @@ Installed version: {0}</value>
   <data name="InstallationsPage_FileText.PlaceholderText" xml:space="preserve">
     <value>No file selected</value>
   </data>
-  <data name="InstallationsPage_InstallBtn.Content" xml:space="preserve">
-    <value>Install</value>
-  </data>
-  <data name="InstallationsPage_InstallLabel" xml:space="preserve">
+  <data name="InstallationsPage_InstallLabel.Text" xml:space="preserve">
     <value>Install</value>
   </data>
   <data name="InstallationsPage_DropZone.Text" xml:space="preserve">
@@ -921,7 +1005,7 @@ You can enable it by turning on Developer Mode in Windows Settings.</value>
   <data name="InstallationsPage_ClearDepsBtn.ToolTipService.ToolTip" xml:space="preserve">
     <value>Clear selected dependencies</value>
   </data>
-  <data name="Updates_FailedBanner_Title.Text" xml:space="preserve">
+  <data name="Updates_FailedBanner_Title.Title" xml:space="preserve">
     <value>Some updates failed</value>
   </data>
   <data name="Install_Error_AppInUse" xml:space="preserve">
@@ -950,5 +1034,266 @@ You can enable it by turning on Developer Mode in Windows Settings.</value>
   </data>
   <data name="InstallationsPage_InstallDependenciesSeparately.Content" xml:space="preserve">
     <value>Install dependencies separately</value>
+  </data>
+  <data name="Network_Offline.Title" xml:space="preserve">
+    <value>No Internet Connection</value>
+  </data>
+  <data name="Network_Offline.Subtitle" xml:space="preserve">
+    <value>Please check your network settings and try again.</value>
+  </data>
+  <data name="Status_PendingRestart" xml:space="preserve">
+    <value>Pending restart</value>
+  </data>
+  <data name="Shell_SearchBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Search Microsoft Store</value>
+  </data>
+  <data name="CardView_FilterToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Show filters</value>
+  </data>
+  <data name="CardView_FilterCategory.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Category</value>
+  </data>
+  <data name="CardView_FilterSort.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Sort order</value>
+  </data>
+  <data name="DownloadsPage_CancelBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Cancel download</value>
+  </data>
+  <data name="DownloadsPage_MoreOptionsBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>More options</value>
+  </data>
+  <data name="UpdatesPage_CancelBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Cancel update</value>
+  </data>
+  <data name="UpdatesPage_StopCheck.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Stop checking for updates</value>
+  </data>
+  <data name="UpdatesPage_ClearFailures.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Dismiss all failed updates</value>
+  </data>
+  <data name="UpdatesPage_DismissFailure.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Dismiss failed update</value>
+  </data>
+  <data name="AdvancedSearch_TypeSelector.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Search type</value>
+  </data>
+  <data name="AdvancedSearch_Query.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Query</value>
+  </data>
+  <data name="AdvancedSearch_Action.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Search</value>
+  </data>
+  <data name="AdvancedSearch_ErrorInfo.Title" xml:space="preserve">
+    <value>Search failed</value>
+  </data>
+  <data name="InstallationsPage_MoreOptionsBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>More installation options</value>
+  </data>
+  <data name="InstallationsPage_ClearBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Clear package</value>
+  </data>
+  <data name="InstallationsPage_ClearFolderBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Clear folder</value>
+  </data>
+  <data name="InstallationsPage_ClearDepsBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Clear dependencies</value>
+  </data>
+  <data name="InstallationsPage_InstallBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Install</value>
+  </data>
+  <data name="InstallationsPage_DropZoneButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Choose or drop a package</value>
+  </data>
+  <data name="AppPage_ShareBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Share app</value>
+  </data>
+  <data name="AppPage_MoreOptionsBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>More app options</value>
+  </data>
+  <data name="AppPage_StopBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Stop download</value>
+  </data>
+  <data name="AppPage_ScreenshotsPrev.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Previous screenshots</value>
+  </data>
+  <data name="AppPage_ScreenshotsNext.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Next screenshots</value>
+  </data>
+  <data name="AppPage_LightboxClose.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Close screenshot</value>
+  </data>
+  <data name="AppPage_LightboxPrev.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Previous screenshot</value>
+  </data>
+  <data name="AppPage_LightboxNext.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Next screenshot</value>
+  </data>
+  <data name="AppPage_ScreenshotThumbnail.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Open screenshot</value>
+  </data>
+  <data name="Settings_UpdaterWinGetContent" xml:space="preserve">
+    <value>This installation is managed by WinGet. Use winget upgrade to update Raven, so WinGet keeps its recorded version in sync.</value>
+  </data>
+  <data name="Settings_UpdaterPreviousFailure" xml:space="preserve">
+    <value>The previous Raven update failed. Raven attempted to restore the previous version. See the updater log for details; recovery copies are retained if restoration was incomplete.</value>
+  </data>
+  <data name="AppPage_Error_DownloadFailedTitle" xml:space="preserve">
+    <value>Download failed</value>
+  </data>
+  <data name="Updates_CheckWarning" xml:space="preserve">
+    <value>Couldn't check {0} apps</value>
+  </data>
+  <data name="UpdatesPage_RetryCheck.Content" xml:space="preserve">
+    <value>Retry</value>
+  </data>
+  <data name="UpdatesPage_CheckError.Text" xml:space="preserve">
+    <value>Couldn't check for updates. Try again.</value>
+  </data>
+  <data name="Settings_UpdaterUnsupportedLocationContent" xml:space="preserve">
+    <value>This install location does not support automatic updates (linked folder or renamed executable). Download the latest release and update manually.</value>
+  </data>
+  <data name="Settings_UpdaterReleasePage.Content" xml:space="preserve">
+    <value>Open release page</value>
+  </data>
+  <data name="Settings_RestartErrorTitle" xml:space="preserve">
+    <value>Unable to restart</value>
+  </data>
+  <data name="Settings_RestartFailedContent" xml:space="preserve">
+    <value>Raven could not restart automatically. Close and reopen Raven to apply your changes.</value>
+  </data>
+  <data name="AppPage_Version_SelectMenu.Text" xml:space="preserve">
+    <value>Select version</value>
+  </data>
+  <data name="AppPage_Version_DialogTitle" xml:space="preserve">
+    <value>Select a version of {0}</value>
+  </data>
+  <data name="AppPage_Version_Subtitle" xml:space="preserve">
+    <value>Choose a version for your next install or download.</value>
+  </data>
+  <data name="AppPage_Version_Footnote" xml:space="preserve">
+    <value>Only versions currently offered by the Store are shown. Your selection resets when you leave this page.</value>
+  </data>
+  <data name="AppPage_Version_Select" xml:space="preserve">
+    <value>Use version</value>
+  </data>
+  <data name="AppPage_Version_Cancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="AppPage_Version_Latest" xml:space="preserve">
+    <value>Latest</value>
+  </data>
+  <data name="AppPage_Version_Native" xml:space="preserve">
+    <value>Native</value>
+  </data>
+  <data name="AppPage_Version_Compatible" xml:space="preserve">
+    <value>Compatible</value>
+  </data>
+  <data name="AppPage_Version_Universal" xml:space="preserve">
+    <value>Universal</value>
+  </data>
+  <data name="AppPage_Version_SummaryFormat" xml:space="preserve">
+    <value>Selected version: {0}</value>
+  </data>
+  <data name="AppPage_Version_Change.Content" xml:space="preserve">
+    <value>Change</value>
+  </data>
+  <data name="AppPage_Version_UseLatest.Content" xml:space="preserve">
+    <value>Use latest</value>
+  </data>
+  <data name="AppPage_Version_Unavailable" xml:space="preserve">
+    <value>The selected version is no longer offered by the Store. Select another version or use the latest.</value>
+  </data>
+  <data name="AppPage_Version_ListName" xml:space="preserve">
+    <value>Available versions</value>
+  </data>
+  <data name="Install_NotificationTitle" xml:space="preserve">
+    <value>App installed</value>
+  </data>
+  <data name="AutoUpdate_NotificationUpdatedTitle" xml:space="preserve">
+    <value>Apps updated</value>
+  </data>
+  <data name="AutoUpdate_NotificationFailedTitle" xml:space="preserve">
+    <value>Some app updates failed</value>
+  </data>
+  <data name="AutoUpdate_UpdatedApps" xml:space="preserve">
+    <value>Updated: {0}</value>
+  </data>
+  <data name="AutoUpdate_FailedApps" xml:space="preserve">
+    <value>Couldn't update: {0}</value>
+  </data>
+  <data name="AutoUpdate_MoreNames" xml:space="preserve">
+    <value>{0} and {1} more</value>
+  </data>
+  <data name="AutoUpdate_ResultUpToDate" xml:space="preserve">
+    <value>Everything was up to date</value>
+  </data>
+  <data name="AutoUpdate_CancelledApps" xml:space="preserve">
+    <value>Cancelled: {0}</value>
+  </data>
+  <data name="AutoUpdate_ResultCancelledCount" xml:space="preserve">
+    <value>{0} cancelled</value>
+  </data>
+  <data name="AutoUpdate_ResultUpdated" xml:space="preserve">
+    <value>{0} updated, {1} failed</value>
+  </data>
+  <data name="AutoUpdate_ResultSkippedMeteredConnection" xml:space="preserve">
+    <value>Skipped on a metered connection</value>
+  </data>
+  <data name="AutoUpdate_ResultSkippedBatterySaver" xml:space="preserve">
+    <value>Skipped while battery saver was on</value>
+  </data>
+  <data name="AutoUpdate_ResultCheckFailed" xml:space="preserve">
+    <value>Couldn't check for updates</value>
+  </data>
+  <data name="AutoUpdate_ResultCancelled" xml:space="preserve">
+    <value>Stopped before finishing</value>
+  </data>
+  <data name="AutoUpdate_ResultNotChecked" xml:space="preserve">
+    <value>{0} couldn't be checked</value>
+  </data>
+  <data name="AutoUpdate_IntervalMonthly" xml:space="preserve">
+    <value>Every month</value>
+  </data>
+  <data name="AutoUpdate_IntervalTwelveHours" xml:space="preserve">
+    <value>Every 12 hours</value>
+  </data>
+  <data name="AutoUpdate_IntervalDaily" xml:space="preserve">
+    <value>Every day</value>
+  </data>
+  <data name="AutoUpdate_IntervalWeekly" xml:space="preserve">
+    <value>Every week</value>
+  </data>
+  <data name="Settings_PreferenceSaveFailed" xml:space="preserve">
+    <value>Couldn't save this setting. Your previous choice is still active. Please try again.</value>
+  </data>
+  <data name="Handover_Waiting" xml:space="preserve">
+    <value>Finishing a background update</value>
+  </data>
+  <data name="BackgroundWork_CloseTitle" xml:space="preserve">
+    <value>Downloads are still running</value>
+  </data>
+  <data name="BackgroundWork_CloseContent" xml:space="preserve">
+    <value>Raven can keep downloading and updating in the background and close when it's done.</value>
+  </data>
+  <data name="BackgroundWork_KeepRunning" xml:space="preserve">
+    <value>Run in background</value>
+  </data>
+  <data name="BackgroundWork_CancelAndExit" xml:space="preserve">
+    <value>Cancel all and exit</value>
+  </data>
+  <data name="BackgroundWork_BackToRaven" xml:space="preserve">
+    <value>Back to Raven</value>
+  </data>
+  <data name="BackgroundWork_StopTitle" xml:space="preserve">
+    <value>Cancel running downloads?</value>
+  </data>
+  <data name="BackgroundWork_StopContent" xml:space="preserve">
+    <value>Running downloads and updates will be cancelled. Partial downloads continue next time.</value>
+  </data>
+  <data name="BackgroundWork_Continue" xml:space="preserve">
+    <value>Continue</value>
+  </data>
+  <data name="BackgroundWork_Back" xml:space="preserve">
+    <value>Back</value>
   </data>
 </root>

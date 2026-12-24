@@ -1,1131 +1,628 @@
-using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
-using System.Diagnostics;
-using System.Text.Json;
-using Microsoft.UI.Dispatching;
-using StoreListings.Library;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using Raven.Contracts.Services;
+using Raven.Core.Persistence;
+using Raven.Core.Jobs;
 using Raven.Helpers;
 using Raven.Models;
-using Raven.Services.FilePermissions;
+using StoreListings.Library;
 
 namespace Raven.Services;
 
-public class DownloadManagerService
+public enum ResetDownloadsResult { Reset, Busy, Failed }
+
+public sealed partial class DownloadManagerService : IDownloadRecordStore, IDisposable
 {
-    private static readonly Lazy<DownloadManagerService> _instance = new(() =>
-        new DownloadManagerService()
-    );
-    public static DownloadManagerService Instance => _instance.Value;
-
-    private readonly IPersistentListStore<DownloadItem> _fileStore;
-    private readonly string _downloadDataPath;
-    private readonly object _lock = new();
-    private DispatcherQueue? _dispatcherQueue;
-
-    // Store cancellation tokens for active downloads
-    private readonly ConcurrentDictionary<string, CancellationTokenSource> _cancellationTokens =
-        new();
-
-    // Track cancellation requests even when CTS isn't registered yet.
-    private readonly ConcurrentDictionary<string, bool> _cancellationRequested = new();
-
-    // Simple observer count - when > 0, someone is viewing downloads (DownloadsPage or AppPage)
-    private int _observerCount = 0;
-
-    // The persisted list loads on a background task started by the constructor (so first
-    // frame isn't blocked on file IO + JSON parse); every public read/mutation path goes
-    // through this guarded getter, which blocks only in the rare case the user reaches
-    // download state before the load finishes.
+    private readonly IUiDispatcher _dispatcher;
+    private readonly ILocalizer _localizer;
+    private readonly IPersistentListStore<DownloadRecord> _fileStore;
+    private readonly Lock _lock = new();
+    // Register records immediately: background jobs can read them before the UI inserts their rows.
+    private readonly Dictionary<string, DownloadItem> _items = [];
     private readonly ObservableCollection<DownloadItem> _downloads = [];
-    private readonly Task _loadTask;
+    private Task? _loadTask;
+    private readonly ILogger<DownloadManagerService> _logger;
+    private readonly TimeProvider _timeProvider;
+    private readonly Dictionary<string, CancellationTokenSource> _claims = [];
+    // Set under _lock through Reset cleanup, preference writes and restart handoff.
+    private bool _resetting;
+    private int _localInstalls;
+    // Set when Downloads.json couldn't be read: saving the partial in-memory list would replace the
+    // user's file, so this session doesn't save it.
+    private volatile bool _loadFailed;
+
+    public DownloadManagerService(
+        IUiDispatcher dispatcher,
+        IPersistentListStore<DownloadRecord> fileStore,
+        IOptions<PackageDownloaderOptions> downloaderOptions,
+        ILogger<DownloadManagerService> logger, TimeProvider timeProvider, ILocalizer localizer)
+    {
+        _dispatcher = dispatcher;
+        _localizer = localizer;
+        _fileStore = fileStore;
+        DownloadsRootFolder = downloaderOptions.Value.DownloadsRoot;
+        _logger = logger;
+        _timeProvider = timeProvider;
+    }
+
+    public Task InitializeAsync() => _loadTask ??= LoadSafelyAsync();
+
+    private async Task LoadSafelyAsync()
+    {
+        try { await LoadDownloadsAsync(); }
+        catch (Exception error)
+        {
+            _loadFailed = true;
+            _logger.LogError(error, "Failed to load downloads; saving is disabled for this session");
+        }
+    }
 
     public ObservableCollection<DownloadItem> Downloads
     {
         get { EnsureLoaded(); return _downloads; }
     }
 
-    public HashSet<string> DownloadedProductIds { get; private set; } = [];
-
     private void EnsureLoaded()
     {
-        // Fast path is a single completed-task branch; GetResult never throws because
-        // the load task swallows its own exceptions.
-        if (!_loadTask.IsCompleted)
-            _loadTask.GetAwaiter().GetResult();
+        if (!InitializeAsync().IsCompletedSuccessfully)
+            throw new InvalidOperationException("Await InitializeAsync before accessing downloads.");
     }
 
-    private static bool IsActiveStatus(DownloadStatus? status) =>
-        status is DownloadStatus.Downloading
-            or DownloadStatus.Pending
-            or DownloadStatus.Installing
-            or DownloadStatus.Cancelling;
-
-    public static string GetDownloadsRootFolder() => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "Raven",
-        "Downloads"
-    );
-
-    private DownloadItem? TouchDownload(string productId)
-    {
-        DownloadItem? item;
-        lock (_lock)
-        {
-            item = Downloads.FirstOrDefault(d => d.ProductId == productId);
-        }
-
-        if (item == null)
-            return null;
-
-        var now = DateTime.Now;
-
-        // Active downloads keep their alphabetical slot, and LastAccessedAt is only read
-        // for sort order at load — update it silently with no UI dispatch. This is the
-        // per-progress-tick hot path during a download.
-        if (IsActiveStatus(item.Status))
-        {
-            item.SetLastAccessedAtSilent(now);
-            return item;
-        }
-
-        RunOnUIThread(() =>
-        {
-            item.LastAccessedAt = now;
-
-            // Re-check: status may have changed before the closure ran. Active downloads
-            // keep their alphabetical slot; only inactive items bubble to the top of the
-            // inactive section on access.
-            if (IsActiveStatus(item.Status))
-                return;
-
-            lock (_lock)
-            {
-                var index = Downloads.IndexOf(item);
-                int activeCount = Downloads.Count(d => IsActiveStatus(d.Status));
-                if (index > activeCount)
-                    Downloads.Move(index, activeCount);
-            }
-        });
-
-        return item;
-    }
-
-    public void ClearDownloadedFileHash(string productId, string filePath)
-    {
-        var changed = false;
-
-        lock (_lock)
-        {
-            var item = Downloads.FirstOrDefault(d => d.ProductId == productId);
-            if (item == null)
-                return;
-
-            var existing = item.DownloadedFiles.FirstOrDefault(f =>
-                string.Equals(f.Path, filePath, StringComparison.OrdinalIgnoreCase)
-            );
-
-            if (existing is null)
-                return;
-
-            if (!string.IsNullOrWhiteSpace(existing.Hash))
-            {
-                existing.Hash = null;
-                changed = true;
-            }
-        }
-
-        if (changed)
-        {
-            SaveDownloadsThrottled();
-        }
-    }
-
-    public void RemoveDownloadedFileEntry(string productId, string filePath)
-    {
-        var changed = false;
-
-        lock (_lock)
-        {
-            var item = Downloads.FirstOrDefault(d => d.ProductId == productId);
-            if (item == null)
-                return;
-
-            var index = item.DownloadedFiles.FindIndex(f =>
-                string.Equals(f.Path, filePath, StringComparison.OrdinalIgnoreCase)
-            );
-            if (index < 0)
-                return;
-
-            item.DownloadedFiles.RemoveAt(index);
-            changed = true;
-        }
-
-        if (changed)
-        {
-            SaveDownloadsThrottled();
-        }
-    }
-
-    private DownloadManagerService()
-    {
-        var appDataDir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "Raven/ApplicationData"
-        );
-
-        _downloadDataPath = Path.Combine(appDataDir, "Downloads.json");
-
-        _fileStore = new PersistentListStore<DownloadItem>(_downloadDataPath, RavenJsonContext.Indented.ListDownloadItem);
-
-        // Load off-thread: Instance is first touched in OnLaunched, and a synchronous file
-        // read + JSON parse there delays the first frame. Saves don't depend on the
-        // directory existing here — PersistAsync creates it before every write.
-        _loadTask = Task.Run(async () =>
-        {
-            try
-            {
-                Directory.CreateDirectory(appDataDir);
-                await LoadDownloadsAsync().ConfigureAwait(false);
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine($"Error loading downloads: {ex.Message}");
-            }
-        });
-    }
-
-    /// <summary>
-    /// Initialize the dispatcher queue for UI thread operations.
-    /// Call this from the main window/app initialization.
-    /// </summary>
-    public void Initialize(DispatcherQueue dispatcherQueue)
-    {
-        _dispatcherQueue = dispatcherQueue;
-    }
-
-    public bool HasDispatcherQueue => _dispatcherQueue is not null;
-
-    /// <summary>
-    /// Call when a page starts displaying download progress (DownloadsPage or AppPage).
-    /// </summary>
-    public void BeginObserving() => Interlocked.Increment(ref _observerCount);
-
-    /// <summary>
-    /// Call when a page stops displaying download progress.
-    /// </summary>
-    public void EndObserving()
-    {
-        var count = Interlocked.Decrement(ref _observerCount);
-        if (count < 0)
-        {
-            Interlocked.Exchange(ref _observerCount, 0);
-        }
-    }
-
-    /// <summary>
-    /// Returns true if any page is currently displaying download progress.
-    /// </summary>
-    public bool IsAnyoneObserving => Volatile.Read(ref _observerCount) > 0;
-
-    /// <summary>
-    /// Run an action on the UI thread immediately.
-    /// </summary>
-    public void RunOnUIThread(Action action)
-    {
-        if (_dispatcherQueue == null || _dispatcherQueue.HasThreadAccess)
-        {
-            action();
-        }
-        else
-        {
-            _dispatcherQueue.TryEnqueue(() => action());
-        }
-    }
-
-    public DownloadItem AddDownload(ProductData productInfo)
-    {
-        lock (_lock)
-        {
-            // Check if already exists
-            var existing = Downloads.FirstOrDefault(d => d.ProductId == productInfo.ProductId);
-            if (existing != null)
-                return existing;
-
-            var item = new DownloadItem
-            {
-                ProductId = productInfo.ProductId,
-                Title = productInfo.Title,
-                LogoUrl = productInfo.Logo?.Url,
-                PublisherName = productInfo.PublisherName,
-                RevisionId = productInfo.RevisionId,
-                InstallerType = productInfo.InstallerType,
-                PackageFamilyName = productInfo.PackageFamilyName,
-                StoreVersion = null,
-                Status = DownloadStatus.Downloading,
-                LastAccessedAt = DateTime.Now,
-                ProductInfo = productInfo,
-                DownloadedFiles = [],
-            };
-
-            RunOnUIThread(() =>
-            {
-                // Insert in alphabetical order within the active section.
-                int insertAt = 0;
-                for (int i = 0; i < Downloads.Count; i++)
-                {
-                    if (!IsActiveStatus(Downloads[i].Status))
-                        break;
-                    if (string.Compare(Downloads[i].Title, item.Title, StringComparison.OrdinalIgnoreCase) <= 0)
-                        insertAt = i + 1;
-                    else
-                        break;
-                }
-                Downloads.Insert(insertAt, item);
-            });
-            SaveDownloads();
-            return item;
-        }
-    }
-
-    public void UpdateDownloadStoreVersion(string productId, string? storeVersion)
-    {
-        if (string.IsNullOrWhiteSpace(storeVersion))
-            return;
-
-        var item = GetDownload(productId);
-        if (
-            item == null
-            || string.Equals(item.StoreVersion, storeVersion, StringComparison.OrdinalIgnoreCase)
-        )
-            return;
-
-        if (IsAnyoneObserving)
-        {
-            RunOnUIThread(() => item.StoreVersion = storeVersion);
-        }
-        else
-        {
-            item.StoreVersion = storeVersion;
-        }
-
-        SaveDownloads();
-    }
-
-    public void ClearDownloadError(string productId)
-    {
-        var item = GetDownload(productId);
-        if (item == null)
-            return;
-
-        if (item.LastInstallError == null)
-            return;
-
-        if (IsAnyoneObserving)
-        {
-            RunOnUIThread(() => item.LastInstallError = null);
-        }
-        else
-        {
-            item.LastInstallError = null;
-        }
-
-        SaveDownloads();
-    }
-
-    public void UpdateDownloadPath(string productId, string downloadPath)
-    {
-        var item = GetDownload(productId);
-        if (item == null)
-            return;
-
-        if (string.Equals(item.DownloadPath, downloadPath, StringComparison.OrdinalIgnoreCase))
-            return;
-
-        if (IsAnyoneObserving)
-        {
-            RunOnUIThread(() => item.DownloadPath = downloadPath);
-        }
-        else
-        {
-            item.DownloadPath = downloadPath;
-        }
-
-        SaveDownloads();
-    }
-
-    public void RegisterCancellationToken(string productId, CancellationTokenSource cts)
-    {
-        // If user already requested cancellation from elsewhere (e.g., DownloadsPage)
-        // before the CTS existed on AppPage, cancel immediately.
-        if (_cancellationRequested.TryRemove(productId, out var wasRequested) && wasRequested)
-        {
-            try
-            {
-                cts.Cancel();
-            }
-            catch (ObjectDisposedException)
-            {
-                // ignore
-            }
-        }
-
-        _cancellationTokens[productId] = cts;
-    }
-
-    public void UnregisterCancellationToken(string productId)
-    {
-        _cancellationTokens.TryRemove(productId, out _);
-        _cancellationRequested.TryRemove(productId, out _);
-    }
-
-    public void CancelDownload(string productId)
-    {
-        TouchDownload(productId);
-        var item = GetDownload(productId);
-        if (item?.Status == DownloadStatus.Completed)
-        {
-            return;
-        }
-
-        // Cancelling during the install phase should not immediately force the final status.
-        // Near 100% the install may still complete; let the install operation determine
-        // whether the app ended up installed (Completed) or not (Cancelled).
-        if (item?.Status is DownloadStatus.Installing)
-        {
-            // Best-effort cancel if an install is in progress.
-            if (_cancellationTokens.TryGetValue(productId, out var installCts))
-            {
-                try
-                {
-                    installCts.Cancel();
-                }
-                catch (ObjectDisposedException)
-                {
-                    // ignore
-                }
-            }
-
-            // Clear any remembered cancellation request so future installs/downloads are not auto-cancelled.
-            _cancellationRequested.TryRemove(productId, out _);
-
-            UpdateDownloadDetailsText(productId, string.Empty);
-            // Keep status as Installing; the install operation will finalize to Completed or Cancelled.
-            UpdateDownloadStatusText(productId, "Cancelling");
-
-            _ = Task.Run(async () =>
-            {
-                try
-                {
-                    await Task.Delay(1500).ConfigureAwait(false);
-                    var current = GetDownload(productId);
-                    if (current is { Status: DownloadStatus.Installing })
-                    {
-                        RunOnUIThread(() =>
-                        {
-                            if (current.Status == DownloadStatus.Installing)
-                                current.StatusTextOverride = null;
-                        });
-                    }
-                }
-                catch
-                {
-                    // ignore
-                }
-            });
-            return;
-        }
-
-        // Always remember the request so phases that haven't registered CTS yet
-        // (URL fetch, install) still get cancelled.
-        _cancellationRequested[productId] = true;
-
-        if (_cancellationTokens.TryGetValue(productId, out var cts))
-        {
-            try
-            {
-                cts.Cancel();
-            }
-            catch (ObjectDisposedException)
-            {
-                // Token already disposed
-            }
-        }
-
-        UpdateDownloadStatusText(productId, "Cancelling");
-        UpdateDownloadStatus(productId, DownloadStatus.Cancelling);
-    }
-
-    public bool IsCancellationRequested(string productId)
-    {
-        if (_cancellationTokens.TryGetValue(productId, out var cts))
-        {
-            try
-            {
-                return cts.IsCancellationRequested;
-            }
-            catch (ObjectDisposedException)
-            {
-                return true;
-            }
-        }
-
-        return _cancellationRequested.TryGetValue(productId, out var requested) && requested;
-    }
+    /// <summary>The folder that holds one download folder per app.</summary>
+    public string DownloadsRootFolder { get; }
 
     public DownloadItem? GetDownload(string productId)
     {
-        lock (_lock)
-        {
-            return Downloads.FirstOrDefault(d => d.ProductId == productId);
-        }
-    }
-
-    public void UpdateDownloadRevision(string productId, string? revisionId)
-    {
-        if (string.IsNullOrWhiteSpace(revisionId))
-            return;
-
-        var item = GetDownload(productId);
-        if (
-            item == null
-            || string.Equals(item.RevisionId, revisionId, StringComparison.OrdinalIgnoreCase)
-        )
-            return;
-
-        if (IsAnyoneObserving)
-        {
-            RunOnUIThread(() => item.RevisionId = revisionId);
-        }
-        else
-        {
-            item.RevisionId = revisionId;
-        }
-
-        SaveDownloads();
-    }
-
-    public void UpdateDownloadProgress(string productId, double progress)
-    {
-        var item = GetDownload(productId);
-        if (item == null)
-            return;
-
-        if (IsAnyoneObserving)
-        {
-            RunOnUIThread(() => item.Progress = progress);
-        }
-        else
-        {
-            item.SetProgressSilent(progress);
-        }
-    }
-
-    public void UpdateDownloadBytes(string productId, long? receivedBytes, long? totalBytes)
-    {
-        var item = GetDownload(productId);
-        if (item != null)
-        {
-            // ReceivedBytes/TotalBytes setters are intentionally silent (no PropertyChanged)
-            // and nothing binds to them, so no UI-thread marshaling is needed. The values are
-            // only read back on the 250ms-throttled progress tick to format the details string.
-            // (Marshaling here flooded the dispatcher with one work item per 64KB block.)
-            item.ReceivedBytes = receivedBytes;
-            item.TotalBytes = totalBytes;
-        }
-    }
-
-    public void AddDownloadedFilePath(string productId, string filePath, bool isMainPackage = false) =>
-        AddDownloadedFile(productId, filePath, hash: null, isMainPackage);
-
-    public void AddDownloadedFile(string productId, string filePath, string? hash, bool isMainPackage = false)
-    {
-        lock (_lock)
-        {
-            var item = Downloads.FirstOrDefault(d => d.ProductId == productId);
-            if (item == null)
-                return;
-
-            var existing = item.DownloadedFiles.FirstOrDefault(f =>
-                string.Equals(f.Path, filePath, StringComparison.OrdinalIgnoreCase)
-            );
-
-            if (existing is null)
-            {
-                item.DownloadedFiles.Add(
-                    new DownloadItem.DownloadedFile { Path = filePath, Hash = hash, IsMainPackage = isMainPackage }
-                );
-            }
-            else
-            {
-                existing.IsMainPackage = isMainPackage;
-                if (!string.IsNullOrWhiteSpace(hash))
-                    existing.Hash = hash;
-            }
-        }
-
-        // Persist hashes to disk so integrity checks survive restart, but only once the file
-        // has completed (or can be resumed via delta on next run). Callers must only provide
-        // a non-null hash after a successful download/delta apply.
-        if (!string.IsNullOrWhiteSpace(hash))
-        {
-            SaveDownloadsThrottled();
-        }
-    }
-
-    public string? TryGetDownloadedFileHash(string productId, string filePath)
-    {
-        lock (_lock)
-        {
-            var item = Downloads.FirstOrDefault(d => d.ProductId == productId);
-            var entry = item?.DownloadedFiles.FirstOrDefault(f =>
-                string.Equals(f.Path, filePath, StringComparison.OrdinalIgnoreCase)
-            );
-            return entry?.Hash;
-        }
-    }
-
-    public void RemoveObsoleteJsonEntries(string productId, HashSet<string> validPaths)
-    {
-        lock (_lock)
-        {
-            var item = Downloads.FirstOrDefault(d => d.ProductId == productId);
-            if (item == null)
-                return;
-
-            int removed = item.DownloadedFiles.RemoveAll(f => !validPaths.Contains(f.Path));
-            if (removed > 0)
-            {
-                SaveDownloadsThrottled();
-            }
-        }
-    }
-
-    public void UpdateDownloadStatusText(string productId, string? statusTextOverride)
-    {
-        var item = TouchDownload(productId);
-        if (item != null)
-        {
-            if (IsAnyoneObserving)
-            {
-                RunOnUIThread(() => item.StatusTextOverride = statusTextOverride);
-            }
-            else
-            {
-                item.StatusTextOverride = statusTextOverride;
-            }
-        }
-    }
-
-    public void UpdateDownloadDetailsText(string productId, string detailsText)
-    {
-        var item = TouchDownload(productId);
-        if (item == null)
-            return;
-
-        if (IsAnyoneObserving)
-        {
-            RunOnUIThread(() => item.DisplayDetailsText = detailsText);
-        }
-        else
-        {
-            item.SetDisplayDetailsTextSilent(detailsText);
-        }
-    }
-
-    public void UpdateDownloadLastError(string productId, Exception? ex)
-    {
-        var item = TouchDownload(productId);
-        if (item != null)
-        {
-            if (IsAnyoneObserving)
-            {
-                RunOnUIThread(() => item.LastInstallError = ex);
-            }
-            else
-            {
-                item.LastInstallError = ex;
-            }
-        }
-    }
-
-    public void UpdateDownloadStatus(string productId, DownloadStatus status)
-    {
-        TouchDownload(productId);
-        var item = GetDownload(productId);
-        if (item != null)
-        {
-            // A terminal status ends the flow a remembered cancel request belonged to.
-            // Letting the flag outlive its flow would auto-cancel the product's NEXT
-            // download the moment it registers its CTS.
-            if (status is DownloadStatus.Completed or DownloadStatus.Cancelled or DownloadStatus.Failed)
-            {
-                _cancellationRequested.TryRemove(productId, out _);
-            }
-
-            void ApplyStatus()
-            {
-                var previousStatus = item.Status;
-                item.Status = status;
-                if (status is DownloadStatus.Completed)
-                {
-                    if (IsAnyoneObserving)
-                    {
-                        item.Progress = 100;
-                    }
-                    else
-                    {
-                        item.SetProgressSilent(100);
-                    }
-                    item.StatusTextOverride = null;
-                    lock (_lock)
-                    {
-                        DownloadedProductIds.Add(productId);
-                    }
-                }
-                else if (status is DownloadStatus.Cancelled or DownloadStatus.Failed)
-                {
-                    item.StatusTextOverride = null;
-                }
-                else if (status == DownloadStatus.Cancelling)
-                {
-                    item.StatusTextOverride = null;
-                }
-                else if (status == DownloadStatus.Installing)
-                {
-                    // Installing implies download phase completed and files should be available on disk.
-                    // No dedicated cache flag; the presence of downloaded file paths can be used as a hint.
-                }
-
-                bool wasActive = IsActiveStatus(previousStatus);
-                bool isNowActive = IsActiveStatus(status);
-
-                if (!wasActive && isNowActive)
-                {
-                    // Inactive → active: move into alphabetical position within the active section.
-                    lock (_lock)
-                    {
-                        var idx = Downloads.IndexOf(item);
-                        int targetIdx = 0;
-                        for (int i = 0; i < Downloads.Count; i++)
-                        {
-                            if (Downloads[i] == item || !IsActiveStatus(Downloads[i].Status))
-                                break;
-                            if (string.Compare(Downloads[i].Title, item.Title, StringComparison.OrdinalIgnoreCase) <= 0)
-                                targetIdx = i + 1;
-                            else
-                                break;
-                        }
-                        if (idx >= 0 && idx != targetIdx)
-                            Downloads.Move(idx, targetIdx);
-                    }
-                }
-                else if (wasActive && !isNowActive)
-                {
-                    // Active → inactive: move to the top of the inactive section.
-                    lock (_lock)
-                    {
-                        var idx = Downloads.IndexOf(item);
-                        int activeCount = Downloads.Count(d => IsActiveStatus(d.Status));
-                        if (idx >= 0 && idx != activeCount)
-                            Downloads.Move(idx, activeCount);
-                    }
-                }
-            }
-
-            if (IsAnyoneObserving)
-            {
-                RunOnUIThread(ApplyStatus);
-            }
-            else
-            {
-                ApplyStatus();
-            }
-            SaveDownloads();
-        }
-    }
-
-    public bool IsDownloaded(string productId)
-    {
-        // The only public member that reads persisted state without going through the
-        // guarded Downloads getter.
         EnsureLoaded();
         lock (_lock)
-        {
-            return DownloadedProductIds.Contains(productId);
-        }
+            return _items.GetValueOrDefault(productId);
     }
 
-    public bool HasActiveDownload(string productId)
+    public DownloadItem AddDownload(ProductData productInfo) =>
+        Add(new DownloadItem(_localizer)
+        {
+            ProductId = productInfo.ProductId,
+            Title = productInfo.Title,
+            LogoUrl = productInfo.Logo?.Url,
+            PublisherName = productInfo.PublisherName,
+            RevisionId = productInfo.RevisionId,
+            InstallerType = productInfo.InstallerType,
+            PackageFamilyName = productInfo.PackageFamilyName,
+            Status = DownloadStatus.Downloading,
+            LastAccessedAt = _timeProvider.GetUtcNow().UtcDateTime,
+            ProductInfo = productInfo,
+        });
+
+    /// <summary>Registers the item now and inserts its row on the UI thread; an existing record wins.</summary>
+    private DownloadItem Add(DownloadItem newItem)
     {
+        EnsureLoaded();
+        DownloadItem item;
         lock (_lock)
         {
-            var item = Downloads.FirstOrDefault(d => d.ProductId == productId);
-            return item != null
-                && (
-                    item.Status == DownloadStatus.Downloading
-                    || item.Status == DownloadStatus.Pending
-                    || item.Status == DownloadStatus.Installing
-                    || item.Status == DownloadStatus.Cancelling
-                );
+            if (_items.TryGetValue(newItem.ProductId, out var existing))
+                return existing;
+
+            item = newItem;
+            _items.Add(item.ProductId, item);
         }
+
+        InsertRow(item);
+        return item;
     }
 
-    // NOTE: runs inside _loadTask; must use the _downloads backing field, never the
-    // Downloads property — the guarded getter would self-deadlock waiting on _loadTask.
-    private async Task LoadDownloadsAsync()
-    {
-        var items = await _fileStore.LoadAsync();
-
-        _downloads.Clear();
-        DownloadedProductIds.Clear();
-        
-        foreach (var item in items)
-        {
-            if (item.LastAccessedAt == default)
-            {
-                item.LastAccessedAt = DateTime.Now;
-            }
-
-            // Migrate legacy states.
-            // - Older builds used "Downloaded" for "files present on disk".
-            // - Some builds used "Completed".
-            var statusText = item.Status.ToString();
-            if (
-                statusText.Equals("Downloaded", StringComparison.OrdinalIgnoreCase)
-                || statusText.Equals("Completed", StringComparison.OrdinalIgnoreCase)
-            )
-            {
-                item.Status = DownloadStatus.Completed;
-            }
-
-            // Helper to detect if files are present (legacy list or new folder path)
-            bool HasFiles()
-            {
-                if (item.DownloadedFiles.Count > 0)
-                    return true;
-                if (
-                    !string.IsNullOrWhiteSpace(item.DownloadPath)
-                    && Directory.Exists(item.DownloadPath)
-                )
-                {
-                    return Directory
-                        .EnumerateFileSystemEntries(item.DownloadPath)
-                        .Any();
-                }
-                return false;
-            }
-
-            // Reset any "Downloading" status to "Cancelled" on app restart
-            // since the download won't continue
-            if (
-                item.Status == DownloadStatus.Downloading
-                || item.Status == DownloadStatus.Pending
-            )
-            {
-                item.Status = DownloadStatus.Cancelled;
-            }
-            else if (item.Status == DownloadStatus.Cancelling && HasFiles())
-            {
-                item.Status = DownloadStatus.Completed;
-            }
-            else if (item.Status == DownloadStatus.Cancelling)
-            {
-                item.Status = DownloadStatus.Cancelled;
-            }
-            else if (item.Status == DownloadStatus.Installing)
-            {
-                item.Status = HasFiles()
-                    ? DownloadStatus.Completed
-                    : DownloadStatus.Cancelled;
-            }
-            _downloads.Add(item);
-            if (item.Status is DownloadStatus.Completed)
-            {
-                DownloadedProductIds.Add(item.ProductId);
-            }
-        }
-
-        var sorted = _downloads.OrderByDescending(d => d.LastAccessedAt).ToList();
-        _downloads.Clear();
-        foreach (var d in sorted)
-        {
-            _downloads.Add(d);
-        }
-    }
-
-    private async Task SaveDownloadsAsync()
-    {
-        List<DownloadItem> itemsToSave;
-        lock (_lock)
-        {
-            itemsToSave = Downloads.ToList();
-        }
-
-        await _fileStore.SaveAsync(itemsToSave);
-    }
-
-    // Keep sync API for existing callers.
-    private void SaveDownloads() => SaveDownloadsThrottled(force: true);
-
-    private readonly object _saveGate = new();
-    private Task _saveTask = Task.CompletedTask;
-    private System.Threading.Timer? _debounceTimer;
-    private volatile bool _savePending;
-
-    /// <summary>
-    /// Debounced + queued persistence: collapses frequent save requests into a single disk write.
-    /// </summary>
-    public void SaveDownloadsThrottled(bool force = false)
-    {
-        lock (_saveGate)
-        {
-            _savePending = true;
-
-            // Ensure timer exists
-            _debounceTimer ??= new System.Threading.Timer(
-                _ => FlushPendingSave(),
-                null,
-                Timeout.Infinite,
-                Timeout.Infinite
-            );
-
-            var dueMs = force ? 0 : 1500; // coarse debounce to cut disk bandwidth
-            _debounceTimer.Change(dueMs, Timeout.Infinite);
-        }
-    }
-
-    private void FlushPendingSave()
-    {
-        lock (_saveGate)
-        {
-            if (!_savePending)
-                return;
-
-            _savePending = false;
-
-            // Queue behind previous save; never run concurrently.
-            _saveTask = _saveTask
-                .ContinueWith(
-                    _ => SaveDownloadsAsync(),
-                    CancellationToken.None,
-                    TaskContinuationOptions.None,
-                    TaskScheduler.Default
-                )
-                .Unwrap();
-        }
-    }
-
-    public void RemoveDownload(string productId, bool deleteFiles = true)
-    {
-        TouchDownload(productId);
-        DownloadItem? item;
-        lock (_lock)
-        {
-            item = Downloads.FirstOrDefault(d => d.ProductId == productId);
-        }
-
-        if (item != null)
-        {
-            // Cancel if still downloading
-            if (
-                item.Status == DownloadStatus.Downloading
-                || item.Status == DownloadStatus.Pending
-                || item.Status == DownloadStatus.Installing
-            )
-            {
-                CancelDownload(productId);
-            }
-
-            // Delete downloaded files from disk
-            if (deleteFiles)
-            {
-                DeleteDownloadedFiles(item);
-            }
-
-            RunOnUIThread(() =>
-            {
-                lock (_lock)
-                {
-                    Downloads.Remove(item);
-                    DownloadedProductIds.Remove(productId);
-                }
-            });
-            SaveDownloads();
-        }
-    }
-
-    public void ResetAllDownloads(bool deleteFiles = true)
-    {
-        List<DownloadItem> snapshot;
-        lock (_lock)
-        {
-            snapshot = Downloads.ToList();
-        }
-
-        foreach (var item in snapshot)
-        {
-            if (item.Status is DownloadStatus.Downloading or DownloadStatus.Pending or DownloadStatus.Installing)
-            {
-                CancelDownload(item.ProductId);
-            }
-
-            if (deleteFiles)
-            {
-                DeleteDownloadedFiles(item);
-            }
-        }
-
-        RunOnUIThread(() =>
+    private void InsertRow(DownloadItem item) => _dispatcher.RunOnUIThread(() =>
         {
             lock (_lock)
             {
-                Downloads.Clear();
-                DownloadedProductIds.Clear();
+                if (!ReferenceEquals(_items.GetValueOrDefault(item.ProductId), item))
+                    return;
+                _downloads.Insert(ActiveSlot(item), item);
             }
+            SaveDownloadsThrottled(force: true);
         });
 
-        _cancellationTokens.Clear();
-        _cancellationRequested.Clear();
-
-        DeleteDownloadMetadataFile();
-        DeleteDownloadsRootFolder();
-        SaveDownloadsThrottled(force: true);
+    // Called on the UI thread while holding _lock, for both new rows and reactivated rows.
+    private int ActiveSlot(DownloadItem item)
+    {
+        int slot = 0;
+        foreach (var other in _downloads)
+        {
+            if (ReferenceEquals(other, item))
+                continue;
+            if (!other.IsActive || string.Compare(other.Title, item.Title, StringComparison.OrdinalIgnoreCase) > 0)
+                break;
+            slot++;
+        }
+        return slot;
     }
 
-    private void DeleteDownloadMetadataFile()
+    public void SetStatus(DownloadItem item, DownloadStatus status) => _dispatcher.RunOnUIThread(() =>
     {
-        try
+        lock (_lock)
         {
-            if (File.Exists(_downloadDataPath))
-            {
-                File.Delete(_downloadDataPath);
-            }
-        }
-        catch (Exception ex)
-        {
-            Debug.WriteLine($"Error deleting download metadata file: {ex.Message}");
-        }
-    }
-
-    private static void DeleteDownloadsRootFolder()
-    {
-        try
-        {
-            var baseDownloadsDir = GetDownloadsRootFolder();
-            if (Directory.Exists(baseDownloadsDir))
-            {
-                Directory.Delete(baseDownloadsDir, recursive: true);
-            }
-        }
-        catch (Exception ex)
-        {
-            Debug.WriteLine($"Error deleting downloads root folder: {ex.Message}");
-        }
-    }
-
-    private static void DeleteDownloadedFiles(DownloadItem item)
-    {
-        // Prefer deleting the explicit download folder if set.
-        // This handles cases where individual file paths are missing or stale.
-        try
-        {
-            var baseDownloadsDir = GetDownloadsRootFolder();
-
-            if (
-                !string.IsNullOrWhiteSpace(item.DownloadPath) && Directory.Exists(item.DownloadPath)
-            )
-            {
-                Directory.Delete(item.DownloadPath, recursive: true);
-                Debug.WriteLine($"Deleted app folder: {item.DownloadPath}");
-
-                // Cleanup empty downloads root if needed
-                if (
-                    Directory.Exists(baseDownloadsDir)
-                    && !Directory.EnumerateFileSystemEntries(baseDownloadsDir).Any()
-                )
-                {
-                    Directory.Delete(baseDownloadsDir, recursive: false);
-                }
+            if ((_items.TryGetValue(item.ProductId, out var current) && !ReferenceEquals(current, item))
+                || (status == DownloadStatus.Cancelling && item.Status == DownloadStatus.Installing))
                 return;
-            }
-
-            // Find the deepest directory that still lives under the downloads root.
-            string? appDir = null;
-            foreach (var filePath in item.DownloadedFilePaths)
+        }
+        bool wasActive = item.IsActive;
+        item.LastAccessedAt = _timeProvider.GetUtcNow().UtcDateTime;
+        if (status is DownloadStatus.PendingRestart or DownloadStatus.Completed or DownloadStatus.Cancelled or DownloadStatus.Failed or DownloadStatus.Cancelling)
+            item.IsResolving = false;
+        if (status is DownloadStatus.Completed or DownloadStatus.PendingRestart)
+            item.Progress = 100;
+        item.Status = status;
+        lock (_lock)
+        {
+            int index = _downloads.IndexOf(item);
+            if (index >= 0)
             {
-                if (string.IsNullOrWhiteSpace(filePath))
+                // Every inactive status update is a use; keep the inactive section most recent first.
+                int target = item.IsActive
+                    ? (wasActive ? index : ActiveSlot(item))
+                    : _downloads.Count(d => d.IsActive);
+                if (index != target)
+                    _downloads.Move(index, target);
+            }
+        }
+        // Persist the applied status, including when the caller was a background job.
+        SaveDownloadsThrottled(force: true);
+    });
+
+    /// <summary>
+    /// Shows the rows of a handed-over pass's remaining apps as waiting rather than cancelled, until the
+    /// resumed pass takes them over. Call on the UI thread after <see cref="InitializeAsync"/>; nothing
+    /// is saved, since the resumed jobs save their own state.
+    /// </summary>
+    public void MarkResuming(IReadOnlyCollection<string> productIds)
+    {
+        EnsureLoaded();
+        lock (_lock)
+        {
+            foreach (var productId in productIds)
+            {
+                if (!_items.TryGetValue(productId, out var item) || item.IsActive)
                     continue;
+                item.Status = DownloadStatus.Pending;
+                _downloads.Move(_downloads.IndexOf(item), ActiveSlot(item));
+            }
+        }
+    }
 
-                var dir = Path.GetDirectoryName(filePath);
-                if (string.IsNullOrWhiteSpace(dir))
-                    continue;
+    public void SetRevision(DownloadItem item, string? revisionId)
+    {
+        if (string.IsNullOrWhiteSpace(revisionId))
+            return;
+        _dispatcher.RunOnUIThread(() =>
+        {
+            if (string.Equals(item.RevisionId, revisionId, StringComparison.OrdinalIgnoreCase))
+                return;
+            item.RevisionId = revisionId;
+            SaveDownloadsThrottled(force: true);
+        });
+    }
 
-                // e.g. `<base>\\downloads\\AppName` or `<base>\\downloads\\AppName\\Dependencies`
-                var parent = Directory.GetParent(dir);
-                if (
-                    parent != null
-                    && parent.FullName.Equals(
-                        baseDownloadsDir,
-                        StringComparison.OrdinalIgnoreCase
-                    )
-                )
+
+    public void SetLastError(string productId, Exception? error, PackageJobStage stage = PackageJobStage.Install)
+    {
+        var localized = LocalizeError(error);
+        _dispatcher.RunOnUIThread(() =>
+        {
+            if (GetDownload(productId) is not { } item)
+                return;
+            item.PersistedError = localized is null ? null : InstallFailureInfo.FromException(localized, stage);
+            SaveDownloadsThrottled(force: true);
+        });
+    }
+
+    /// <summary>
+    /// Owns a product from queue time; the token source is the job's claim identity.
+    /// Returns null when another job owns the product or Reset is deleting downloads.
+    /// </summary>
+    public DownloadItem? TryBeginJob(PackageJobRequest request, CancellationTokenSource cts,
+        bool isFromUpdateFlow = false, ProductData? product = null)
+    {
+        EnsureLoaded();
+        DownloadItem item;
+        bool added;
+        lock (_lock)
+        {
+            if (_resetting || !_claims.TryAdd(request.ProductId, cts))
+                return null;
+            added = !_items.TryGetValue(request.ProductId, out item!);
+            if (added)
+            {
+                item = new DownloadItem(_localizer)
                 {
-                    appDir = dir;
-                    break;
-                }
+                    ProductId = request.ProductId, Title = request.Title ?? request.ProductId,
+                    InstallerType = request.InstallerType, PackageFamilyName = request.PackageFamilyName,
+                    ProductInfo = product, LogoUrl = product?.Logo?.Url,
+                    PublisherName = product?.PublisherName ?? string.Empty,
+                };
+                _items.Add(item.ProductId, item);
+            }
+            item.WasDownloadOnly = request.DownloadOnly;
+            item.VersionTarget = request.VersionTarget;
+            item.IsFromUpdateFlow = isFromUpdateFlow;
+            item.IgnoreDependencyFilter = request.IgnoreDependencyFilter;
+            item.InstallDependenciesSeparately = request.Install.InstallDependenciesSeparately;
+        }
+        ActiveJobsChanged?.Invoke(this, EventArgs.Empty);
+        if (added) InsertRow(item);
+        _dispatcher.RunOnUIThread(() =>
+            {
+                item.LastInstallError = null;
+                item.Progress = 0;
+                SetStatus(item, DownloadStatus.Pending);
+            });
+        return item;
+    }
 
-                // If we were in `...\\AppName\\Dependencies`, parent is `...\\AppName`.
-                var grandParent = parent?.Parent;
-                if (
-                    grandParent != null
-                    && grandParent.FullName.Equals(
-                        baseDownloadsDir,
-                        StringComparison.OrdinalIgnoreCase
-                    )
-                )
+    /// <summary>
+    /// Claimed jobs, queued or running: what <see cref="CancelAll"/> stops. Local installs don't count; a
+    /// failed one keeps its claim through its error dialog.
+    /// </summary>
+    public int ActiveJobCount
+    {
+        get { lock (_lock) return _claims.Count; }
+    }
+
+    /// <summary>Raised, outside the lock, whenever <see cref="ActiveJobCount"/> changes.</summary>
+    public event EventHandler? ActiveJobsChanged;
+
+    /// <summary>Protects local deployment, including retry prompts, from Reset's restart.</summary>
+    public IDisposable? TryBeginLocalInstall()
+    {
+        lock (_lock)
+        {
+            if (_resetting)
+                return null;
+            _localInstalls++;
+        }
+        return new LocalInstallClaim(this);
+    }
+
+    private sealed partial class LocalInstallClaim(DownloadManagerService owner) : IDisposable
+    {
+        private DownloadManagerService? _owner = owner;
+        public void Dispose()
+        {
+            var current = Interlocked.Exchange(ref _owner, null);
+            if (current is null)
+                return;
+            lock (current._lock) current._localInstalls--;
+        }
+    }
+
+    public void EndJob(string productId, CancellationTokenSource cts)
+    {
+        lock (_lock)
+        {
+            if (!ReferenceEquals(_claims.GetValueOrDefault(productId), cts))
+                return;
+            _claims.Remove(productId);
+        }
+        ActiveJobsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Cancels every claimed job, as if each were cancelled from Downloads.</summary>
+    public void CancelAll()
+    {
+        List<string> claimed;
+        lock (_lock)
+            claimed = [.. _claims.Keys];
+        foreach (var productId in claimed)
+            CancelDownload(productId);
+    }
+
+    public void CancelDownload(string productId) => _dispatcher.RunOnUIThread(() =>
+    {
+        var item = GetDownload(productId);
+        CancellationTokenSource? cts;
+        lock (_lock) cts = _claims.GetValueOrDefault(productId);
+        if (cts is null)
+            return;
+        if (item is not null)
+            SetStatus(item, DownloadStatus.Cancelling);
+
+        // Cancelling must be applied first: Cancel can synchronously finish the job as Cancelled.
+        // During installation, the runner decides the final outcome from what was actually installed.
+        TryCancel(cts);
+    });
+
+    private static void TryCancel(CancellationTokenSource cts)
+    {
+        try { cts.Cancel(); }
+        catch (ObjectDisposedException) { } // The job can dispose it between lookup and cancellation.
+    }
+
+    // â”€â”€ IDownloadRecordStore â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // File entries are plain metadata, not observable UI state. Keep writes synchronous under
+    // _lock so the pipeline can immediately read a newly recorded file/hash on a background thread.
+
+    public DownloadRecordSnapshot EnsureRecord(string productId, string title, InstallerType installerType, string? packageFamilyName)
+    {
+        var item = Add(new DownloadItem(_localizer)
+        {
+            ProductId = productId,
+            Title = title,
+            InstallerType = installerType,
+            PackageFamilyName = packageFamilyName,
+            Status = DownloadStatus.Downloading,
+            LastAccessedAt = _timeProvider.GetUtcNow().UtcDateTime,
+        });
+
+        lock (_lock)
+        {
+            return new DownloadRecordSnapshot(
+                item.ProductId, item.Title, item.InstallerType, item.PackageFamilyName,
+                item.DownloadedFiles.Select(f => new DownloadedFileInfo(f.Path, f.Hash, f.IsMainPackage)).ToList()
+            );
+        }
+    }
+
+    public string? GetFileHash(string productId, string filePath)
+    {
+        EnsureLoaded();
+        lock (_lock)
+            return _items.GetValueOrDefault(productId)?.DownloadedFiles.FirstOrDefault(
+                f => string.Equals(f.Path, filePath, StringComparison.OrdinalIgnoreCase))?.Hash;
+    }
+
+    public void DownloadStarted(string productId, string downloadPath, IReadOnlySet<string> expectedPaths)
+    {
+        EnsureLoaded();
+        int removed;
+        lock (_lock)
+            removed = _items.GetValueOrDefault(productId)?.DownloadedFiles.RemoveAll(f => !expectedPaths.Contains(f.Path)) ?? 0;
+        if (removed > 0)
+            SaveDownloadsThrottled();
+
+        _dispatcher.RunOnUIThread(() =>
+        {
+            if (GetDownload(productId) is not { } item || item.DownloadPath == downloadPath)
+                return;
+            item.DownloadPath = downloadPath;
+            SaveDownloadsThrottled(force: true);
+        });
+    }
+
+    public void ForgetFile(string productId, string filePath)
+    {
+        EnsureLoaded();
+        lock (_lock)
+        {
+            var removed = _items.GetValueOrDefault(productId)?.DownloadedFiles.RemoveAll(
+                f => string.Equals(f.Path, filePath, StringComparison.OrdinalIgnoreCase)) ?? 0;
+            if (removed == 0)
+                return;
+        }
+        SaveDownloadsThrottled();
+    }
+
+    public void FileVerified(string productId, string filePath, string? hash, bool isMainPackage)
+    {
+        EnsureLoaded();
+        lock (_lock)
+        {
+            if (!_items.TryGetValue(productId, out var item))
+                return;
+            var existing = item.DownloadedFiles.FirstOrDefault(
+                f => string.Equals(f.Path, filePath, StringComparison.OrdinalIgnoreCase));
+            if (existing is null)
+                item.DownloadedFiles.Add(new() { Path = filePath, Hash = hash, IsMainPackage = isMainPackage });
+            else
+            {
+                existing.IsMainPackage = isMainPackage;
+                existing.Hash = hash;
+            }
+        }
+        SaveDownloadsThrottled();
+    }
+
+    // Runs before the guarded getters expose the collection; never wait on _loadTask here.
+    private async Task LoadDownloadsAsync()
+    {
+        var items = await _fileStore.LoadAsync();
+        foreach (var record in items.Where(record => record is not null).OrderByDescending(d => d.LastAccessedAt))
+        {
+            var item = DownloadItem.FromRecord(record, _localizer);
+            item.LastAccessedAt = item.LastAccessedAt.ToUniversalTime();
+            // Keep the most recent record of a product; a malformed duplicate must not abort the load,
+            // or the next save would write back only the records read so far.
+            if (string.IsNullOrEmpty(item.ProductId) || !_items.TryAdd(item.ProductId, item))
+                continue;
+            if (item.IsActive)
+                item.Status = DownloadStatus.Cancelled;
+            _downloads.Add(item);
+        }
+    }
+
+    private readonly Lock _saveGate = new();
+    private Task _saveTask = Task.CompletedTask;
+    private System.Threading.Timer? _debounceTimer;
+
+    public async Task FlushAsync()
+    {
+        await InitializeAsync().ConfigureAwait(false);
+        Task save;
+        lock (_saveGate)
+        {
+            _debounceTimer?.Change(Timeout.Infinite, Timeout.Infinite);
+            save = QueueSnapshotSave();
+        }
+        await save.ConfigureAwait(false);
+    }
+
+    private void SaveDownloadsThrottled(bool force = false)
+    {
+        lock (_saveGate)
+        {
+            _debounceTimer ??= new System.Threading.Timer(_ =>
+            {
+                lock (_saveGate)
+                    _ = QueueSnapshotSave().RunAndLog(_logger, "Save downloads");
+            }, null, Timeout.Infinite, Timeout.Infinite);
+            _debounceTimer.Change(force ? 0 : 1500, Timeout.Infinite);
+        }
+    }
+
+    private Task QueueSnapshotSave()
+    {
+        if (_loadFailed)
+            return _saveTask;
+        List<DownloadRecord> snapshot;
+        lock (_lock)
+            snapshot = _items.Values.Select(item => item.ToRecord()).ToList();
+        return _saveTask = SaveAfterAsync(_saveTask, snapshot);
+    }
+
+    private async Task SaveAfterAsync(Task previous, List<DownloadRecord> snapshot)
+    {
+        try { await previous.ConfigureAwait(false); }
+        catch (Exception error) { _logger.LogError(error, "Previous downloads save failed; retrying latest snapshot"); }
+        await _fileStore.SaveAsync(snapshot).ConfigureAwait(false);
+    }
+
+    /// <param name="keepIfClaimed">Leave the download alone when a job owns the product by the time
+    /// the removal runs, instead of cancelling that job.</param>
+    public void RemoveDownload(string productId, bool keepIfClaimed = false) => _dispatcher.RunOnUIThread(() =>
+    {
+        if (GetDownload(productId) is not { } item)
+            return;
+        if (keepIfClaimed)
+            lock (_lock)
+                if (_claims.ContainsKey(productId))
+                    return;
+        CancelDownload(productId);
+        if (!DeleteDownloadedFiles(item))
+            return;
+
+        lock (_lock)
+        {
+            _items.Remove(productId);
+            _downloads.Remove(item);
+        }
+        SaveDownloadsThrottled(force: true);
+    });
+
+    /// <summary>
+    /// Deletes every download and its record. Call on the UI thread. Refused while any job holds a
+    /// claim or local installation: a cancelled job can still have its files open. New activity is
+    /// refused until cleanup and the optional preference/restart continuation finish.
+    /// A record whose files couldn't be deleted is kept, so the user can retry.
+    /// </summary>
+    public async Task<ResetDownloadsResult> ResetAllDownloadsAsync(Func<Task>? afterCleanup = null)
+    {
+        EnsureLoaded();
+        List<DownloadItem> snapshot;
+        lock (_lock)
+        {
+            if (_loadFailed)
+                return ResetDownloadsResult.Failed;
+            if (_resetting || _claims.Count > 0 || _localInstalls > 0)
+                return ResetDownloadsResult.Busy;
+            _resetting = true;
+            snapshot = _items.Values.ToList();
+        }
+        try
+        {
+            var deleted = snapshot.Where(DeleteDownloadedFiles).ToList();
+            lock (_lock)
+            {
+                foreach (var item in deleted)
                 {
-                    appDir = parent!.FullName;
-                    break;
+                    _items.Remove(item.ProductId);
+                    _downloads.Remove(item);
                 }
             }
-
-            // Fallback: delete individual files if the folder can't be determined.
-            if (string.IsNullOrWhiteSpace(appDir) || !Directory.Exists(appDir))
+            var cleaned = deleted.Count == snapshot.Count && DeleteDownloadsRootFolder();
+            try { await FlushAsync(); }
+            catch (Exception ex)
             {
-                foreach (var filePath in item.DownloadedFilePaths)
+                _logger.LogError(ex, "Failed to save downloads after reset");
+                return ResetDownloadsResult.Failed;
+            }
+            if (!cleaned)
+                return ResetDownloadsResult.Failed;
+            if (afterCleanup is not null)
+                await afterCleanup();
+            return ResetDownloadsResult.Reset;
+        }
+        finally
+        {
+            lock (_lock) _resetting = false;
+        }
+    }
+
+    private bool DeleteDownloadsRootFolder()
+    {
+        try
+        {
+            var root = DownloadsRootFolder;
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to delete downloads root");
+            return false;
+        }
+    }
+
+    /// <returns>False when any of the item's files remain.</returns>
+    private bool DeleteDownloadedFiles(DownloadItem item)
+    {
+        try
+        {
+            var deleted = true;
+            if (!string.IsNullOrWhiteSpace(item.DownloadPath) && Directory.Exists(item.DownloadPath))
+                Directory.Delete(item.DownloadPath, recursive: true);
+            else
+            {
+                foreach (var file in item.DownloadedFiles)
                 {
                     try
                     {
-                        if (File.Exists(filePath))
-                        {
-                            File.Delete(filePath);
-                            Debug.WriteLine($"Deleted file: {filePath}");
-                        }
+                        if (File.Exists(file.Path))
+                            File.Delete(file.Path);
                     }
                     catch (Exception ex)
                     {
-                        Debug.WriteLine($"Error deleting file {filePath}: {ex.Message}");
+                        deleted = false;
+                        _logger.LogWarning(ex, "Failed to delete downloaded file {FilePath}", file.Path);
                     }
                 }
-
-                return;
             }
 
-            Directory.Delete(appDir, recursive: true);
-            Debug.WriteLine($"Deleted app folder: {appDir}");
-
-            // If `downloads` becomes empty, remove it as well.
-            if (
-                Directory.Exists(baseDownloadsDir)
-                && !Directory.EnumerateFileSystemEntries(baseDownloadsDir).Any()
-            )
-            {
-                Directory.Delete(baseDownloadsDir, recursive: false);
-            }
+            var root = DownloadsRootFolder;
+            if (Directory.Exists(root) && !Directory.EnumerateFileSystemEntries(root).Any())
+                Directory.Delete(root);
+            return deleted;
         }
         catch (Exception ex)
         {
-            Debug.WriteLine($"Error deleting app folder/files for {item.ProductId}: {ex.Message}");
+            _logger.LogWarning(ex, "Failed to delete downloads for {ProductId}", item.ProductId);
+            return false;
         }
     }
+
+    public void Dispose() => _debounceTimer?.Dispose();
+
+    /// <summary>Core reports typed download failures in English; persist and show them localized.</summary>
+    private Exception? LocalizeError(Exception? error) =>
+        error is PackageDownloadException pde
+            ? new PackageDownloadException(
+                pde.Failure,
+                pde.Failure switch
+                {
+                    PackageDownloadFailure.Stalled => _localizer.Get("Download_Status_Stalled"),
+                    PackageDownloadFailure.MissingPackage => _localizer.Get("Download_Status_MissingPackage"),
+                    PackageDownloadFailure.HashMismatch => _localizer.Get("Download_Status_HashMismatch"),
+                    _ => pde.Message,
+                }
+            )
+            : error;
 }

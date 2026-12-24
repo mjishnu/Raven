@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<PropertyGroup>
+		<TargetFramework>$(RavenWindowsTfm)</TargetFramework>
+		<RootNamespace>Raven.Core</RootNamespace>
+		<IsAotCompatible>true</IsAotCompatible>
+	</PropertyGroup>
+	<ItemGroup>
+		<ProjectReference Include="..\StoreListings\StoreListings.Library\StoreListings.Library.csproj" />
+	</ItemGroup>
+	<ItemGroup>
+		<InternalsVisibleTo Include="Raven.Tests" />
+	</ItemGroup>
+</Project>

@@ -1,29 +1,41 @@
-﻿<UserControl
+﻿<ContentDialog
     x:Class="Raven.Views.Dialogs.UpdateDialogContent"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-    mc:Ignorable="d">
-    <StackPanel Spacing="10">
-        <TextBlock
-            x:Name="StatusMessageTextBlock"
-            TextWrapping="Wrap" />
-
-        <CheckBox
-            x:Name="StartupPreferenceCheckBox"
-            x:Uid="Settings_UpdaterStartupCheckbox" />
-
-        <ProgressBar
-            x:Name="StatusProgressBar"
-            Minimum="0"
-            Maximum="100"
-            Value="0"
-            Height="6"
-            Visibility="Collapsed" />
-
-        <TextBlock
-            x:Name="StatusProgressTextBlock"
-            Visibility="Collapsed" />
+    xmlns:shared="using:Raven.Views.Shared"
+    Style="{StaticResource DefaultContentDialogStyle}"
+    Title="{x:Bind ViewModel.Title, Mode=OneWay}"
+    PrimaryButtonText="{x:Bind ViewModel.PrimaryText, Mode=OneWay}"
+    CloseButtonText="{x:Bind ViewModel.CloseText, Mode=OneWay}"
+    IsPrimaryButtonEnabled="{x:Bind ViewModel.CanAct, Mode=OneWay}"
+    DefaultButton="Primary"
+    Opened="Dialog_Opened"
+    Closing="Dialog_Closing"
+    Closed="Dialog_Closed"
+    PrimaryButtonClick="Dialog_PrimaryButtonClick">
+    <StackPanel Spacing="12">
+        <shared:AnimatedEllipsis x:Name="StatusMessage"
+            Text="{x:Bind ViewModel.Message, Mode=OneWay}"
+            IsActive="{x:Bind ViewModel.IsBusy, Mode=OneWay}" />
+        <InfoBar x:Name="WorkWarningInfoBar" Severity="Warning" IsClosable="False"
+            IsOpen="{x:Bind ViewModel.ShowWorkWarning, Mode=OneWay}"
+            Visibility="{x:Bind ViewModel.ShowWorkWarning, Mode=OneWay}"
+            Message="{x:Bind ViewModel.WorkWarning}" />
+        <HyperlinkButton x:Uid="Settings_UpdaterReleasePage"
+            NavigateUri="https://github.com/mjishnu/raven/releases/latest"
+            Visibility="{x:Bind ViewModel.ShowReleasePage, Mode=OneWay}" />
+        <CheckBox x:Name="CheckForUpdatesOnStartup" x:Uid="Settings_CheckOnStartup"
+            IsChecked="{x:Bind ViewModel.CheckOnStartup, Mode=TwoWay}"
+            Visibility="{x:Bind ViewModel.CanAct, Mode=OneWay}" />
+        <InfoBar x:Name="StartupPreferenceErrorInfoBar" Severity="Error" IsClosable="False"
+            IsOpen="{x:Bind ViewModel.HasStartupPreferenceError, Mode=OneWay}"
+            Visibility="{x:Bind ViewModel.HasStartupPreferenceError, Mode=OneWay}"
+            Message="{x:Bind ViewModel.StartupPreferenceErrorMessage, Mode=OneWay}" />
+        <ProgressBar x:Name="StatusProgress" Minimum="0" Maximum="100" Height="6"
+            Value="{x:Bind ViewModel.Progress, Mode=OneWay}"
+            IsIndeterminate="{x:Bind ViewModel.IsIndeterminate, Mode=OneWay}"
+            Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay}" />
+        <TextBlock x:Name="ProgressLabel" Text="{x:Bind ViewModel.ProgressText, Mode=OneWay}"
+            Visibility="{x:Bind ViewModel.IsDownloading, Mode=OneWay}" />
     </StackPanel>
-</UserControl>
+</ContentDialog>

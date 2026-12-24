@@ -12,7 +12,9 @@ if not exist "%CERT_FILE%" (
 net session >nul 2>&1
 if %errorlevel% neq 0 (
     echo Requesting administrator privileges...
-    powershell -NoProfile -ExecutionPolicy Bypass -Command "Start-Process -FilePath '%~f0' -Verb RunAs"
+    rem Pass the path as data: quoting it into the command breaks on apostrophes.
+    set "RAVEN_CERT_HELPER=%~f0"
+    powershell -NoProfile -ExecutionPolicy Bypass -Command "Start-Process -FilePath $env:RAVEN_CERT_HELPER -Verb RunAs"
     exit /b
 )
 

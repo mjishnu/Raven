@@ -123,7 +123,7 @@
   <data name="Shell_Main.Content" xml:space="preserve">
     <value>Kezdőlap</value>
   </data>
-  <data name="Shell_Advanced_Search.Content" xml:space="preserve">
+  <data name="Shell_AdvancedSearch.Content" xml:space="preserve">
     <value>Részletes Keresés</value>
   </data>
   <data name="Shell_Install.Content" xml:space="preserve">
@@ -135,13 +135,10 @@
   <data name="Shell_Downloads.Content" xml:space="preserve">
     <value>Letöltések</value>
   </data>
-  <data name="Shell_App.Content" xml:space="preserve">
-    <value>Alkalmazások</value>
-  </data>
   <data name="Shell_SearchBox.PlaceholderText" xml:space="preserve">
     <value>Keresés</value>
   </data>
-  <data name="Shell_AppTitleBarText.Text" xml:space="preserve">
+  <data name="Shell_AppTitleBar.Title" xml:space="preserve">
     <value>Raven</value>
   </data>
   <data name="Settings_Title.Text" xml:space="preserve">
@@ -159,13 +156,13 @@
   <data name="Settings_Theme_Default.Content" xml:space="preserve">
     <value>Rendszer alapértelmezett</value>
   </data>
-  <data name="Settings_LocaleAndRegion.Text" xml:space="preserve">
-    <value>Nyelv és régió</value>
+  <data name="Settings_General.Text" xml:space="preserve">
+    <value>Általános</value>
   </data>
-  <data name="Settings_Language.Text" xml:space="preserve">
+  <data name="Settings_Language.Header" xml:space="preserve">
     <value>Nyelv</value>
   </data>
-  <data name="Settings_Market.Text" xml:space="preserve">
+  <data name="Settings_Market.Header" xml:space="preserve">
     <value>Áruház (Régió)</value>
   </data>
   <data name="Settings_RelaunchInfoBar.Title" xml:space="preserve">
@@ -177,14 +174,128 @@
   <data name="Settings_RelaunchButton.Content" xml:space="preserve">
     <value>Újraindítás</value>
   </data>
-  <data name="Settings_Architecture.Text" xml:space="preserve">
+  <data name="Settings_AutoUpdate.Text" xml:space="preserve">
+    <value>Automatikus frissítések</value>
+  </data>
+  <data name="Settings_AutoUpdateDescription.Text" xml:space="preserve">
+    <value>A Raven ellenőrzi az áruházbeli alkalmazások frissítéseit, és a háttérben telepíti azokat, akkor is, ha a Raven be van zárva. A megnyitott alkalmazások a következő indításkor frissülnek.</value>
+  </data>
+  <data name="Settings_AutoUpdateToggle.Header" xml:space="preserve">
+    <value>Alkalmazások automatikus frissítése</value>
+  </data>
+  <data name="Settings_AutoUpdateInterval.Header" xml:space="preserve">
+    <value>Frissítések ellenőrzése</value>
+  </data>
+  <data name="Settings_AutoUpdateSkipMetered.Content" xml:space="preserve">
+    <value>Kihagyás forgalomkorlátos kapcsolaton</value>
+  </data>
+  <data name="Settings_AutoUpdateSkipBatterySaver.Content" xml:space="preserve">
+    <value>Kihagyás, amíg az akkumulátorkímélő mód be van kapcsolva</value>
+  </data>
+  <data name="Settings_AutoUpdateDeleteAfterUpdate.Content" xml:space="preserve">
+    <value>Letöltött fájlok törlése frissítés után</value>
+  </data>
+  <data name="Settings_AutoUpdateDeleteAfterUpdate.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Kapcsold ki, ha meg szeretnéd tartani a frissítési csomagokat a letöltések mappában.</value>
+  </data>
+  <data name="Settings_AutoUpdateAppsHeader" xml:space="preserve">
+    <value>Frissítendő alkalmazások ({0} / {1})</value>
+  </data>
+  <data name="Settings_AutoUpdateAppsSearch.PlaceholderText" xml:space="preserve">
+    <value>Alkalmazások keresése</value>
+  </data>
+  <data name="Settings_AutoUpdateHistory.Header" xml:space="preserve">
+    <value>Legutóbbi futások</value>
+  </data>
+  <data name="Settings_AutoUpdateNeverRun" xml:space="preserve">
+    <value>Még nem futott</value>
+  </data>
+  <data name="Settings_AutoUpdateLastRun" xml:space="preserve">
+    <value>Legutóbbi futás {0}: {1}</value>
+  </data>
+  <data name="Settings_AutoUpdateErrorInfoBar.Title" xml:space="preserve">
+    <value>Automatikus frissítések</value>
+  </data>
+  <data name="Settings_AutoUpdateSaveFailed" xml:space="preserve">
+    <value>Nem sikerült menteni az automatikus frissítési beállításokat. A részleteket lásd a naplóban.</value>
+  </data>
+  <data name="Settings_Notifications.Text" xml:space="preserve">
+    <value>Értesítések</value>
+  </data>
+  <data name="Settings_NotificationsDescription.Text" xml:space="preserve">
+    <value>Válassza ki, mikor jelenítsen meg a Raven Windows-értesítést. Az automatikus frissítések értesítései csak akkor jelennek meg, ha a Raven ablaka be van zárva.</value>
+  </data>
+  <data name="Settings_NotifyAppInstalls.Header" xml:space="preserve">
+    <value>Alkalmazástelepítések</value>
+  </data>
+  <data name="Settings_NotifyAutomaticUpdates.Header" xml:space="preserve">
+    <value>Automatikus frissítések</value>
+  </data>
+  <data name="Settings_Proxy.Text" xml:space="preserve">
+    <value>Proxy</value>
+  </data>
+  <data name="Settings_ProxyDescription.Text" xml:space="preserve">
+    <value>Az áruházbeli lekérdezések, a letöltések és a frissítéskeresés ezen a proxyn keresztül történik.</value>
+  </data>
+  <data name="Settings_ProxyMode_System" xml:space="preserve">
+    <value>Rendszerproxy használata</value>
+  </data>
+  <data name="Settings_ProxyMode_None" xml:space="preserve">
+    <value>Nincs proxy</value>
+  </data>
+  <data name="Settings_ProxyMode_Custom" xml:space="preserve">
+    <value>Egyéni proxy</value>
+  </data>
+  <data name="Settings_ProxyType.Header" xml:space="preserve">
+    <value>Típus</value>
+  </data>
+  <data name="Settings_ProxyHost.Header" xml:space="preserve">
+    <value>Gazdagép</value>
+  </data>
+  <data name="Settings_ProxyHost.PlaceholderText" xml:space="preserve">
+    <value>127.0.0.1</value>
+  </data>
+  <data name="Settings_ProxyPort.Header" xml:space="preserve">
+    <value>Port</value>
+  </data>
+  <data name="Settings_ProxyUsername.Header" xml:space="preserve">
+    <value>Felhasználónév (nem kötelező)</value>
+  </data>
+  <data name="Settings_ProxyPassword.Header" xml:space="preserve">
+    <value>Jelszó (nem kötelező)</value>
+  </data>
+  <data name="Settings_ProxySaveButton.Content" xml:space="preserve">
+    <value>Mentés</value>
+  </data>
+  <data name="Settings_ProxyErrorInfoBar.Title" xml:space="preserve">
+    <value>A proxy nincs mentve</value>
+  </data>
+  <data name="Settings_ProxyInvalidUrl" xml:space="preserve">
+    <value>Adja meg a proxy gazdagépét és portját, például 127.0.0.1 és 8080.</value>
+  </data>
+  <data name="Settings_ProxySaveFailed" xml:space="preserve">
+    <value>A Raven nem tudta menteni a proxybeállításokat.</value>
+  </data>
+  <data name="Settings_Architecture.Header" xml:space="preserve">
     <value>Architektúra</value>
   </data>
-  <data name="Settings_ArchitectureDescription.Text" xml:space="preserve">
-    <value>Válassza ki a rendszer architektúráját</value>
+  <data name="Settings_StoreRing.Header" xml:space="preserve">
+    <value>Kiadási csatorna</value>
   </data>
-  <data name="Settings_Reset.Text" xml:space="preserve">
-    <value>Visszaállítás</value>
+  <data name="Settings_StoreRing_Retail" xml:space="preserve">
+    <value>Retail</value>
+  </data>
+  <data name="Settings_StoreRing_ReleasePreview" xml:space="preserve">
+    <value>Kiadás előtti verzió (Release Preview)</value>
+  </data>
+  <data name="Settings_StoreRing_Slow" xml:space="preserve">
+    <value>Lassú (Beta)</value>
+  </data>
+  <data name="Settings_StoreRing_Fast" xml:space="preserve">
+    <value>Gyors (Dev)</value>
+  </data>
+  <data name="Settings_Troubleshooting.Text" xml:space="preserve">
+    <value>Hibaelhárítás</value>
   </data>
   <data name="Settings_ResetDescription.Text" xml:space="preserve">
     <value>Raven visszaállítása az alapértelmezett beállításokra.</value>
@@ -196,13 +307,28 @@
     <value>Visszaállítja az alkalmazás adatait?</value>
   </data>
   <data name="Settings_ResetDialogContent" xml:space="preserve">
-    <value>Ezzel eltávolítja az összes letöltött fájlt és a gyorsítótárazott letöltési adatot, és visszaállítja az alapértelmezett nyelvet, régiót és architektúrát. Az alkalmazás automatikusan újraindul. Ez a művelet nem vonható vissza.</value>
+    <value>Ezzel eltávolítja az összes letöltött fájlt és a gyorsítótárazott letöltési adatot, és visszaállítja az alapértelmezett nyelvet, régiót, architektúrát és proxyt. Az alkalmazás automatikusan újraindul. Ez a művelet nem vonható vissza.</value>
   </data>
   <data name="Settings_ResetDialogPrimary" xml:space="preserve">
     <value>Visszaállítás</value>
   </data>
   <data name="Settings_ResetDialogCancel" xml:space="preserve">
     <value>Mégse</value>
+  </data>
+  <data name="Settings_ResetPartialFailedContent" xml:space="preserve">
+    <value>Az alkalmazás egyes adatai vagy beállításai visszaálltak, de az alaphelyzetbe állítás nem fejeződött be. Ellenőrizze a jelenlegi beállításokat, majd próbálja újra.</value>
+  </data>
+  <data name="Settings_ResetRestartFailedContent" xml:space="preserve">
+    <value>Az alkalmazás adatai és beállításai visszaálltak, de a Raven nem tudott újraindulni. Zárja be, majd nyissa meg újra a Ravent.</value>
+  </data>
+  <data name="Settings_ResetErrorTitle" xml:space="preserve">
+    <value>Nem sikerült visszaállítani az alkalmazás adatait</value>
+  </data>
+  <data name="Settings_ResetBusyContent" xml:space="preserve">
+    <value>Letöltések, telepítések vagy frissítések még folyamatban vannak. Várja meg, amíg befejeződnek, vagy szakítsa meg őket, majd próbálja újra.</value>
+  </data>
+  <data name="Settings_ResetFailedContent" xml:space="preserve">
+    <value>Néhány letöltési adatot nem sikerült eltávolítani. Zárja be a letöltött fájlokat használó alkalmazásokat, majd próbálja újra. A beállítások nem változtak.</value>
   </data>
   <data name="Settings_About.Text" xml:space="preserve">
     <value>Raven névjegye</value>
@@ -219,17 +345,11 @@
   <data name="SettingsPage_LicenseLink.Content" xml:space="preserve">
     <value>Licenc</value>
   </data>
-  <data name="Settings_DiagnosticsLogs.Text" xml:space="preserve">
-    <value>Diagnosztikai naplók</value>
-  </data>
   <data name="Settings_DiagnosticsLogsDescription.Text" xml:space="preserve">
     <value>Nyissa meg a naplókat tartalmazó mappát a hibakereséshez.</value>
   </data>
   <data name="Settings_DiagnosticsLogsButton.Content" xml:space="preserve">
-    <value>Nyissa meg a naplók mappát</value>
-  </data>
-  <data name="Settings_AppUpdates.Text" xml:space="preserve">
-    <value>Alkalmazásfrissítések</value>
+    <value>Naplók megnyitása</value>
   </data>
   <data name="Settings_AppUpdatesButton.Content" xml:space="preserve">
     <value>Ellenőrizze a frissítéseket</value>
@@ -270,7 +390,7 @@
   <data name="Settings_UpdaterCheckCanceledContent" xml:space="preserve">
     <value>Az ellenőrzés megszakítva. Próbálja meg újra bármikor.</value>
   </data>
-  <data name="Settings_UpdaterStartupCheckbox" xml:space="preserve">
+  <data name="Settings_CheckOnStartup.Content" xml:space="preserve">
     <value>Indításkor ellenőrizze a frissítéseket</value>
   </data>
   <data name="Settings_UpdaterProgressPercent" xml:space="preserve">
@@ -378,9 +498,6 @@
   <data name="AdvancedSearch_Placeholder_Pfn" xml:space="preserve">
     <value>Például: Microsoft.WindowsTerminal_8wekyb3d8bbwe</value>
   </data>
-  <data name="AdvancedSearch_Placeholder_Default" xml:space="preserve">
-    <value>Adjon meg egy értéket a kereséshez</value>
-  </data>
   <data name="AdvancedSearch_Error_EmptyQuery" xml:space="preserve">
     <value>Kérjük, adjon meg egy értéket a kereséshez.</value>
   </data>
@@ -396,11 +513,11 @@
   <data name="AppPage_Loading.Text" xml:space="preserve">
     <value>Betöltés</value>
   </data>
+  <data name="AppPage_EnableAutoUpdate.Text" xml:space="preserve">
+    <value>Automatikus frissítés</value>
+  </data>
   <data name="AppPage_BypassFilters.Text" xml:space="preserve">
     <value>Megkerülő szűrők</value>
-  </data>
-  <data name="AppPage_CheckUpdates.Text" xml:space="preserve">
-    <value>Frissítések ellenőrzése</value>
   </data>
   <data name="AppPage_Screenshots.Text" xml:space="preserve">
     <value>Képernyőképek</value>
@@ -425,18 +542,6 @@
   </data>
   <data name="AppPage_Error_LoadMessage" xml:space="preserve">
     <value>Nem sikerült betölteni az alkalmazás részleteit: {0}</value>
-  </data>
-  <data name="AppPage_Error_CheckUpdatesTitle" xml:space="preserve">
-    <value>Frissítések ellenőrzése</value>
-  </data>
-  <data name="AppPage_Error_VersionCheckMsg" xml:space="preserve">
-    <value>Nem sikerült lekérni a legújabb verziót. Lehet, hogy az alkalmazás nem elérhető, vagy az ellenőrzés sikertelen volt.</value>
-  </data>
-  <data name="AppPage_Error_UpdateCheckFailed" xml:space="preserve">
-    <value>Frissítések ellenőrzése sikertelen: {0}</value>
-  </data>
-  <data name="AppPage_Error_OperationCanceled" xml:space="preserve">
-    <value>A művelet megszakítva.</value>
   </data>
   <data name="AppPage_Error_NotSupportedTitle" xml:space="preserve">
     <value>Alkalmazás nem támogatott</value>
@@ -479,9 +584,6 @@
   </data>
   <data name="AppPage_Error_UnsupportedTypeMsg" xml:space="preserve">
     <value>Ez az alkalmazás olyan telepítő típust használ, amelyet a Raven még nem támogat.</value>
-  </data>
-  <data name="AppPage_Error_FailedToInstall" xml:space="preserve">
-    <value>Sikertelen telepítés.</value>
   </data>
   <data name="AppPage_Error_UnableToOpenTitle" xml:space="preserve">
     <value>Az alkalmazás megnyitása nem sikerült</value>
@@ -573,17 +675,11 @@
   <data name="Download_Status_Stalled" xml:space="preserve">
     <value>Hiba: A letöltés megakadt, és a megengedett újrapróbálkozások száma véget ért.</value>
   </data>
-  <data name="Download_Status_FailedRetries" xml:space="preserve">
-    <value>Hiba: A letöltés sikertelen volt a próbálkozások után.</value>
-  </data>
-  <data name="Download_Status_Canceled" xml:space="preserve">
-    <value>Letöltés megszakítva.</value>
-  </data>
-  <data name="Download_Status_Completed" xml:space="preserve">
-    <value>Letöltés befejeződött.</value>
-  </data>
   <data name="Download_Status_MissingPackage" xml:space="preserve">
     <value>A telepítés sikertelen: a fő csomag hiányzik.</value>
+  </data>
+  <data name="Download_Status_HashMismatch" xml:space="preserve">
+    <value>A letöltés sikertelen: a fájl nem egyezik a közzétett ellenőrzőösszeggel.</value>
   </data>
   <data name="Install_Error_ConflictingVersion" xml:space="preserve">
     <value>Egy újabb vagy ugyanaz a verzió már telepítve van.</value>
@@ -660,15 +756,6 @@
   <data name="Download_Status_Fetching" xml:space="preserve">
     <value>Letöltési URL-ek lekérése</value>
   </data>
-  <data name="Download_Status_Downloading" xml:space="preserve">
-    <value>Letöltés</value>
-  </data>
-  <data name="Download_Status_Installing" xml:space="preserve">
-    <value>Telepítés</value>
-  </data>
-  <data name="Download_Status_Cancelling" xml:space="preserve">
-    <value>Megszakítás</value>
-  </data>
   <data name="InstallationsPage_Header.Text" xml:space="preserve">
     <value>Telepítési csomag</value>
   </data>
@@ -678,10 +765,7 @@
   <data name="InstallationsPage_FileText.PlaceholderText" xml:space="preserve">
     <value>Nincs fájl kiválasztva</value>
   </data>
-  <data name="InstallationsPage_InstallBtn.Content" xml:space="preserve">
-    <value>Telepítés</value>
-  </data>
-  <data name="InstallationsPage_InstallLabel" xml:space="preserve">
+  <data name="InstallationsPage_InstallLabel.Text" xml:space="preserve">
     <value>Telepítés</value>
   </data>
   <data name="InstallationsPage_DropZone.Text" xml:space="preserve">
@@ -919,7 +1003,7 @@ A Windows beállításokban a Fejlesztői mód bekapcsolásával engedélyezheti
   <data name="InstallationsPage_ClearDepsBtn.ToolTipService.ToolTip" xml:space="preserve">
     <value>A kiválasztott függőségek törlése</value>
   </data>
-  <data name="Updates_FailedBanner_Title.Text" xml:space="preserve">
+  <data name="Updates_FailedBanner_Title.Title" xml:space="preserve">
     <value>Néhány frissítés sikertelen volt</value>
   </data>
   <data name="Install_Error_AppInUse" xml:space="preserve">
@@ -936,5 +1020,278 @@ A Windows beállításokban a Fejlesztői mód bekapcsolásával engedélyezheti
   </data>
   <data name="Install_Error_DeferredInstallDescription" xml:space="preserve">
     <value>The application is currently running. We will securely prepare the update now, and it will be applied automatically the next time the app is closed or restarted.</value>
+  </data>
+  <data name="Network_Offline.Title" xml:space="preserve">
+    <value>Nincs internetkapcsolat</value>
+  </data>
+  <data name="Network_Offline.Subtitle" xml:space="preserve">
+    <value>Ellenőrizze a hálózati beállításokat, majd próbálja újra.</value>
+  </data>
+  <data name="Install_Error_DependencyProvidedButNotUsed" xml:space="preserve">
+    <value>A megadott függőségek közül egyre vagy többre nincs szüksége a fő csomagnak. Próbálja meg csak a fő csomagot telepíteni.</value>
+  </data>
+  <data name="Install_Btn_InstallDependenciesSeparately" xml:space="preserve">
+    <value>Függőségek külön telepítése</value>
+  </data>
+  <data name="AppPage_InstallDependenciesSeparately.Text" xml:space="preserve">
+    <value>Külön telepítés</value>
+  </data>
+  <data name="InstallationsPage_InstallDependenciesSeparately.Content" xml:space="preserve">
+    <value>Függőségek külön telepítése</value>
+  </data>
+  <data name="Status_PendingRestart" xml:space="preserve">
+    <value>Újraindításra vár</value>
+  </data>
+  <data name="Shell_SearchBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Keresés a Microsoft Store-ban</value>
+  </data>
+  <data name="CardView_FilterToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Szűrők megjelenítése</value>
+  </data>
+  <data name="CardView_FilterCategory.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Kategória</value>
+  </data>
+  <data name="CardView_FilterSort.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Rendezési sorrend</value>
+  </data>
+  <data name="DownloadsPage_CancelBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Letöltés megszakítása</value>
+  </data>
+  <data name="DownloadsPage_MoreOptionsBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>További lehetőségek</value>
+  </data>
+  <data name="UpdatesPage_CancelBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Frissítés megszakítása</value>
+  </data>
+  <data name="UpdatesPage_StopCheck.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Frissítések keresésének leállítása</value>
+  </data>
+  <data name="UpdatesPage_ClearFailures.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Összes sikertelen frissítés elvetése</value>
+  </data>
+  <data name="UpdatesPage_DismissFailure.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Sikertelen frissítés elvetése</value>
+  </data>
+  <data name="AdvancedSearch_TypeSelector.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Keresés típusa</value>
+  </data>
+  <data name="AdvancedSearch_Query.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Lekérdezés</value>
+  </data>
+  <data name="AdvancedSearch_Action.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Keresés</value>
+  </data>
+  <data name="AdvancedSearch_ErrorInfo.Title" xml:space="preserve">
+    <value>Sikertelen keresés</value>
+  </data>
+  <data name="InstallationsPage_MoreOptionsBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>További telepítési beállítások</value>
+  </data>
+  <data name="InstallationsPage_ClearBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Csomag törlése</value>
+  </data>
+  <data name="InstallationsPage_ClearFolderBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Mappa törlése</value>
+  </data>
+  <data name="InstallationsPage_ClearDepsBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Függőségek törlése</value>
+  </data>
+  <data name="InstallationsPage_InstallBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Telepítés</value>
+  </data>
+  <data name="InstallationsPage_DropZoneButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Válasszon vagy húzzon ide egy csomagot</value>
+  </data>
+  <data name="AppPage_ShareBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Alkalmazás megosztása</value>
+  </data>
+  <data name="AppPage_MoreOptionsBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>További alkalmazásbeállítások</value>
+  </data>
+  <data name="AppPage_StopBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Letöltés leállítása</value>
+  </data>
+  <data name="AppPage_ScreenshotsPrev.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Előző képernyőképek</value>
+  </data>
+  <data name="AppPage_ScreenshotsNext.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Következő képernyőképek</value>
+  </data>
+  <data name="AppPage_LightboxClose.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Képernyőkép bezárása</value>
+  </data>
+  <data name="AppPage_LightboxPrev.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Előző képernyőkép</value>
+  </data>
+  <data name="AppPage_LightboxNext.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Következő képernyőkép</value>
+  </data>
+  <data name="AppPage_ScreenshotThumbnail.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Képernyőkép megnyitása</value>
+  </data>
+  <data name="Settings_UpdaterWinGetContent" xml:space="preserve">
+    <value>Ezt a telepítést a WinGet kezeli. A Raven frissítéséhez használja a winget upgrade parancsot, hogy a WinGet nyilvántartott verziója naprakész maradjon.</value>
+  </data>
+  <data name="Settings_UpdaterPreviousFailure" xml:space="preserve">
+    <value>A Raven előző frissítése sikertelen volt. A Raven megpróbálta visszaállítani az előző verziót. A részleteket a frissítő naplója tartalmazza; hiányos visszaállítás esetén a biztonsági másolatok megmaradnak.</value>
+  </data>
+  <data name="AppPage_Error_DownloadFailedTitle" xml:space="preserve">
+    <value>A letöltés sikertelen</value>
+  </data>
+  <data name="Updates_CheckWarning" xml:space="preserve">
+    <value>{0} alkalmazás frissítéseit nem sikerült ellenőrizni</value>
+  </data>
+  <data name="UpdatesPage_RetryCheck.Content" xml:space="preserve">
+    <value>Újra</value>
+  </data>
+  <data name="UpdatesPage_CheckError.Text" xml:space="preserve">
+    <value>Nem sikerült ellenőrizni a frissítéseket. Próbálja újra.</value>
+  </data>
+  <data name="Settings_UpdaterUnsupportedLocationContent" xml:space="preserve">
+    <value>Ez a telepítési hely nem támogatja az automatikus frissítést (hivatkozott mappa vagy átnevezett programfájl). Töltse le a legújabb kiadást, és frissítsen kézzel.</value>
+  </data>
+  <data name="Settings_UpdaterReleasePage.Content" xml:space="preserve">
+    <value>Kiadási oldal megnyitása</value>
+  </data>
+  <data name="Settings_RestartErrorTitle" xml:space="preserve">
+    <value>Nem sikerült újraindítani</value>
+  </data>
+  <data name="Settings_RestartFailedContent" xml:space="preserve">
+    <value>A Raven nem tudott automatikusan újraindulni. A módosítások alkalmazásához zárja be, majd nyissa meg újra a Ravent.</value>
+  </data>
+  <data name="AppPage_Version_SelectMenu.Text" xml:space="preserve">
+    <value>Verzió kiválasztása</value>
+  </data>
+  <data name="AppPage_Version_DialogTitle" xml:space="preserve">
+    <value>{0} verziójának kiválasztása</value>
+  </data>
+  <data name="AppPage_Version_Subtitle" xml:space="preserve">
+    <value>Válasszon verziót a következő telepítéshez vagy letöltéshez.</value>
+  </data>
+  <data name="AppPage_Version_Footnote" xml:space="preserve">
+    <value>Csak az Áruházban jelenleg elérhető verziók láthatók. A választás az oldal elhagyásakor visszaáll.</value>
+  </data>
+  <data name="AppPage_Version_Select" xml:space="preserve">
+    <value>Verzió használata</value>
+  </data>
+  <data name="AppPage_Version_Cancel" xml:space="preserve">
+    <value>Mégse</value>
+  </data>
+  <data name="AppPage_Version_Latest" xml:space="preserve">
+    <value>Legújabb</value>
+  </data>
+  <data name="AppPage_Version_Native" xml:space="preserve">
+    <value>Natív</value>
+  </data>
+  <data name="AppPage_Version_Compatible" xml:space="preserve">
+    <value>Kompatibilis</value>
+  </data>
+  <data name="AppPage_Version_Universal" xml:space="preserve">
+    <value>Univerzális</value>
+  </data>
+  <data name="AppPage_Version_SummaryFormat" xml:space="preserve">
+    <value>Kiválasztott verzió: {0}</value>
+  </data>
+  <data name="AppPage_Version_Change.Content" xml:space="preserve">
+    <value>Módosítás</value>
+  </data>
+  <data name="AppPage_Version_UseLatest.Content" xml:space="preserve">
+    <value>Legújabb használata</value>
+  </data>
+  <data name="AppPage_Version_Unavailable" xml:space="preserve">
+    <value>A kiválasztott verzió már nem érhető el az Áruházban. Válasszon másik verziót, vagy használja a legújabbat.</value>
+  </data>
+  <data name="AppPage_Version_ListName" xml:space="preserve">
+    <value>Elérhető verziók</value>
+  </data>
+  <data name="Install_NotificationTitle" xml:space="preserve">
+    <value>Alkalmazás telepítve</value>
+  </data>
+  <data name="AutoUpdate_NotificationUpdatedTitle" xml:space="preserve">
+    <value>Alkalmazások frissítve</value>
+  </data>
+  <data name="AutoUpdate_NotificationFailedTitle" xml:space="preserve">
+    <value>Néhány alkalmazás frissítése sikertelen volt</value>
+  </data>
+  <data name="AutoUpdate_UpdatedApps" xml:space="preserve">
+    <value>Frissítve: {0}</value>
+  </data>
+  <data name="AutoUpdate_FailedApps" xml:space="preserve">
+    <value>Nem sikerült frissíteni: {0}</value>
+  </data>
+  <data name="AutoUpdate_MoreNames" xml:space="preserve">
+    <value>{0} és még {1}</value>
+  </data>
+  <data name="AutoUpdate_ResultUpToDate" xml:space="preserve">
+    <value>Minden naprakész volt</value>
+  </data>
+  <data name="AutoUpdate_CancelledApps" xml:space="preserve">
+    <value>Megszakítva: {0}</value>
+  </data>
+  <data name="AutoUpdate_ResultCancelledCount" xml:space="preserve">
+    <value>{0} megszakítva</value>
+  </data>
+  <data name="AutoUpdate_ResultUpdated" xml:space="preserve">
+    <value>{0} frissítve, {1} sikertelen</value>
+  </data>
+  <data name="AutoUpdate_ResultSkippedMeteredConnection" xml:space="preserve">
+    <value>Kihagyva forgalomkorlátos kapcsolaton</value>
+  </data>
+  <data name="AutoUpdate_ResultSkippedBatterySaver" xml:space="preserve">
+    <value>Kihagyva, mert az akkumulátorkímélő mód be volt kapcsolva</value>
+  </data>
+  <data name="AutoUpdate_ResultCheckFailed" xml:space="preserve">
+    <value>A frissítések ellenőrzése nem sikerült</value>
+  </data>
+  <data name="AutoUpdate_ResultCancelled" xml:space="preserve">
+    <value>Leállítva a befejezés előtt</value>
+  </data>
+  <data name="AutoUpdate_ResultNotChecked" xml:space="preserve">
+    <value>{0} alkalmazást nem sikerült ellenőrizni</value>
+  </data>
+  <data name="AutoUpdate_IntervalMonthly" xml:space="preserve">
+    <value>Havonta</value>
+  </data>
+  <data name="AutoUpdate_IntervalTwelveHours" xml:space="preserve">
+    <value>12 óránként</value>
+  </data>
+  <data name="AutoUpdate_IntervalDaily" xml:space="preserve">
+    <value>Naponta</value>
+  </data>
+  <data name="AutoUpdate_IntervalWeekly" xml:space="preserve">
+    <value>Hetente</value>
+  </data>
+  <data name="Settings_PreferenceSaveFailed" xml:space="preserve">
+    <value>A beállítás mentése nem sikerült. Továbbra is a korábbi beállítás érvényes. Próbálja újra.</value>
+  </data>
+  <data name="Handover_Waiting" xml:space="preserve">
+    <value>Háttérfrissítés befejezése</value>
+  </data>
+  <data name="BackgroundWork_CloseTitle" xml:space="preserve">
+    <value>A letöltések még folyamatban vannak</value>
+  </data>
+  <data name="BackgroundWork_CloseContent" xml:space="preserve">
+    <value>A Raven a háttérben folytathatja a letöltést és a frissítést, majd bezárul, ha végzett.</value>
+  </data>
+  <data name="BackgroundWork_KeepRunning" xml:space="preserve">
+    <value>Futtatás folytatása a háttérben</value>
+  </data>
+  <data name="BackgroundWork_CancelAndExit" xml:space="preserve">
+    <value>Összes megszakítása és kilépés</value>
+  </data>
+  <data name="BackgroundWork_BackToRaven" xml:space="preserve">
+    <value>Vissza a Ravenhez</value>
+  </data>
+  <data name="BackgroundWork_StopTitle" xml:space="preserve">
+    <value>Megszakítja a futó letöltéseket?</value>
+  </data>
+  <data name="BackgroundWork_StopContent" xml:space="preserve">
+    <value>A futó letöltések és frissítések megszakadnak. A félbemaradt letöltések legközelebb folytatódnak.</value>
+  </data>
+  <data name="BackgroundWork_Continue" xml:space="preserve">
+    <value>Folytatás</value>
+  </data>
+  <data name="BackgroundWork_Back" xml:space="preserve">
+    <value>Vissza</value>
   </data>
 </root>

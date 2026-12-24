@@ -96,7 +96,6 @@ public static class NativeFilePicker
     {
         // COMDLG_FILTERSPEC is two LPWStr pointers — marshal as an array of IntPtr pairs.
         var nativeFilters = new COMDLG_FILTERSPEC[filters.Length];
-        var pins = new GCHandle[filters.Length * 2];
         try
         {
             for (var i = 0; i < filters.Length; i++)
