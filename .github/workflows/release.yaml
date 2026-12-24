@@ -219,7 +219,7 @@ jobs:
           $certBytes = $cert.Export([System.Security.Cryptography.X509Certificates.X509ContentType]::Cert)
           [System.IO.File]::WriteAllBytes("RavenCert.cer", $certBytes)
           # Trust only the public certificate for validation on this disposable CI runner.
-          Import-Certificate -FilePath "RavenCert.cer" -CertStoreLocation Cert:\CurrentUser\Root | Out-Null
+          Import-Certificate -FilePath "RavenCert.cer" -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
 
           foreach ($dir in @('./publish_output', './publish_output_full')) {
             foreach ($name in @('Raven.exe', 'Raven.Updater.exe')) {
