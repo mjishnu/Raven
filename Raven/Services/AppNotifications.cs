@@ -5,8 +5,8 @@ using Microsoft.Windows.AppNotifications.Builder;
 namespace Raven.Services;
 
 /// <summary>
-/// Windows App SDK app notifications. They fail when Raven is elevated, or self-contained without the
-/// Singleton package; failures are logged and ignored.
+/// Windows App SDK app notifications. They are unavailable when Raven is
+/// elevated; failures are logged and ignored.
 /// </summary>
 public sealed class AppNotifications(ILogger<AppNotifications> logger)
 {
@@ -26,7 +26,7 @@ public sealed class AppNotifications(ILogger<AppNotifications> logger)
         {
             if (!AppNotificationManager.IsSupported())
             {
-                logger.LogInformation("App notifications aren't supported here; clicks on them won't be handled");
+                logger.LogInformation("App notifications are off because Raven is running as administrator; clicks on them won't be handled");
                 return;
             }
 
@@ -89,7 +89,7 @@ public sealed class AppNotifications(ILogger<AppNotifications> logger)
         {
             if (!AppNotificationManager.IsSupported())
             {
-                logger.LogInformation("App notifications aren't supported here; not showing the notification");
+                logger.LogInformation("App notifications are off because Raven is running as administrator; not showing the notification");
                 return;
             }
 
