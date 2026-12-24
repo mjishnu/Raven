@@ -123,7 +123,7 @@
   <data name="Shell_Main.Content" xml:space="preserve">
     <value>Ana sayfa</value>
   </data>
-  <data name="Shell_Advanced_Search.Content" xml:space="preserve">
+  <data name="Shell_AdvancedSearch.Content" xml:space="preserve">
     <value>Gelişmiş arama</value>
   </data>
   <data name="Shell_Install.Content" xml:space="preserve">
@@ -135,13 +135,10 @@
   <data name="Shell_Downloads.Content" xml:space="preserve">
     <value>İndirilenler</value>
   </data>
-  <data name="Shell_App.Content" xml:space="preserve">
-    <value>Uygulamalar</value>
-  </data>
   <data name="Shell_SearchBox.PlaceholderText" xml:space="preserve">
     <value>Ara</value>
   </data>
-  <data name="Shell_AppTitleBarText.Text" xml:space="preserve">
+  <data name="Shell_AppTitleBar.Title" xml:space="preserve">
     <value>Raven</value>
   </data>
   <data name="Settings_Title.Text" xml:space="preserve">
@@ -159,13 +156,13 @@
   <data name="Settings_Theme_Default.Content" xml:space="preserve">
     <value>Sistem varsayılanı</value>
   </data>
-  <data name="Settings_LocaleAndRegion.Text" xml:space="preserve">
-    <value>Dil &amp; bölge</value>
+  <data name="Settings_General.Text" xml:space="preserve">
+    <value>Genel</value>
   </data>
-  <data name="Settings_Language.Text" xml:space="preserve">
+  <data name="Settings_Language.Header" xml:space="preserve">
     <value>Dil</value>
   </data>
-  <data name="Settings_Market.Text" xml:space="preserve">
+  <data name="Settings_Market.Header" xml:space="preserve">
     <value>Pazar (Bölge)</value>
   </data>
   <data name="Settings_RelaunchInfoBar.Title" xml:space="preserve">
@@ -177,14 +174,128 @@
   <data name="Settings_RelaunchButton.Content" xml:space="preserve">
     <value>Yeniden başlat</value>
   </data>
-  <data name="Settings_Architecture.Text" xml:space="preserve">
+  <data name="Settings_AutoUpdate.Text" xml:space="preserve">
+    <value>Otomatik güncelleştirmeler</value>
+  </data>
+  <data name="Settings_AutoUpdateDescription.Text" xml:space="preserve">
+    <value>Raven, kapalıyken bile Store uygulaması güncelleştirmelerini denetler ve arka planda yükler. Açık olan uygulamalar bir sonraki başlatılışlarında güncelleştirilir.</value>
+  </data>
+  <data name="Settings_AutoUpdateToggle.Header" xml:space="preserve">
+    <value>Uygulamaları otomatik olarak güncelleştir</value>
+  </data>
+  <data name="Settings_AutoUpdateInterval.Header" xml:space="preserve">
+    <value>Güncelleştirmeleri denetle</value>
+  </data>
+  <data name="Settings_AutoUpdateSkipMetered.Content" xml:space="preserve">
+    <value>Tarifeli bağlantılarda atla</value>
+  </data>
+  <data name="Settings_AutoUpdateSkipBatterySaver.Content" xml:space="preserve">
+    <value>Pil tasarrufu açıkken atla</value>
+  </data>
+  <data name="Settings_AutoUpdateDeleteAfterUpdate.Content" xml:space="preserve">
+    <value>Güncelleştirmeden sonra indirilen dosyaları sil</value>
+  </data>
+  <data name="Settings_AutoUpdateDeleteAfterUpdate.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Güncelleştirme paketlerini indirilenler klasörünüzde tutmak için kapatın.</value>
+  </data>
+  <data name="Settings_AutoUpdateAppsHeader" xml:space="preserve">
+    <value>Güncelleştirilecek uygulamalar ({0}/{1})</value>
+  </data>
+  <data name="Settings_AutoUpdateAppsSearch.PlaceholderText" xml:space="preserve">
+    <value>Uygulama ara</value>
+  </data>
+  <data name="Settings_AutoUpdateHistory.Header" xml:space="preserve">
+    <value>Son çalıştırmalar</value>
+  </data>
+  <data name="Settings_AutoUpdateNeverRun" xml:space="preserve">
+    <value>Henüz çalıştırılmadı</value>
+  </data>
+  <data name="Settings_AutoUpdateLastRun" xml:space="preserve">
+    <value>Son çalıştırma {0}: {1}</value>
+  </data>
+  <data name="Settings_AutoUpdateErrorInfoBar.Title" xml:space="preserve">
+    <value>Otomatik güncelleştirmeler</value>
+  </data>
+  <data name="Settings_AutoUpdateSaveFailed" xml:space="preserve">
+    <value>Otomatik güncelleştirme ayarları kaydedilemedi. Ayrıntılar için günlüğe bakın.</value>
+  </data>
+  <data name="Settings_Notifications.Text" xml:space="preserve">
+    <value>Bildirimler</value>
+  </data>
+  <data name="Settings_NotificationsDescription.Text" xml:space="preserve">
+    <value>Raven'ın ne zaman Windows bildirimi göstereceğini seçin. Otomatik güncelleştirme bildirimleri yalnızca Raven penceresi kapalıyken görünür.</value>
+  </data>
+  <data name="Settings_NotifyAppInstalls.Header" xml:space="preserve">
+    <value>Uygulama yüklemeleri</value>
+  </data>
+  <data name="Settings_NotifyAutomaticUpdates.Header" xml:space="preserve">
+    <value>Otomatik güncelleştirmeler</value>
+  </data>
+  <data name="Settings_Proxy.Text" xml:space="preserve">
+    <value>Ara sunucu</value>
+  </data>
+  <data name="Settings_ProxyDescription.Text" xml:space="preserve">
+    <value>Store sorguları, indirmeler ve güncelleştirme denetimleri bu ara sunucu üzerinden yapılır.</value>
+  </data>
+  <data name="Settings_ProxyMode_System" xml:space="preserve">
+    <value>Sistem ara sunucusunu kullan</value>
+  </data>
+  <data name="Settings_ProxyMode_None" xml:space="preserve">
+    <value>Ara sunucu yok</value>
+  </data>
+  <data name="Settings_ProxyMode_Custom" xml:space="preserve">
+    <value>Özel ara sunucu</value>
+  </data>
+  <data name="Settings_ProxyType.Header" xml:space="preserve">
+    <value>Tür</value>
+  </data>
+  <data name="Settings_ProxyHost.Header" xml:space="preserve">
+    <value>Ana bilgisayar</value>
+  </data>
+  <data name="Settings_ProxyHost.PlaceholderText" xml:space="preserve">
+    <value>127.0.0.1</value>
+  </data>
+  <data name="Settings_ProxyPort.Header" xml:space="preserve">
+    <value>Bağlantı noktası</value>
+  </data>
+  <data name="Settings_ProxyUsername.Header" xml:space="preserve">
+    <value>Kullanıcı adı (isteğe bağlı)</value>
+  </data>
+  <data name="Settings_ProxyPassword.Header" xml:space="preserve">
+    <value>Parola (isteğe bağlı)</value>
+  </data>
+  <data name="Settings_ProxySaveButton.Content" xml:space="preserve">
+    <value>Kaydet</value>
+  </data>
+  <data name="Settings_ProxyErrorInfoBar.Title" xml:space="preserve">
+    <value>Ara sunucu kaydedilmedi</value>
+  </data>
+  <data name="Settings_ProxyInvalidUrl" xml:space="preserve">
+    <value>Ara sunucunun ana bilgisayarını ve bağlantı noktasını girin; örneğin 127.0.0.1 ve 8080.</value>
+  </data>
+  <data name="Settings_ProxySaveFailed" xml:space="preserve">
+    <value>Raven ara sunucu ayarlarını kaydedemedi.</value>
+  </data>
+  <data name="Settings_Architecture.Header" xml:space="preserve">
     <value>Mimari</value>
   </data>
-  <data name="Settings_ArchitectureDescription.Text" xml:space="preserve">
-    <value>Sisteminizin mimarisini seçin</value>
+  <data name="Settings_StoreRing.Header" xml:space="preserve">
+    <value>Yayın halkası</value>
   </data>
-  <data name="Settings_Reset.Text" xml:space="preserve">
-    <value>Sıfırla</value>
+  <data name="Settings_StoreRing_Retail" xml:space="preserve">
+    <value>Genel sürüm (Retail)</value>
+  </data>
+  <data name="Settings_StoreRing_ReleasePreview" xml:space="preserve">
+    <value>Yayın Önizlemesi (Release Preview)</value>
+  </data>
+  <data name="Settings_StoreRing_Slow" xml:space="preserve">
+    <value>Yavaş (Beta)</value>
+  </data>
+  <data name="Settings_StoreRing_Fast" xml:space="preserve">
+    <value>Hızlı (Dev)</value>
+  </data>
+  <data name="Settings_Troubleshooting.Text" xml:space="preserve">
+    <value>Sorun giderme</value>
   </data>
   <data name="Settings_ResetDescription.Text" xml:space="preserve">
     <value>Raven'ı varsayılan ayarlara sıfırlayın.</value>
@@ -196,13 +307,28 @@
     <value>Uygulama verileri sıfırlansın mı?</value>
   </data>
   <data name="Settings_ResetDialogContent" xml:space="preserve">
-    <value>Bu işlem indirilen tüm dosyaları ve önbelleğe alınmış indirme verilerini kaldırır; dil, bölge ve mimari ayarlarını varsayılana döndürür. Uygulama otomatik olarak yeniden başlatılacaktır. Bu işlem geri alınamaz.</value>
+    <value>Bu işlem indirilen tüm dosyaları ve önbelleğe alınmış indirme verilerini kaldırır; dil, bölge, mimari ve ara sunucu ayarlarını varsayılana döndürür. Uygulama otomatik olarak yeniden başlatılacaktır. Bu işlem geri alınamaz.</value>
   </data>
   <data name="Settings_ResetDialogPrimary" xml:space="preserve">
     <value>Sıfırla</value>
   </data>
   <data name="Settings_ResetDialogCancel" xml:space="preserve">
     <value>İptal</value>
+  </data>
+  <data name="Settings_ResetPartialFailedContent" xml:space="preserve">
+    <value>Bazı uygulama verileri veya tercihler sıfırlandı ancak sıfırlama tamamlanamadı. Geçerli ayarları gözden geçirip yeniden deneyin.</value>
+  </data>
+  <data name="Settings_ResetRestartFailedContent" xml:space="preserve">
+    <value>Uygulama verileri ve tercihler sıfırlandı ancak Raven yeniden başlatılamadı. Raven'ı el ile kapatıp yeniden açın.</value>
+  </data>
+  <data name="Settings_ResetErrorTitle" xml:space="preserve">
+    <value>Uygulama verileri sıfırlanamadı</value>
+  </data>
+  <data name="Settings_ResetBusyContent" xml:space="preserve">
+    <value>İndirmeler, yüklemeler veya güncelleştirmeler hâlâ sürüyor. Bitmelerini bekleyin veya iptal edin, ardından yeniden deneyin.</value>
+  </data>
+  <data name="Settings_ResetFailedContent" xml:space="preserve">
+    <value>Bazı indirme verileri kaldırılamadı. İndirilen dosyaları kullanan uygulamaları kapatıp yeniden deneyin. Ayarlarınız değiştirilmedi.</value>
   </data>
   <data name="Settings_About.Text" xml:space="preserve">
     <value>Bu uygulama hakkında</value>
@@ -219,17 +345,11 @@
   <data name="SettingsPage_LicenseLink.Content" xml:space="preserve">
     <value>Lisans</value>
   </data>
-  <data name="Settings_DiagnosticsLogs.Text" xml:space="preserve">
-    <value>Tanılama günlükleri</value>
-  </data>
   <data name="Settings_DiagnosticsLogsDescription.Text" xml:space="preserve">
     <value>Sorun gidermek için günlükler klasörünü açın.</value>
   </data>
   <data name="Settings_DiagnosticsLogsButton.Content" xml:space="preserve">
-    <value>Günlükler klasörünü aç</value>
-  </data>
-  <data name="Settings_AppUpdates.Text" xml:space="preserve">
-    <value>Uygulama güncelleştirmeleri</value>
+    <value>Günlükleri aç</value>
   </data>
   <data name="Settings_AppUpdatesButton.Content" xml:space="preserve">
     <value>Güncelleştirmeleri denetle</value>
@@ -270,7 +390,7 @@
   <data name="Settings_UpdaterCheckCanceledContent" xml:space="preserve">
     <value>Denetim iptal edildi. İstediğiniz zaman yeniden deneyebilirsiniz.</value>
   </data>
-  <data name="Settings_UpdaterStartupCheckbox" xml:space="preserve">
+  <data name="Settings_CheckOnStartup.Content" xml:space="preserve">
     <value>Başlangıçta güncelleştirmeleri denetle</value>
   </data>
   <data name="Settings_UpdaterProgressPercent" xml:space="preserve">
@@ -378,9 +498,6 @@
   <data name="AdvancedSearch_Placeholder_Pfn" xml:space="preserve">
     <value>ör. Microsoft.WindowsTerminal_8wekyb3d8bbwe</value>
   </data>
-  <data name="AdvancedSearch_Placeholder_Default" xml:space="preserve">
-    <value>Aramak için bir değer girin</value>
-  </data>
   <data name="AdvancedSearch_Error_EmptyQuery" xml:space="preserve">
     <value>Lütfen aramak için bir değer girin.</value>
   </data>
@@ -396,11 +513,11 @@
   <data name="AppPage_Loading.Text" xml:space="preserve">
     <value>Yükleniyor</value>
   </data>
+  <data name="AppPage_EnableAutoUpdate.Text" xml:space="preserve">
+    <value>Otomatik güncelleştir</value>
+  </data>
   <data name="AppPage_BypassFilters.Text" xml:space="preserve">
     <value>Filtreleri atla</value>
-  </data>
-  <data name="AppPage_CheckUpdates.Text" xml:space="preserve">
-    <value>Güncelleştirmeleri denetle</value>
   </data>
   <data name="AppPage_Screenshots.Text" xml:space="preserve">
     <value>Ekran görüntüleri</value>
@@ -425,18 +542,6 @@
   </data>
   <data name="AppPage_Error_LoadMessage" xml:space="preserve">
     <value>Uygulama ayrıntıları yüklenemedi: {0}</value>
-  </data>
-  <data name="AppPage_Error_CheckUpdatesTitle" xml:space="preserve">
-    <value>Güncelleştirmeleri denetle</value>
-  </data>
-  <data name="AppPage_Error_VersionCheckMsg" xml:space="preserve">
-    <value>En son sürüm alınamadı. Uygulama kullanılabilir olmayabilir veya denetim başarısız oldu.</value>
-  </data>
-  <data name="AppPage_Error_UpdateCheckFailed" xml:space="preserve">
-    <value>Güncelleştirmeler denetlenemedi: {0}</value>
-  </data>
-  <data name="AppPage_Error_OperationCanceled" xml:space="preserve">
-    <value>İşlem iptal edildi.</value>
   </data>
   <data name="AppPage_Error_NotSupportedTitle" xml:space="preserve">
     <value>Uygulama desteklenmiyor</value>
@@ -479,9 +584,6 @@
   </data>
   <data name="AppPage_Error_UnsupportedTypeMsg" xml:space="preserve">
     <value>Bu uygulama, Raven'ın henüz desteklemediği bir yükleyici türü kullanıyor.</value>
-  </data>
-  <data name="AppPage_Error_FailedToInstall" xml:space="preserve">
-    <value>Yüklenemedi.</value>
   </data>
   <data name="AppPage_Error_UnableToOpenTitle" xml:space="preserve">
     <value>Uygulama açılamıyor</value>
@@ -575,17 +677,11 @@ Yüklü sürüm: {0}</value>
   <data name="Download_Status_Stalled" xml:space="preserve">
     <value>Hata: İndirme durdu ve yeniden deneme hakları tükendi.</value>
   </data>
-  <data name="Download_Status_FailedRetries" xml:space="preserve">
-    <value>Hata: İndirme yeniden denemelerden sonra başarısız oldu.</value>
-  </data>
-  <data name="Download_Status_Canceled" xml:space="preserve">
-    <value>İndirme iptal edildi.</value>
-  </data>
-  <data name="Download_Status_Completed" xml:space="preserve">
-    <value>İndirme tamamlandı.</value>
-  </data>
   <data name="Download_Status_MissingPackage" xml:space="preserve">
     <value>Yükleme başarısız: ana paket eksik.</value>
+  </data>
+  <data name="Download_Status_HashMismatch" xml:space="preserve">
+    <value>İndirme başarısız: dosya, yayımlanan karma değeriyle eşleşmiyor.</value>
   </data>
   <data name="Install_Error_ConflictingVersion" xml:space="preserve">
     <value>Aynı veya daha yeni bir sürüm zaten yüklü.</value>
@@ -662,15 +758,6 @@ Yüklü sürüm: {0}</value>
   <data name="Download_Status_Fetching" xml:space="preserve">
     <value>İndirme URL'leri alınıyor</value>
   </data>
-  <data name="Download_Status_Downloading" xml:space="preserve">
-    <value>İndiriliyor</value>
-  </data>
-  <data name="Download_Status_Installing" xml:space="preserve">
-    <value>Yükleniyor</value>
-  </data>
-  <data name="Download_Status_Cancelling" xml:space="preserve">
-    <value>İptal ediliyor</value>
-  </data>
   <data name="InstallationsPage_Header.Text" xml:space="preserve">
     <value>Paket yükle</value>
   </data>
@@ -680,10 +767,7 @@ Yüklü sürüm: {0}</value>
   <data name="InstallationsPage_FileText.PlaceholderText" xml:space="preserve">
     <value>Dosya seçilmedi</value>
   </data>
-  <data name="InstallationsPage_InstallBtn.Content" xml:space="preserve">
-    <value>Yükle</value>
-  </data>
-  <data name="InstallationsPage_InstallLabel" xml:space="preserve">
+  <data name="InstallationsPage_InstallLabel.Text" xml:space="preserve">
     <value>Yükle</value>
   </data>
   <data name="InstallationsPage_DropZone.Text" xml:space="preserve">
@@ -921,7 +1005,7 @@ Windows Ayarları'nda Geliştirici Modu'nu açarak etkinleştirebilirsiniz.</val
   <data name="InstallationsPage_ClearDepsBtn.ToolTipService.ToolTip" xml:space="preserve">
     <value>Seçili bağımlılıkları temizle</value>
   </data>
-  <data name="Updates_FailedBanner_Title.Text" xml:space="preserve">
+  <data name="Updates_FailedBanner_Title.Title" xml:space="preserve">
     <value>Bazı güncelleştirmeler başarısız oldu</value>
   </data>
   <data name="Install_Error_AppInUse" xml:space="preserve">
@@ -950,5 +1034,266 @@ Windows Ayarları'nda Geliştirici Modu'nu açarak etkinleştirebilirsiniz.</val
   </data>
   <data name="InstallationsPage_InstallDependenciesSeparately.Content" xml:space="preserve">
     <value>Bağımlılıkları ayrı yükle</value>
+  </data>
+  <data name="Network_Offline.Title" xml:space="preserve">
+    <value>İnternet bağlantısı yok</value>
+  </data>
+  <data name="Network_Offline.Subtitle" xml:space="preserve">
+    <value>Lütfen ağ ayarlarınızı denetleyip yeniden deneyin.</value>
+  </data>
+  <data name="Status_PendingRestart" xml:space="preserve">
+    <value>Yeniden başlatma bekleniyor</value>
+  </data>
+  <data name="Shell_SearchBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Microsoft Store'da ara</value>
+  </data>
+  <data name="CardView_FilterToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Filtreleri göster</value>
+  </data>
+  <data name="CardView_FilterCategory.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Kategori</value>
+  </data>
+  <data name="CardView_FilterSort.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Sıralama düzeni</value>
+  </data>
+  <data name="DownloadsPage_CancelBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>İndirmeyi iptal et</value>
+  </data>
+  <data name="DownloadsPage_MoreOptionsBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Diğer seçenekler</value>
+  </data>
+  <data name="UpdatesPage_CancelBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Güncelleştirmeyi iptal et</value>
+  </data>
+  <data name="UpdatesPage_StopCheck.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Güncelleştirme denetimini durdur</value>
+  </data>
+  <data name="UpdatesPage_ClearFailures.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Tüm başarısız güncelleştirmeleri kapat</value>
+  </data>
+  <data name="UpdatesPage_DismissFailure.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Başarısız güncelleştirmeyi kapat</value>
+  </data>
+  <data name="AdvancedSearch_TypeSelector.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Arama türü</value>
+  </data>
+  <data name="AdvancedSearch_Query.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Sorgu</value>
+  </data>
+  <data name="AdvancedSearch_Action.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Ara</value>
+  </data>
+  <data name="AdvancedSearch_ErrorInfo.Title" xml:space="preserve">
+    <value>Arama başarısız oldu</value>
+  </data>
+  <data name="InstallationsPage_MoreOptionsBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Diğer yükleme seçenekleri</value>
+  </data>
+  <data name="InstallationsPage_ClearBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Paketi temizle</value>
+  </data>
+  <data name="InstallationsPage_ClearFolderBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Klasörü temizle</value>
+  </data>
+  <data name="InstallationsPage_ClearDepsBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Bağımlılıkları temizle</value>
+  </data>
+  <data name="InstallationsPage_InstallBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Yükle</value>
+  </data>
+  <data name="InstallationsPage_DropZoneButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Bir paket seçin veya bırakın</value>
+  </data>
+  <data name="AppPage_ShareBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Uygulamayı paylaş</value>
+  </data>
+  <data name="AppPage_MoreOptionsBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Diğer uygulama seçenekleri</value>
+  </data>
+  <data name="AppPage_StopBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>İndirmeyi durdur</value>
+  </data>
+  <data name="AppPage_ScreenshotsPrev.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Önceki ekran görüntüleri</value>
+  </data>
+  <data name="AppPage_ScreenshotsNext.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Sonraki ekran görüntüleri</value>
+  </data>
+  <data name="AppPage_LightboxClose.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Ekran görüntüsünü kapat</value>
+  </data>
+  <data name="AppPage_LightboxPrev.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Önceki ekran görüntüsü</value>
+  </data>
+  <data name="AppPage_LightboxNext.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Sonraki ekran görüntüsü</value>
+  </data>
+  <data name="AppPage_ScreenshotThumbnail.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Ekran görüntüsünü aç</value>
+  </data>
+  <data name="Settings_UpdaterWinGetContent" xml:space="preserve">
+    <value>Bu yükleme WinGet tarafından yönetiliyor. WinGet'in kayıtlı sürümü eşitlenmiş kalsın diye Raven'ı güncelleştirmek için winget upgrade komutunu kullanın.</value>
+  </data>
+  <data name="Settings_UpdaterPreviousFailure" xml:space="preserve">
+    <value>Önceki Raven güncelleştirmesi başarısız oldu. Raven önceki sürümü geri yüklemeyi denedi. Ayrıntılar için güncelleştirici günlüğüne bakın; geri yükleme tamamlanamadıysa kurtarma kopyaları saklanır.</value>
+  </data>
+  <data name="AppPage_Error_DownloadFailedTitle" xml:space="preserve">
+    <value>İndirme başarısız oldu</value>
+  </data>
+  <data name="Updates_CheckWarning" xml:space="preserve">
+    <value>{0} uygulama denetlenemedi</value>
+  </data>
+  <data name="UpdatesPage_RetryCheck.Content" xml:space="preserve">
+    <value>Yeniden dene</value>
+  </data>
+  <data name="UpdatesPage_CheckError.Text" xml:space="preserve">
+    <value>Güncelleştirmeler denetlenemedi. Yeniden deneyin.</value>
+  </data>
+  <data name="Settings_UpdaterUnsupportedLocationContent" xml:space="preserve">
+    <value>Bu yükleme konumu otomatik güncelleştirmeleri desteklemiyor (bağlantılı klasör veya yeniden adlandırılmış yürütülebilir dosya). En son sürümü indirip el ile güncelleştirin.</value>
+  </data>
+  <data name="Settings_UpdaterReleasePage.Content" xml:space="preserve">
+    <value>Sürüm sayfasını aç</value>
+  </data>
+  <data name="Settings_RestartErrorTitle" xml:space="preserve">
+    <value>Yeniden başlatılamıyor</value>
+  </data>
+  <data name="Settings_RestartFailedContent" xml:space="preserve">
+    <value>Raven otomatik olarak yeniden başlatılamadı. Değişikliklerinizi uygulamak için Raven'ı kapatıp yeniden açın.</value>
+  </data>
+  <data name="AppPage_Version_SelectMenu.Text" xml:space="preserve">
+    <value>Sürüm seç</value>
+  </data>
+  <data name="AppPage_Version_DialogTitle" xml:space="preserve">
+    <value>{0} için bir sürüm seçin</value>
+  </data>
+  <data name="AppPage_Version_Subtitle" xml:space="preserve">
+    <value>Sonraki yüklemeniz veya indirmeniz için bir sürüm seçin.</value>
+  </data>
+  <data name="AppPage_Version_Footnote" xml:space="preserve">
+    <value>Yalnızca Store'un şu anda sunduğu sürümler gösterilir. Bu sayfadan ayrıldığınızda seçiminiz sıfırlanır.</value>
+  </data>
+  <data name="AppPage_Version_Select" xml:space="preserve">
+    <value>Sürümü kullan</value>
+  </data>
+  <data name="AppPage_Version_Cancel" xml:space="preserve">
+    <value>İptal</value>
+  </data>
+  <data name="AppPage_Version_Latest" xml:space="preserve">
+    <value>En son</value>
+  </data>
+  <data name="AppPage_Version_Native" xml:space="preserve">
+    <value>Yerel</value>
+  </data>
+  <data name="AppPage_Version_Compatible" xml:space="preserve">
+    <value>Uyumlu</value>
+  </data>
+  <data name="AppPage_Version_Universal" xml:space="preserve">
+    <value>Evrensel</value>
+  </data>
+  <data name="AppPage_Version_SummaryFormat" xml:space="preserve">
+    <value>Seçilen sürüm: {0}</value>
+  </data>
+  <data name="AppPage_Version_Change.Content" xml:space="preserve">
+    <value>Değiştir</value>
+  </data>
+  <data name="AppPage_Version_UseLatest.Content" xml:space="preserve">
+    <value>En son sürümü kullan</value>
+  </data>
+  <data name="AppPage_Version_Unavailable" xml:space="preserve">
+    <value>Seçilen sürüm artık Store tarafından sunulmuyor. Başka bir sürüm seçin veya en son sürümü kullanın.</value>
+  </data>
+  <data name="AppPage_Version_ListName" xml:space="preserve">
+    <value>Kullanılabilir sürümler</value>
+  </data>
+  <data name="Install_NotificationTitle" xml:space="preserve">
+    <value>Uygulama yüklendi</value>
+  </data>
+  <data name="AutoUpdate_NotificationUpdatedTitle" xml:space="preserve">
+    <value>Uygulamalar güncelleştirildi</value>
+  </data>
+  <data name="AutoUpdate_NotificationFailedTitle" xml:space="preserve">
+    <value>Bazı uygulama güncelleştirmeleri başarısız oldu</value>
+  </data>
+  <data name="AutoUpdate_UpdatedApps" xml:space="preserve">
+    <value>Güncelleştirildi: {0}</value>
+  </data>
+  <data name="AutoUpdate_FailedApps" xml:space="preserve">
+    <value>Güncelleştirilemedi: {0}</value>
+  </data>
+  <data name="AutoUpdate_MoreNames" xml:space="preserve">
+    <value>{0} ve {1} uygulama daha</value>
+  </data>
+  <data name="AutoUpdate_ResultUpToDate" xml:space="preserve">
+    <value>Her şey günceldi</value>
+  </data>
+  <data name="AutoUpdate_CancelledApps" xml:space="preserve">
+    <value>İptal edildi: {0}</value>
+  </data>
+  <data name="AutoUpdate_ResultCancelledCount" xml:space="preserve">
+    <value>{0} iptal edildi</value>
+  </data>
+  <data name="AutoUpdate_ResultUpdated" xml:space="preserve">
+    <value>{0} güncelleştirildi, {1} başarısız</value>
+  </data>
+  <data name="AutoUpdate_ResultSkippedMeteredConnection" xml:space="preserve">
+    <value>Tarifeli bağlantı nedeniyle atlandı</value>
+  </data>
+  <data name="AutoUpdate_ResultSkippedBatterySaver" xml:space="preserve">
+    <value>Pil tasarrufu açık olduğu için atlandı</value>
+  </data>
+  <data name="AutoUpdate_ResultCheckFailed" xml:space="preserve">
+    <value>Güncelleştirmeler denetlenemedi</value>
+  </data>
+  <data name="AutoUpdate_ResultCancelled" xml:space="preserve">
+    <value>Tamamlanmadan durduruldu</value>
+  </data>
+  <data name="AutoUpdate_ResultNotChecked" xml:space="preserve">
+    <value>{0} denetlenemedi</value>
+  </data>
+  <data name="AutoUpdate_IntervalMonthly" xml:space="preserve">
+    <value>Her ay</value>
+  </data>
+  <data name="AutoUpdate_IntervalTwelveHours" xml:space="preserve">
+    <value>12 saatte bir</value>
+  </data>
+  <data name="AutoUpdate_IntervalDaily" xml:space="preserve">
+    <value>Her gün</value>
+  </data>
+  <data name="AutoUpdate_IntervalWeekly" xml:space="preserve">
+    <value>Her hafta</value>
+  </data>
+  <data name="Settings_PreferenceSaveFailed" xml:space="preserve">
+    <value>Bu ayar kaydedilemedi. Önceki seçiminiz hâlâ etkin. Lütfen yeniden deneyin.</value>
+  </data>
+  <data name="Handover_Waiting" xml:space="preserve">
+    <value>Arka plan güncelleştirmesi tamamlanıyor</value>
+  </data>
+  <data name="BackgroundWork_CloseTitle" xml:space="preserve">
+    <value>İndirmeler hâlâ sürüyor</value>
+  </data>
+  <data name="BackgroundWork_CloseContent" xml:space="preserve">
+    <value>Raven arka planda indirmeye ve güncelleştirmeye devam edip işi bitince kapanabilir.</value>
+  </data>
+  <data name="BackgroundWork_KeepRunning" xml:space="preserve">
+    <value>Arka planda çalıştır</value>
+  </data>
+  <data name="BackgroundWork_CancelAndExit" xml:space="preserve">
+    <value>Tümünü iptal et ve çık</value>
+  </data>
+  <data name="BackgroundWork_BackToRaven" xml:space="preserve">
+    <value>Raven'a dön</value>
+  </data>
+  <data name="BackgroundWork_StopTitle" xml:space="preserve">
+    <value>Süren indirmeler iptal edilsin mi?</value>
+  </data>
+  <data name="BackgroundWork_StopContent" xml:space="preserve">
+    <value>Süren indirmeler ve güncelleştirmeler iptal edilecek. Yarım kalan indirmeler bir dahaki sefere devam eder.</value>
+  </data>
+  <data name="BackgroundWork_Continue" xml:space="preserve">
+    <value>Devam et</value>
+  </data>
+  <data name="BackgroundWork_Back" xml:space="preserve">
+    <value>Geri</value>
   </data>
 </root>

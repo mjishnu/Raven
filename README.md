@@ -100,7 +100,7 @@ Raven.slnx
 │   ├── Models/               # AppInfo, DownloadItem, UpdateItem, UpdateSection
 │   ├── Views/                # Pages, shared controls and dialogs
 │   ├── ViewModels/           # Page state and commands
-│   └── Strings/              # English, Hungarian and Korean resources
+│   └── Strings/              # English, Hungarian, Korean and Turkish resources
 ├── Raven.Core/               # Catalog, downloads, deployment, jobs, persistence,
 │                             # platform, typed settings and update discovery
 ├── Raven.Tests/              # Core tests and explicitly linked UI-free adapters

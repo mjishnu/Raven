@@ -11,7 +11,7 @@ public class ResourceTests
     public void LanguagesHaveIdenticalResourceKeys()
     {
         var resources = ReadResources();
-        Assert.Equal(["en-us", "hu-HU", "ko-kr"], resources.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(["en-us", "hu-HU", "ko-kr", "tr-TR"], resources.Keys.Order(StringComparer.Ordinal));
         var reference = resources["en-us"];
         var differences = resources.SelectMany(language =>
             reference.Except(language.Value).Select(key => $"{language.Key}: missing {key}")
