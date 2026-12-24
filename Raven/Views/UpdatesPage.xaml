@@ -109,7 +109,7 @@
         <Button x:Uid="UpdatesPage_RetryCheck" Command="{x:Bind ViewModel.CheckForUpdatesCommand}" />
       </InfoBar.ActionButton>
     </InfoBar>
-    <ListView x:Name="UpdatesList" Grid.Row="2" ItemsSource="{x:Bind GroupedUpdates.View, Mode=OneWay}"
+    <ListView x:Name="UpdatesList" Grid.Row="2" Padding="0,0,0,24" ItemsSource="{x:Bind GroupedUpdates.View, Mode=OneWay}"
         Visibility="{x:Bind ViewModel.ShowUpdatesList, Mode=OneWay}"
         IsItemClickEnabled="True" ItemClick="UpdateRow_ItemClick" SelectionMode="None"
         ItemTemplateSelector="{StaticResource RowTemplateSelector}"
@@ -118,6 +118,7 @@
         <StackPanel Spacing="12">
           <InfoBar x:Name="FailedUpdatesBanner" x:Uid="Updates_FailedBanner_Title" Severity="Error"
               IsOpen="{x:Bind ViewModel.ShowFailedBanner, Mode=OneWay}"
+              Visibility="{x:Bind ViewModel.ShowFailedBanner, Mode=OneWay}"
               IsClosable="False">
             <InfoBar.ActionButton>
               <Button x:Name="ClearAllFailedUpdatesButton" x:Uid="UpdatesPage_ClearFailures"
@@ -126,7 +127,7 @@
               </Button>
             </InfoBar.ActionButton>
           </InfoBar>
-          <CheckBox x:Name="SelectAllCheckBox" x:Uid="UpdatesPage_SelectAll"
+          <CheckBox x:Name="SelectAllCheckBox" x:Uid="UpdatesPage_SelectAll" Margin="0,0,0,8"
               Command="{x:Bind ViewModel.ToggleSelectAllCommand}"
               IsChecked="{x:Bind ViewModel.IsAllSelected, Mode=OneWay}"
               Visibility="{x:Bind ViewModel.ShowSelectableUpdates, Mode=OneWay}" />
@@ -134,9 +135,24 @@
       </ListView.Header>
       <ListView.GroupStyle>
         <GroupStyle HidesIfEmpty="True">
+          <GroupStyle.HeaderContainerStyle>
+            <Style TargetType="ListViewHeaderItem">
+              <Setter Property="MinHeight" Value="0" />
+              <Setter Property="Padding" Value="12,0" />
+              <Setter Property="Template">
+                <Setter.Value>
+                  <ControlTemplate TargetType="ListViewHeaderItem">
+                    <ContentPresenter Margin="{TemplateBinding Padding}"
+                        Content="{TemplateBinding Content}"
+                        ContentTemplate="{TemplateBinding ContentTemplate}" />
+                  </ControlTemplate>
+                </Setter.Value>
+              </Setter>
+            </Style>
+          </GroupStyle.HeaderContainerStyle>
           <GroupStyle.HeaderTemplate>
             <DataTemplate x:DataType="models:UpdateSection">
-              <TextBlock Text="{x:Bind Title}" Margin="0,16,0,8"
+              <TextBlock Text="{x:Bind Title}" Margin="0,24,0,8"
                   Style="{StaticResource SubtitleTextBlockStyle}"
                   Visibility="{x:Bind Title, Converter={StaticResource HideElementConverter}}" />
             </DataTemplate>

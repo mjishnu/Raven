@@ -24,7 +24,7 @@
       </Image>
     </Border>
     <StackPanel Grid.Column="2" Margin="12,0" Spacing="4">
-      <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}"
+      <TextBlock Margin="0,0,0,2" Style="{StaticResource BodyStrongTextBlockStyle}"
                  Text="{x:Bind Title, Mode=OneWay}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
       <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorTertiaryBrush}"
                  Text="{x:Bind SecondaryText, Mode=OneWay}" TextWrapping="Wrap"
