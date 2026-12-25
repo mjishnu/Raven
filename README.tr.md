@@ -24,7 +24,7 @@
 
 Raven, Microsoft Store'a tam donanımlı bir alternatif sunan modern ve yerel bir Windows uygulamasıdır. Resmi mağazanın yaptığı her şeyi — **uygulama arama, indirme, yükleme ve güncelleştirme** — yapabilir; ayrıca **harici UWP/MSIX paketlerini yan yükleme**, **Store uygulamalarını çevrimdışı kullanım için dışa aktarma** ve **bant genişliğinden tasarruf sağlayan delta indirmeler** gibi güçlü yetenekler de ekler.
 
-**WinUI 3** ve **.NET 10** ile geliştirilen Raven, Windows 10 ve 11'de yerini doğal biçimde alan temiz ve akıcı bir arayüz sunar.
+**WinUI 3** ve **.NET 11** ile geliştirilen Raven, Windows 10 ve 11'de yerini doğal biçimde alan temiz ve akıcı bir arayüz sunar.
 
 <img width="996" height="543" alt="raven" src="https://github.com/user-attachments/assets/40229b36-df5e-419d-aea7-ca374f6e2108" />
 
@@ -40,7 +40,7 @@ Raven, Microsoft Store'a tam donanımlı bir alternatif sunan modern ve yerel bi
 - **Store Uygulamalarını İndirme** — çevrimdışı yükleme veya arşivleme için herhangi bir uygulama paketini doğrudan Microsoft'un CDN'inden indirin.
 - **Delta İndirmeler** — akıllı blok düzeyinde delta indirmelerle bant genişliğinden tasarruf edin. BlockMap karşılaştırması sayesinde yalnızca değişen bloklar alınır ve güncelleştirme boyutları büyük ölçüde azalır.
 - **Paketleri Dışa Aktarma** — harici kullanım, yedekleme veya başka bilgisayarlara dağıtım için `.appx`, `.msix`, `.appxbundle` ve `.msixbundle` dosyalarını indirin.
-- **İndirme Yöneticisi** — ilerleme takibi, duraklatma/sürdürme ve durum animasyonlarıyla tam bir indirme kuyruğu.
+- **İndirme Yöneticisi** — ilerleme takibi, iptal/yeniden deneme ve durum animasyonlarıyla tam bir indirme kuyruğu.
 
 ### 📦 Yükleme ve Yan Yükleme
 - **Store Uygulamalarını Yükleme** — indirilen paketleri tıpkı Microsoft Store gibi doğrudan yükleyin.
@@ -92,45 +92,38 @@ Raven, **MVVM desenini** izler ve `Microsoft.Extensions.Hosting` aracılığıyl
 
 ```
 Raven.slnx
-├── Raven/                    # WinUI 3 Uygulaması (arayüz katmanı)
-│   ├── Views/                # XAML sayfaları: Shell, Search, App Details,
-│   │                         #   Downloads, Installations, Updates, Settings
-│   ├── ViewModels/           # MVVM görünüm modelleri (CommunityToolkit.Mvvm)
-│   ├── Services/             # Uygulama düzeyi hizmetler: gezinme, indirmeler,
-│   │                         #   paket yükleme, güncelleştirme denetimi
-│   ├── Helpers/              # Yardımcılar: delta indirmeler, BlockMap ayrıştırma,
-│   │                         #   indirme URL'si çözümleme, sürüm karşılaştırma
-│   ├── Models/               # Veri modelleri: AppInfo, DownloadItem, UpdateItem
-│   ├── Contracts/            # Hizmet arayüzleri
-│   ├── Layouts/              # Özel WinUI düzenleri (VirtualGridLayout)
-│   ├── Styles/               # XAML kaynak sözlükleri
-│   └── Strings/              # Yerelleştirilmiş metin kaynakları (en-us, hu-HU, ko-kr, tr-TR)
-│
-├── Raven.Updater/            # Kendini güncelleştirme yardımcı yürütülebilir dosyası
-│   └── Program.cs            # Güncelleştirme yükünü kopyalar ve Raven'ı yeniden başlatır
-│
-└── StoreListings/            # Git alt modülü — Microsoft Store API sarmalayıcısı
-    └── StoreListings.Library/
-        ├── StoreEdgeFDProduct.cs   # Store ürün sorguları
-        ├── DCATPackage.cs          # Bağımlılık kataloğu aramaları
-        └── FE3Handler.cs           # Paket indirme bağlantısı çözümleme
+├── Raven/                    # WinUI uygulaması: görünümler, görünüm modelleri ve arayüz bağdaştırıcıları
+│   ├── Hosting/              # RavenHost, günlük kaydı ve çökme işleme
+│   ├── Contracts/Services/   # İletişim kutusu, dağıtıcı, gezinme ve güncelleştirici sözleşmeleri
+│   ├── Services/             # Arayüz durumu, iletişim kutuları, gezinme ve işlem başlatma
+│   ├── Helpers/              # Seçiciler, kaynak arama ve görsel yardımcılar
+│   ├── Models/               # AppInfo, DownloadItem, UpdateItem, UpdateSection
+│   ├── Views/                # Sayfalar, paylaşılan denetimler ve iletişim kutuları
+│   ├── ViewModels/           # Sayfa durumu ve komutlar
+│   └── Strings/              # İngilizce, Macarca, Korece ve Türkçe kaynaklar
+├── Raven.Core/               # Katalog, indirmeler, dağıtım, işler, kalıcı depolama,
+│                             # platform, türü belirlenmiş ayarlar ve güncelleştirme bulma
+├── Raven.Tests/              # Core testleri ve açıkça bağlanan arayüzden bağımsız bağdaştırıcılar
+├── Raven.Updater/            # NativeAOT WinExe; asInvoker, yalnızca kopyalama için yetki yükseltme
+└── StoreListings/            # Store API istemcisi alt modülü; Core tarafından kullanılır
 ```
 
 ### Temel Bağımlılıklar
 
 | Paket | Amaç |
 |---|---|
-| [Microsoft.WindowsAppSDK](https://github.com/microsoft/WindowsAppSDK) | WinUI 3 çerçevesi |
+| Windows App SDK bileşen paketleri | WinUI 2.7.0, Foundation 2.7.0; çerçeveye bağımlı modda Runtime 2.7.0 |
 | [CommunityToolkit.Mvvm](https://github.com/CommunityToolkit/dotnet) | MVVM kaynak oluşturucuları ve yardımcıları |
-| [CommunityToolkit.WinUI](https://github.com/CommunityToolkit/Windows) | WinUI medya denetimleri ve efektleri |
-| [Downloader](https://github.com/bezzad/Downloader) | Çok parçalı dosya indirme altyapısı |
 | [WinUIEx](https://github.com/dotMorten/WinUIEx) | Pencere yönetimi uzantıları |
-| [Serilog](https://serilog.net/) | Yapılandırılmış günlük kaydı |
+| Microsoft.Extensions.Hosting | RavenHost içinde doğrulanan bağımlılık ekleme yapısı |
+| [Serilog](https://serilog.net/) | Yapılandırılmış günlük kaydı; doğrudan başvuru, kırpma (trimming) anahtarını korur |
 | [StoreListings](https://github.com/mjishnu/StoreListings) | Microsoft Store API sarmalayıcısı (alt modül) |
+
+Eski indirme, blok eşlemesi, sürüm ve yükleme yardımcıları artık Core içindedir. Ürün işlerini ve toplu işleri tek bir `PackageJobRunner` yürütür; arayüz ve platform bağdaştırıcılarını uygulama sağlar. `Downloader` ve XAML Behaviors kaldırıldı. Ayarlar şu anda standart denetimleri kullanır; SettingsControls bağımlılığı yoktur. Paket sürümleri [Directory.Packages.props](Directory.Packages.props) dosyasında merkezi olarak yönetilir.
 
 ## 📋 Derleme Önkoşulları
 
-- **.NET 10 SDK**
+- **.NET 11 SDK**
 - Aşağıdaki iş yüklerine sahip **Visual Studio 2026**:
   - .NET masaüstü geliştirme
   - Windows App SDK / WinUI geliştirme
@@ -182,6 +175,34 @@ Katkılarınızı bekliyoruz! Nasıl yardımcı olabileceğiniz:
 3. Değişikliklerinizi **işleyin (commit)** (`git commit -m "Add my feature"`)
 4. Dalınızı **gönderin (push)** (`git push origin feature/my-feature`)
 5. Bir **Çekme İsteği (Pull Request) açın**
+
+### 🌍 Raven'ı Çevirme
+
+Raven'ın tüm metinleri her dil için tek bir dosyada bulunur: `Raven/Strings/<dil>/Resources.resw`. Çeviri yapmak için kod yazmanız gerekmez.
+
+**Var olan bir dili iyileştirmek için:** o dilin `Resources.resw` dosyasını düzenleyin, ardından aşağıdaki 4. ve 5. adımları izleyin.
+
+**Yeni bir dil eklemek için:**
+
+1. `Raven/Strings/en-us` klasörünü **kopyalayın** ve kopyayı `de-DE` veya `pt-BR` gibi bir [dil etiketiyle](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/app-package-requirements#supported-languages) yeniden adlandırın.
+2. Kendi `Resources.resw` kopyanızdaki her `<value>` içindeki metni **çevirin**. Herhangi bir metin düzenleyicisini veya Visual Studio'nun kaynak düzenleyicisini kullanabilirsiniz.
+   ```xml
+   <data name="BackgroundWork_BackToRaven" xml:space="preserve">
+     <value>Zurück zu Raven</value>
+   </data>
+   ```
+   - Hiçbir `name` değerini değiştirmeyin, eklemeyin veya kaldırmayın.
+   - `{0}` ve `{1}` gibi yer tutucuları koruyun. Bunları cümlenizde uygun yere taşıyabilirsiniz.
+   - Satır sonlarını koruyun; `&` yerine `&amp;`, `<` yerine `&lt;` yazın.
+3. **Klasör adınızı** [ResourceTests.cs](Raven.Tests/Localization/ResourceTests.cs) içindeki dil listesine alfabetik sırayı koruyarak **ekleyin**.
+4. **Denetleyin.** Bu test, eksik veya fazla metinleri bildirir:
+   ```bash
+   dotnet test --project Raven.Tests/Raven.Tests.csproj -p:CI=true -- --filter-class "*ResourceTests"
+   ```
+   Çevirinizi uygulamada görmek için [Raven'ı derleyip çalıştırın](#-başlarken), **Ayarlar → Dil** bölümünden dilinizi seçin ve Raven'ı yeniden başlatın.
+5. **Bir Çekme İsteği (Pull Request) açın** ve `translation` etiketini seçin. GitHub etiket seçmenize izin vermiyorsa boş bırakın; etiketi proje yöneticisi ekler.
+
+Bu README'yi de çevirebilirsiniz: `README.<dil>.md` adıyla kopyalayın (örneğin `README.de.md`) ve `README.md` dosyasının en üstüne bağlantısını ekleyin.
 
 ### Kod Stili
 

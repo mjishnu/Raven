@@ -175,6 +175,34 @@ Contributions are welcome! Here's how you can help:
 4. **Push** to your branch (`git push origin feature/my-feature`)
 5. **Open a Pull Request**
 
+### 🌍 Translating Raven
+
+All of Raven's text lives in one file per language, `Raven/Strings/<language>/Resources.resw`. You don't need to write any code to translate it.
+
+**Improve an existing language:** edit its `Resources.resw`, then follow steps 4 and 5 below.
+
+**Add a new language:**
+
+1. **Copy** the `Raven/Strings/en-us` folder and rename the copy to your [language tag](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/app-package-requirements#supported-languages), such as `de-DE` or `pt-BR`.
+2. **Translate** the text inside each `<value>` in your copy of `Resources.resw`. Any text editor works, and so does the resource editor in Visual Studio.
+   ```xml
+   <data name="BackgroundWork_BackToRaven" xml:space="preserve">
+     <value>Zurück zu Raven</value>
+   </data>
+   ```
+   - Don't change, add or remove any `name`.
+   - Keep placeholders such as `{0}` and `{1}`. You can move them to where they fit in your sentence.
+   - Keep line breaks, and write `&` as `&amp;` and `<` as `&lt;`.
+3. **Add your folder name** to the language list in [ResourceTests.cs](Raven.Tests/Localization/ResourceTests.cs), keeping the list in alphabetical order.
+4. **Check it.** This test reports any missing or extra strings:
+   ```bash
+   dotnet test --project Raven.Tests/Raven.Tests.csproj -p:CI=true -- --filter-class "*ResourceTests"
+   ```
+   To see your translation in the app, [build and run Raven](#-getting-started), choose your language in **Settings → Language** and restart Raven.
+5. **Open a pull request** and select the `translation` label.
+
+You can also translate this README: copy it to `README.<language>.md` (for example `README.de.md`) and add a link to it at the top of `README.md`.
+
 ### Code Style
 
 - Use `x:Uid`-based localized strings in XAML — no hardcoded text
