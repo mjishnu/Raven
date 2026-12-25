@@ -279,6 +279,20 @@ jobs:
           pattern: '{Raven-x64,Raven-x86,Raven-arm64,Auto-Install-Cert}'
           merge-multiple: true
 
+      - name: Write Release Notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
+          INSTALL_NOTE: |
+            > Note: [Read installation instruction](https://github.com/mjishnu/Raven/blob/main/README.md#-how-to-run)
+            >
+            > - Normal version needs the Windows App SDK runtime installed (usually shared by multiple apps)
+            > - Self-contained version has the runtime built in (larger size, runtime can't be shared with other apps)
+        run: |
+          notes="$(gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$RELEASE_TAG" --jq .body)"
+          changelog='**Full Changelog**'
+          printf '%s\n' "${notes/"$changelog"/"$INSTALL_NOTE"$'\n'"$changelog"}" > release_notes.md
+
       - name: Create Draft GitHub Release
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
@@ -286,12 +300,7 @@ jobs:
           name: Raven ${{ needs.prepare.outputs.release_tag }}
           draft: true
           prerelease: ${{ needs.prepare.outputs.release_version != needs.prepare.outputs.numeric_version }}
-          generate_release_notes: true
-          body: |
-            > Note: [Read installation instruction](https://github.com/mjishnu/Raven/blob/main/README.md#-how-to-run)
-            > 
-            > - Normal version you need to download the Windows App SDK runtime (usually shared by multiple apps);
-            > - Self-contained version contains all the runtimes inbuild (larger size, runtimes can't be shared with other apps)
+          body_path: release_notes.md
           files: |
             ./artifacts/Raven-*-win-x64.zip
             ./artifacts/Raven-*-win-x86.zip
