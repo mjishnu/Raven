@@ -41,13 +41,23 @@ public class DownloadUrlResolverTests
     }
 
     [Fact]
-    public void NormalMode_FallsBackToNextSupportedArchitecture()
+    public void NormalMode_NeverSubstitutesAnotherArchitecture()
     {
         var selected = Select("arm64", bypass: false,
             Dep("Microsoft.VCLibs.140.00", "14.0.1.0", "x86"),
             Dep("Microsoft.VCLibs.140.00", "14.0.1.0", "x64"));
 
-        Assert.Contains("_x64_", Assert.Single(selected).FileName);
+        Assert.Empty(selected);
+    }
+
+    [Fact]
+    public void NormalMode_UsesANeutralFrameworkWhenThereIsNoNativeOne()
+    {
+        var selected = Select("x64", bypass: false,
+            Dep("Contoso.Framework", "1.0.0.0", "x86"),
+            Dep("Contoso.Framework", "1.0.0.0", "neutral"));
+
+        Assert.Contains("_neutral_", Assert.Single(selected).FileName);
     }
 
     [Theory]

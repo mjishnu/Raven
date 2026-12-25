@@ -42,6 +42,7 @@ public sealed partial class Fe3CatalogClient : IStoreVersionLookup
         FE3OSArch OsArch,
         StoreListings.Library.Version OsVersion,
         string ArchRid,
+        string HostArchRid,
         FE3Handler.SyncUpdatesResponse SyncResponse,
         StoreRing Ring,
         bool IsCached = false
@@ -186,6 +187,8 @@ public sealed partial class Fe3CatalogClient : IStoreVersionLookup
                 osArch,
                 resolvedOsVersion,
                 resolvedArchRid,
+                // A requested architecture is only a preference; without one, the user's setting also decides what can run.
+                options.ArchRid is null ? resolvedArchRid : SystemInfo.GetSystemArchRid(),
                 builds,
                 ring,
                 IsCached: cachedBuilds is not null
@@ -286,8 +289,9 @@ public sealed partial class Fe3CatalogClient : IStoreVersionLookup
         IEnumerable<FE3Handler.SyncUpdatesResponse.Update> updates,
         string?[] identities,
         string archRid,
+        string hostArchRid,
         StoreListings.Library.Version osVersion
-    ) => Newest(SelectCandidates(updates, identities, Fe3Defaults.DeviceFamily, osVersion), archRid);
+    ) => Newest(SelectCandidates(updates, identities, Fe3Defaults.DeviceFamily, osVersion), archRid, hostArchRid);
 
     /// <summary>The FE3 category and the product's own package identities, from its DCAT packages.</summary>
     private static (string? Category, string[] Identities) ReadCatalog(IEnumerable<DCATPackage> packages) => (
@@ -295,15 +299,49 @@ public sealed partial class Fe3CatalogClient : IStoreVersionLookup
         packages.Select(p => p.PackageIdentityName).Where(n => !string.IsNullOrEmpty(n)).ToArray()
     );
 
-    private static Fe3Result<string> Newest(IEnumerable<FE3Handler.SyncUpdatesResponse.Update> candidates, string archRid)
+    /// <summary>The architecture a package itself declares; neutral for most bundles.</summary>
+    internal static string GetPackageArch(FE3Handler.SyncUpdatesResponse.Update package) =>
+        ArchSelection.ParseArchString(package.FileName ?? package.PackageIdentityName, isPackaged: true);
+
+    /// <summary>
+    /// The architecture a package's app runs as: its own, or for a bundle that of the app Windows picks
+    /// inside it for the host, whatever is installed. Null when nothing in the bundle fits.
+    /// </summary>
+    internal static string? GetAppArch(FE3Handler.SyncUpdatesResponse.Update package, string hostArchRid)
     {
-        var best = ArchSelection.OrderCandidatesByVersionAndArch(
-            candidates,
-            c => c.FileName ?? c.PackageIdentityName,
-            c => c.Version,
-            archRid,
-            isPackaged: true
-        ).FirstOrDefault();
+        var arch = GetPackageArch(package);
+        if (arch != "neutral" || package.BundledPackages.Count == 0)
+            return arch;
+
+        var bundled = package.BundledPackages.Select(name => ArchSelection.ParseArchString(name, isPackaged: true)).ToHashSet();
+        return ArchSelection.GetArchPriorities(hostArchRid, isPackaged: true).FirstOrDefault(bundled.Contains);
+    }
+
+    /// <summary>
+    /// The builds the host can run, newest first; the requested architecture breaks ties. Bundles with no
+    /// app that fits are left out.
+    /// </summary>
+    internal static IEnumerable<FE3Handler.SyncUpdatesResponse.Update> OrderRunnable(
+        IEnumerable<FE3Handler.SyncUpdatesResponse.Update> candidates,
+        string archRid,
+        string hostArchRid
+    )
+    {
+        var preference = ArchSelection.GetArchPriorities(archRid, isPackaged: true)
+            .Union(ArchSelection.GetArchPriorities(hostArchRid, isPackaged: true))
+            .ToList();
+        return candidates
+            .Select(c => (Build: c, Rank: preference.IndexOf(GetAppArch(c, hostArchRid) ?? string.Empty)))
+            .Where(x => x.Rank >= 0)
+            .OrderByDescending(x => x.Build.Version)
+            .ThenBy(x => x.Rank)
+            .Select(x => x.Build);
+    }
+
+    private static Fe3Result<string> Newest(
+        IEnumerable<FE3Handler.SyncUpdatesResponse.Update> candidates, string archRid, string hostArchRid)
+    {
+        var best = OrderRunnable(candidates, archRid, hostArchRid).FirstOrDefault();
         return best is null
             ? Fe3Result<string>.Fail(DownloadUrlFailureReason.ArchitectureIncompatible)
             : Fe3Result<string>.Ok(best.Version.ToString());
@@ -448,7 +486,7 @@ public sealed partial class Fe3CatalogClient : IStoreVersionLookup
         IReadOnlyList<DCATPackage>? catalogPackages,
         Market market,
         Lang language,
-        string? archRid,
+        string archRid,
         CancellationToken cancellationToken
     )
     {
@@ -458,7 +496,7 @@ public sealed partial class Fe3CatalogClient : IStoreVersionLookup
         ).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         return result.Value is { } selectionContext
-            ? Newest(selectionContext.Candidates, selectionContext.ArchRid)
+            ? Newest(selectionContext.Candidates, selectionContext.ArchRid, selectionContext.HostArchRid)
             : Fe3Result<string>.Fail(result.Failure);
     }
 
@@ -474,7 +512,7 @@ public sealed partial class Fe3CatalogClient : IStoreVersionLookup
         var results = new Dictionary<string, Fe3Result<string>>(StringComparer.OrdinalIgnoreCase);
         var osVersion = SystemInfo.GetExactWindowsVersion();
 
-        var queries = new List<(StoreVersionQuery App, string ArchRid, string Category, string[] Identities)>();
+        var queries = new List<(StoreVersionQuery App, string Category, string[] Identities)>();
         foreach (var app in apps)
         {
             var (category, identities) = ReadCatalog(app.CatalogPackages);
@@ -482,7 +520,7 @@ public sealed partial class Fe3CatalogClient : IStoreVersionLookup
             if (category is null || identities.Length == 0)
                 results[app.ProductId] = Fe3Result<string>.Fail(DownloadUrlFailureReason.StoreQueryFailed);
             else
-                queries.Add((app, app.ArchRid ?? _architecture.SelectedArchRid, category, identities));
+                queries.Add((app, category, identities));
         }
 
         if (queries.Count == 0)
@@ -495,7 +533,7 @@ public sealed partial class Fe3CatalogClient : IStoreVersionLookup
         foreach (var query in queries)
         {
             results[query.App.ProductId] = sync.Value is { } synced
-                ? LatestVersion(synced.Updates, query.Identities, query.ArchRid, osVersion)
+                ? LatestVersion(synced.Updates, query.Identities, query.App.ArchRid, SystemInfo.GetSystemArchRid(), osVersion)
                 : Fe3Result<string>.Fail(sync.Failure);
         }
 

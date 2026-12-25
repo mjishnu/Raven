@@ -81,9 +81,9 @@ public sealed class MsixPackageInstaller(ILogger<MsixPackageInstaller> logger, I
             {
                 logger.LogError(
                     pde,
-                    "Package install failed | Path={PackagePath} | Dependencies={DependencyCount} | Error={Error} | HRESULT=0x{HResult:X8} | Extended=0x{ExtendedHResult:X8}",
+                    "Package install failed | Path={PackagePath} | Dependencies={Dependencies} | Error={Error} | HRESULT=0x{HResult:X8} | Extended=0x{ExtendedHResult:X8}",
                     mainPackagePath,
-                    missingDependencyUris.Count,
+                    FileNames(missingDependencyUris),
                     pde.Message,
                     pde.OuterHResult,
                     pde.ExtendedHResult ?? 0
@@ -94,9 +94,9 @@ public sealed class MsixPackageInstaller(ILogger<MsixPackageInstaller> logger, I
             {
                 logger.LogError(
                     ex,
-                    "Package install failed | Path={PackagePath} | Dependencies={DependencyCount} | IgnoreVersion={IgnoreVersion}",
+                    "Package install failed | Path={PackagePath} | Dependencies={Dependencies} | IgnoreVersion={IgnoreVersion}",
                     mainPackagePath,
-                    missingDependencyUris.Count,
+                    FileNames(missingDependencyUris),
                     options.ForceUpdateFromAnyVersion
                 );
                 throw;
@@ -122,6 +122,9 @@ public sealed class MsixPackageInstaller(ILogger<MsixPackageInstaller> logger, I
     /// </summary>
     internal static InstallOutcome ToOutcome(bool isRegistered) =>
         !isRegistered ? InstallOutcome.RegistrationDeferred : InstallOutcome.Registered;
+
+    private static string FileNames(IEnumerable<Uri> packages) =>
+        string.Join(", ", packages.Select(uri => Path.GetFileName(uri.LocalPath)));
 
     private static bool IsPackageFile(string path)
     {
@@ -194,9 +197,9 @@ public sealed class MsixPackageInstaller(ILogger<MsixPackageInstaller> logger, I
         {
             logger.LogError(
                 pde,
-                "Package install failed (bypass / separate dependencies) | Path={PackagePath} | Dependencies={DependencyCount} | Error={Error} | HRESULT=0x{HResult:X8} | Extended=0x{ExtendedHResult:X8}",
+                "Package install failed (bypass / separate dependencies) | Path={PackagePath} | Dependencies={Dependencies} | Error={Error} | HRESULT=0x{HResult:X8} | Extended=0x{ExtendedHResult:X8}",
                 packagePath,
-                dependencyUris.Count,
+                FileNames(dependencyUris),
                 pde.Message,
                 pde.OuterHResult,
                 pde.ExtendedHResult ?? 0
@@ -207,9 +210,9 @@ public sealed class MsixPackageInstaller(ILogger<MsixPackageInstaller> logger, I
         {
             logger.LogError(
                 ex,
-                "Package install failed (bypass / separate dependencies) | Path={PackagePath} | Dependencies={DependencyCount}",
+                "Package install failed (bypass / separate dependencies) | Path={PackagePath} | Dependencies={Dependencies}",
                 packagePath,
-                dependencyUris.Count
+                FileNames(dependencyUris)
             );
             throw;
         }

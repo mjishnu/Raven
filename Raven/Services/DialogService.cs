@@ -140,8 +140,7 @@ public sealed class DialogService(AppUpdateService appUpdates, UpdateDialogViewM
     private async Task<PackageInstallOptions?> AskRetryAsync(Exception error, PackageInstallOptions current)
     {
         var blockingProcesses = DeploymentErrors.ParseBlockingProcesses(error);
-        var isAppInUse = blockingProcesses.Count > 0
-            || DeploymentErrors.IsPackagesInUse(error);
+        var isAppInUse = DeploymentErrors.IsPackagesInUse(error);
         var isDependencyConflict = !isAppInUse && DeploymentErrors.IsDependencyProvidedButNotUsedError(error);
 
         var content = new StackPanel { Spacing = 8 };

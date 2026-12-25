@@ -30,7 +30,8 @@ public static partial class DeploymentErrors
         };
 
     public static bool IsPackagesInUse(Exception? exception) =>
-        TryGetDeploymentHResult(exception) == ErrorPackagesInUse;
+        TryGetDeploymentHResult(exception) == ErrorPackagesInUse
+        || exception is PackageDeploymentException { ExtendedHResult: ErrorPackagesInUse };
 
     public static bool IsPackagedServiceAdminRequired(int hresult) =>
         hresult == ErrorPackagedServiceRequiresAdmin;
@@ -63,10 +64,13 @@ public static partial class DeploymentErrors
     }
 
     /// <summary>
-    /// Returns the display names of the packages a deployment error says are in use.
+    /// Returns the display names of the packages an in-use error lists; empty for any other failure.
     /// </summary>
     public static List<string> ParseBlockingProcesses(Exception exception)
     {
+        if (!IsPackagesInUse(exception))
+            return [];
+
         var message = exception.Message;
         if (string.IsNullOrWhiteSpace(message))
             return [];

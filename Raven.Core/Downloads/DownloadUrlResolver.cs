@@ -1,5 +1,4 @@
 using Microsoft.Extensions.Logging;
-using Raven.Core.Catalog;
 using Raven.Core.Packages;
 using Raven.Core.Platform;
 using Raven.Core.Settings;
@@ -99,15 +98,14 @@ public sealed class DownloadUrlResolver : IDownloadUrlResolver
 
     /// <summary>
     /// Picks the framework dependency file(s) for a single framework identity (every architecture and
-    /// version variant of one PackageIdentityName), honouring the architecture priority for the
-    /// chosen main.
+    /// version variant of one PackageIdentityName) for the chosen main.
     /// <para>
-    /// Architectures outside the priority list are never returned — an x64 install must not receive
+    /// Architectures the main cannot run on are never returned — an x64 install must not receive
     /// arm64 packages, regardless of mode.
     /// </para>
     /// <para>
-    /// Normal mode returns a single file: the highest-priority architecture that exists (x64, then
-    /// x86, then neutral for an x64 system), at its latest version. Bypass mode
+    /// Normal mode returns a single file, at its latest version: the app's own architecture, or neutral
+    /// when there is none. Windows accepts no other architecture for an app's framework. Bypass mode
     /// (<paramref name="includeAllSupportedArchs"/>) returns <i>every</i> supported-architecture
     /// build of <i>every</i> version FE3 returned (older releases included), so the installer can try
     /// them all.
@@ -128,33 +126,20 @@ public sealed class DownloadUrlResolver : IDownloadUrlResolver
             .ToList();
 
         var candidates = nonResource.Count > 0 ? nonResource : frameworkGroup.ToList();
-        var priorities = ArchSelection.GetArchPriorities(archRid, isPackaged: true);
 
         if (includeAllSupportedArchs)
         {
+            var priorities = ArchSelection.GetArchPriorities(archRid, isPackaged: true);
             // Bypass mode: keep every supported-architecture build of every version.
             return candidates
-                .Where(u =>
-                    priorities.Contains(
-                        ArchSelection.ParseArchString(
-                            u.FileName ?? u.PackageIdentityName,
-                            isPackaged: true
-                        )
-                    )
-                )
+                .Where(u => priorities.Contains(Fe3CatalogClient.GetPackageArch(u)))
                 .ToList();
         }
 
-        // Normal mode: a single file — the highest-priority architecture that exists, latest version.
-        foreach (var pref in priorities)
+        foreach (var pref in new[] { archRid, "neutral" })
         {
             var matches = candidates
-                .Where(u =>
-                    ArchSelection.ParseArchString(
-                        u.FileName ?? u.PackageIdentityName,
-                        isPackaged: true
-                    ) == pref
-                )
+                .Where(u => Fe3CatalogClient.GetPackageArch(u) == pref)
                 .ToList();
 
             if (matches.Count == 0)
@@ -198,17 +183,15 @@ public sealed class DownloadUrlResolver : IDownloadUrlResolver
         InstallerType installerType,
         Market market,
         Lang language,
-        string? archRid = null,
         CancellationToken cancellationToken = default
     )
     {
-        archRid ??= _architecture.SelectedArchRid;
         switch (installerType)
         {
             case InstallerType.Packaged:
                 var packaged = await _fe3.GetPackagedSelectionContextAsync(
                     productId,
-                    new Fe3QueryOptions(market, language, archRid),
+                    new Fe3QueryOptions(market, language),
                     cancellationToken
                 ).ConfigureAwait(false);
                 return packaged.Value is { } packagedContext
@@ -218,7 +201,7 @@ public sealed class DownloadUrlResolver : IDownloadUrlResolver
             case InstallerType.Unpackaged:
                 var unpackaged = await _fe3.GetUnpackagedSelectionContextAsync(
                     productId,
-                    new Fe3QueryOptions(market, language, archRid),
+                    new Fe3QueryOptions(market, language),
                     cancellationToken
                 ).ConfigureAwait(false);
                 return unpackaged.Value is { } unpackagedContext
@@ -243,7 +226,6 @@ public sealed class DownloadUrlResolver : IDownloadUrlResolver
     )
     {
         var OSVersion = SystemInfo.GetExactWindowsVersion();
-        archRid ??= _architecture.SelectedArchRid;
 
         DownloadUrlResolution Fail(DownloadUrlFailureReason reason)
         {
@@ -253,7 +235,7 @@ public sealed class DownloadUrlResolver : IDownloadUrlResolver
                 productId,
                 installerType,
                 OSVersion,
-                archRid
+                archRid ?? _architecture.SelectedArchRid
             );
             return DownloadUrlResolution.Fail(reason);
         }
@@ -297,40 +279,26 @@ public sealed class DownloadUrlResolver : IDownloadUrlResolver
     }
 
     private static IReadOnlyList<FE3Handler.SyncUpdatesResponse.Update> GetPackagedCandidates(
-        Fe3CatalogClient.PackagedSelectionContext context,
-        IEnumerable<FE3Handler.SyncUpdatesResponse.Update>? candidates = null
-    ) => ArchSelection.OrderCandidatesByVersionAndArch(
-        candidates ?? context.Candidates,
-        c => c.FileName ?? c.PackageIdentityName,
-        c => c.Version,
-        context.ArchRid,
-        isPackaged: true
-    ).ToList();
-
-    private static IReadOnlyList<UnpackagedInstaller> GetUnpackagedCandidates(
-        Fe3CatalogClient.UnpackagedSelectionContext context
-    ) => context.Candidates;
+        Fe3CatalogClient.PackagedSelectionContext context
+    ) => Fe3CatalogClient.OrderRunnable(context.Candidates, context.ArchRid, context.HostArchRid).ToList();
 
     internal static VersionListResult GetPackagedVersions(Fe3CatalogClient.PackagedSelectionContext context)
     {
         var versions = GetPackagedCandidates(context)
-            .GroupBy(candidate => candidate.Version)
-            // Keep Latest identical to automatic resolution; older versions choose their own best architecture.
-            .Select((group, index) => index == 0 ? group.First() : GetPackagedCandidates(context, group)[0])
+            .DistinctBy(candidate => candidate.Version)
             .Select(c => new PackageVersionTarget(
                 c.UpdateID,
                 c.Version.ToString(),
-                ArchSelection.ParseArchString(c.FileName ?? c.PackageIdentityName, isPackaged: true),
+                Fe3CatalogClient.GetPackageArch(c),
                 c.FileName ?? c.PackageIdentityName
             ))
-            .DistinctBy(v => v.Id, StringComparer.Ordinal)
             .ToList();
         return new(versions, versions.Count == 0 ? DownloadUrlFailureReason.ArchitectureIncompatible : null);
     }
 
     internal static VersionListResult GetUnpackagedVersions(Fe3CatalogClient.UnpackagedSelectionContext context)
     {
-        var versions = GetUnpackagedCandidates(context)
+        var versions = context.Candidates
             .Select(ToVersionTarget)
             .DistinctBy(v => v.Version, StringComparer.Ordinal)
             .ToList();
@@ -438,8 +406,11 @@ public sealed class DownloadUrlResolver : IDownloadUrlResolver
 
         foreach (var main in candidates)
         {
-            var arch = ArchSelection.ParseArchString(main.FileName ?? main.PackageIdentityName, isPackaged: true);
-            var depArch = arch == "neutral" ? context.ArchRid : arch;
+            var arch = ignoreDependencyFilter
+                ? Fe3CatalogClient.GetPackageArch(main)
+                : Fe3CatalogClient.GetAppArch(main, context.HostArchRid);
+            // A neutral app names no architecture for its frameworks.
+            var depArch = arch is null or "neutral" ? context.HostArchRid : arch;
             var bundledDeps = context.SyncResponse.ResolveDependencies(main);
             if (bundledDeps.Count == 0)
                 missingDependencies?.Invoke(main);
@@ -471,7 +442,7 @@ public sealed class DownloadUrlResolver : IDownloadUrlResolver
         UnpackagedInstaller installer;
         if (versionTarget is null)
         {
-            var candidates = GetUnpackagedCandidates(context);
+            var candidates = context.Candidates;
             if (candidates.Count == 0 || string.IsNullOrEmpty(candidates[0].InstallerUrl))
                 return DownloadUrlResolution.Fail(DownloadUrlFailureReason.ArchitectureIncompatible);
             installer = candidates[0];

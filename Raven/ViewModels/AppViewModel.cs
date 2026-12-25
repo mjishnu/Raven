@@ -30,6 +30,7 @@ public sealed partial class AppViewModel : ObservableObject
     private readonly PackageJobRunner _runner;
     private readonly DownloadManagerService _downloads;
     private readonly ILocaleService _locale;
+    private readonly IArchitectureSelectorService _architecture;
     private readonly IDialogService _dialogs;
     private readonly ILogger<AppViewModel> _logger;
     private readonly IUiDispatcher _dispatcher;
@@ -51,7 +52,6 @@ public sealed partial class AppViewModel : ObservableObject
     private AppAction _naturalAction;
     private AppAction? _chosenAction;
     private IReadOnlyList<PackageVersionTarget>? _availableVersions;
-    private string? _availableVersionsArchRid;
 
     // Carried from one install retry to the next, so each retry builds on the last choice.
     private PackageInstallOptions _installOptions;
@@ -66,6 +66,7 @@ public sealed partial class AppViewModel : ObservableObject
         PackageJobRunner runner,
         DownloadManagerService downloads,
         ILocaleService locale,
+        IArchitectureSelectorService architecture,
         IDialogService dialogs,
         ILogger<AppViewModel> logger,
         IUiDispatcher dispatcher, ILocalizer localizer, IDownloadUrlResolver resolver,
@@ -83,6 +84,7 @@ public sealed partial class AppViewModel : ObservableObject
         _runner = runner;
         _downloads = downloads;
         _locale = locale;
+        _architecture = architecture;
         _dialogs = dialogs;
         _logger = logger;
         _dispatcher = dispatcher;
@@ -227,7 +229,7 @@ public sealed partial class AppViewModel : ObservableObject
     private async Task<string?> GetAutomaticArchRidAsync(ProductData product, bool downloadOnly,
         CancellationToken cancellationToken = default) =>
         !downloadOnly && product.InstallerType == InstallerType.Packaged
-            ? (await _installed.FindAsync(product.PackageFamilyName, cancellationToken))?.ArchRid
+            ? (await _installed.FindAsync(product.PackageFamilyName, cancellationToken))?.UpdateArchRid
             : null;
 
     [RelayCommand(CanExecute = nameof(CanSelectVersion))]
@@ -241,15 +243,18 @@ public sealed partial class AppViewModel : ObservableObject
             && ProductDownload?.IsActive != true && IsDownloadOnlyAction == downloadOnly;
         try
         {
-            // Latest is automatic, so its metadata must use the same architecture as a new job.
-            var archRid = await GetAutomaticArchRidAsync(product, downloadOnly, _pageCts.Token);
+            // Every row follows the architecture setting, but an automatic job for an installed app does not:
+            // Latest only stands for the automatic choice when both use the same architecture.
+            var automaticArchRid = await GetAutomaticArchRidAsync(product, downloadOnly, _pageCts.Token);
             if (!IsCurrentChoice())
                 return;
-            if (_availableVersions is null || !string.Equals(_availableVersionsArchRid, archRid, StringComparison.OrdinalIgnoreCase))
+            var latestIsAutomatic = automaticArchRid is null
+                || string.Equals(automaticArchRid, _architecture.SelectedArchRid, StringComparison.OrdinalIgnoreCase);
+            if (_availableVersions is null)
             {
                 IsLoading = true;
                 var result = await _resolver.GetVersionsAsync(product.ProductId, product.InstallerType,
-                    _locale.Market, _locale.Language, archRid, _pageCts.Token);
+                    _locale.Market, _locale.Language, _pageCts.Token);
                 if (!IsCurrentChoice())
                     return;
                 IsLoading = false;
@@ -260,7 +265,6 @@ public sealed partial class AppViewModel : ObservableObject
                     return;
                 }
                 _availableVersions = result.Versions;
-                _availableVersionsArchRid = archRid;
             }
 
             var choices = VersionChoice.From(_availableVersions, SystemInfo.GetSystemArchRid(), _localizer);
@@ -269,7 +273,7 @@ public sealed partial class AppViewModel : ObservableObject
             {
                 var failedAttempt = _actionState.LastAttemptFailed && !_actionState.IsPendingRestart;
                 var action = downloadOnly ? AppAction.Download : AppAction.Install;
-                SelectedVersion = selected.Id == choices[0].Target.Id ? null : selected;
+                SelectedVersion = latestIsAutomatic && selected.Id == choices[0].Target.Id ? null : selected;
                 // Keep the install/download mode for a new attempt, including an explicit Latest choice.
                 if (failedAttempt || downloadOnly)
                     SetChosenAction(action);
@@ -566,7 +570,6 @@ public sealed partial class AppViewModel : ObservableObject
         var product = Product!;
         _installOptions = new(InstallDependenciesSeparately);
 
-        // Automatic installs keep the installed architecture; a selected build uses its own.
         var archRid = target is not null ? target.ArchRid
             : await GetAutomaticArchRidAsync(product, downloadOnly);
         if (_unloaded)

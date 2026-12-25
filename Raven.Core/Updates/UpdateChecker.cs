@@ -274,7 +274,7 @@ public sealed partial class UpdateChecker
         StoreVersion: check.StoreVersion!,
         RevisionId: product.RevisionId,
         IsBundle: product.IsBundle,
-        InstalledArchRid: installed.ArchRid,
+        InstalledArchRid: installed.UpdateArchRid,
         IsRegistrationPending: check.State == UpdateState.PendingRestart
     );
 

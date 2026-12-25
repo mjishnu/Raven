@@ -28,8 +28,8 @@ public sealed record UpdateCheck(UpdateState State, InstalledPackage? Installed,
 
 /// <summary>One installed app to look up in a batched FE3 query.</summary>
 /// <param name="CatalogPackages">Its DCAT packages: they give the FE3 category and the app's own package identity.</param>
-/// <param name="ArchRid">The installed architecture; null means the user's preferred one.</param>
-public sealed record StoreVersionQuery(string ProductId, IReadOnlyList<DCATPackage> CatalogPackages, string? ArchRid);
+/// <param name="ArchRid">The installed architecture, kept when the newest version has it.</param>
+public sealed record StoreVersionQuery(string ProductId, IReadOnlyList<DCATPackage> CatalogPackages, string ArchRid);
 
 /// <summary>An installed app whose update state <see cref="UpdateDetector.CheckManyAsync"/> decides.</summary>
 public sealed record InstalledAppQuery(string ProductId, InstalledPackage Installed, IReadOnlyList<DCATPackage> CatalogPackages);
@@ -37,13 +37,13 @@ public sealed record InstalledAppQuery(string ProductId, InstalledPackage Instal
 /// <summary>The latest version FE3 offers for packaged products.</summary>
 public interface IStoreVersionLookup
 {
-    /// <param name="archRid">The architecture to look for; null means the user's preferred one.</param>
+    /// <param name="archRid">The installed architecture, kept when the newest version has it.</param>
     Task<Fe3CatalogClient.Fe3Result<string>> GetLatestPackagedVersionAsync(
         string productId,
         IReadOnlyList<DCATPackage>? catalogPackages,
         Market market,
         Lang language,
-        string? archRid,
+        string archRid,
         CancellationToken cancellationToken
     );
 
@@ -87,7 +87,7 @@ public sealed class UpdateDetector(
         }
 
         var result = await fe3
-            .GetLatestPackagedVersionAsync(productId, catalogPackages, market, language, installed.ArchRid, cancellationToken)
+            .GetLatestPackagedVersionAsync(productId, catalogPackages, market, language, installed.UpdateArchRid, cancellationToken)
             .ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         return Decide(installed, result);
@@ -103,7 +103,7 @@ public sealed class UpdateDetector(
     {
         var results = await fe3
             .GetLatestPackagedVersionsAsync(
-                apps.Select(app => new StoreVersionQuery(app.ProductId, app.CatalogPackages, app.Installed.ArchRid)).ToList(),
+                apps.Select(app => new StoreVersionQuery(app.ProductId, app.CatalogPackages, app.Installed.UpdateArchRid)).ToList(),
                 market, language, cancellationToken)
             .ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();

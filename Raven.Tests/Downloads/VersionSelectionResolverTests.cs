@@ -9,9 +9,9 @@ public sealed class VersionSelectionResolverTests
 {
     [Theory]
     [InlineData("x86", new[] { "x86", "neutral" })]
-    [InlineData("x64", new[] { "x64", "x86", "neutral" })]
-    [InlineData("arm64", new[] { "arm64", "x64", "x86", "neutral" })]
-    public void PackagedVersions_PreserveArchitecturePriorityOverNewerFallbacks(string arch, string[] expected)
+    [InlineData("x64", new[] { "x86", "x64", "neutral" })]
+    [InlineData("arm64", new[] { "x86", "x64", "arm64", "neutral" })]
+    public void PackagedVersions_ListTheNewestRunnableVersionFirst(string arch, string[] expected)
     {
         var result = DownloadUrlResolver.GetPackagedVersions(PackagedContext(arch,
             MainUpdate("x86", "9.0.0.0"), MainUpdate("neutral", "0.5.0.0"),
@@ -56,7 +56,7 @@ public sealed class VersionSelectionResolverTests
     [Fact]
     public async Task PackagedVersions_LatestKeepsTheExactAutomaticBuild_WhenItsVersionAlsoHasAFallback()
     {
-        var latest = MainUpdate("neutral", "3.0.0.0");
+        var latest = Bundle("3.0.0.0", "x64,arm64");
         var older = MainUpdate("x64", "2.0.0.0");
         var context = PackagedContext("x64", older, MainUpdate("x86", "3.0.0.0"), latest);
 
@@ -175,6 +175,79 @@ public sealed class VersionSelectionResolverTests
         Assert.Null(result.Entry);
         Assert.DoesNotContain(fallback.UpdateID, seen);
         Assert.Equal(dependencyFails ? [dependency.UpdateID] : [dependency.UpdateID, selected.UpdateID], seen);
+    }
+
+    [Theory]
+    [InlineData("x64", "x86", false, "x86")]
+    [InlineData("x64", "x86,x64", false, "x64")]
+    [InlineData("x86", "x86,x64", false, "x86")]
+    [InlineData("arm64", "x86,x64", false, "x64")]
+    [InlineData("x64", "neutral", false, "x64")]
+    [InlineData("x64", "", false, "x64")]
+    [InlineData("x64", "x86", true, "x64,x86")]
+    public async Task BundleDependencies_FollowTheBundledAppArchitecture(
+        string selectedArch, string bundled, bool bypass, string expected)
+    {
+        var main = Bundle("1.0.0.0", bundled);
+        var frameworks = "arm64,x64,x86".Split(',').Select(arch =>
+        {
+            var framework = MainUpdate(arch);
+            framework.IsFramework = true;
+            framework.PackageIdentityName = "Framework";
+            return framework;
+        }).ToArray();
+        var context = PackagedContext(selectedArch, main);
+        context.SyncResponse.Updates = [main, .. frameworks];
+        context.SyncResponse.Bundles =
+        [
+            new() { UpdateID = "bundle", PackageIds = [main.UpdateID], DependencyIds = [.. frameworks.Select(f => f.UpdateID)] },
+        ];
+
+        var result = await DownloadUrlResolver.ResolvePackagedAsync(
+            context, bypass, null,
+            (update, dependencies) => Task.FromResult<FileEntry?>(Entry(update, dependencies)));
+
+        Assert.Equal(expected.Split(','), result.Entry!.Dependencies.Select(d => ArchSelection.ParseArchString(d.FileName, true)));
+    }
+
+    [Theory]
+    [InlineData("x64", "x86,x64", "x64")]
+    [InlineData("x64", "x86", "x86")]
+    [InlineData("x64", "arm", null)]
+    [InlineData("x86", "x86,x64", "x86")]
+    [InlineData("x86", "x64", null)]
+    public void BundledApp_FollowsTheHost(string host, string bundled, string? expected) =>
+        Assert.Equal(expected, Fe3CatalogClient.GetAppArch(Bundle("1.0.0.0", bundled), host));
+
+    [Fact]
+    public async Task BundleWithNoRunnableApp_IsSkippedForAnOlderOneThatRuns()
+    {
+        var armOnly = Bundle("2.0.0.0", "arm");
+        var runnable = Bundle("1.0.0.0", "arm,x64,x86");
+        var context = PackagedContext("x64", armOnly, runnable);
+
+        var result = await DownloadUrlResolver.ResolvePackagedAsync(
+            context, false, null, (update, dependencies) => Task.FromResult<FileEntry?>(Entry(update, dependencies)));
+
+        Assert.Equal(runnable.FileName, result.Entry?.FileName);
+        Assert.Equal([runnable.UpdateID], DownloadUrlResolver.GetPackagedVersions(context).Versions.Select(v => v.Id));
+    }
+
+    [Fact]
+    public async Task OnlyUnrunnableBundles_AreIncompatibleWithoutAnyDownloadRequest()
+    {
+        var fetches = 0;
+        var context = PackagedContext("x86", Bundle("1.0.0.0", "x64,arm64"));
+
+        var result = await DownloadUrlResolver.ResolvePackagedAsync(context, false, null, (update, dependencies) =>
+        {
+            fetches++;
+            return Task.FromResult<FileEntry?>(Entry(update, dependencies));
+        });
+
+        Assert.Equal(DownloadUrlFailureReason.ArchitectureIncompatible, result.Failure);
+        Assert.Equal(DownloadUrlFailureReason.ArchitectureIncompatible, DownloadUrlResolver.GetPackagedVersions(context).Failure);
+        Assert.Equal(0, fetches);
     }
 
     [Fact]
@@ -345,7 +418,7 @@ public sealed class VersionSelectionResolverTests
         string arch, params FE3Handler.SyncUpdatesResponse.Update[] candidates)
     {
         var cookie = new FE3Handler.Cookie { CookieData = "cookie", Expiration = "" };
-        return new(candidates, FE3OSArch.AMD64, Version.Parse("10.0.26100.0", null), arch,
+        return new(candidates, FE3OSArch.AMD64, Version.Parse("10.0.26100.0", null), arch, arch,
             new() { Updates = candidates, Bundles = [], NewCookie = cookie }, StoreRing.Retail);
     }
 
@@ -365,6 +438,14 @@ public sealed class VersionSelectionResolverTests
         IsFramework = false,
         TargetPlatforms = [],
     };
+
+    private static FE3Handler.SyncUpdatesResponse.Update Bundle(string version, string bundledArchs)
+    {
+        var bundle = MainUpdate("neutral", version);
+        bundle.BundledPackages = bundledArchs.Split(',', StringSplitOptions.RemoveEmptyEntries)
+            .Select(arch => $"App_{version}_{arch}__publisher").ToList();
+        return bundle;
+    }
 
     private static PackageVersionTarget Target(FE3Handler.SyncUpdatesResponse.Update update) =>
         new(update.UpdateID, update.Version.ToString(), ArchSelection.ParseArchString(update.FileName, true), update.FileName);

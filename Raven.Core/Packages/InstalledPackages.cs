@@ -1,3 +1,4 @@
+using Raven.Core.Platform;
 using Windows.ApplicationModel;
 using Windows.Management.Deployment;
 using Windows.System;
@@ -6,7 +7,11 @@ namespace Raven.Core.Packages;
 
 /// <summary>An installed packaged app: its main package.</summary>
 /// <param name="ArchRid"><c>x64</c>, <c>x86</c> or <c>arm64</c>; null for an architecture-neutral package.</param>
-public sealed record InstalledPackage(string PackageFamilyName, string DisplayName, Version Version, string? ArchRid);
+public sealed record InstalledPackage(string PackageFamilyName, string DisplayName, Version Version, string? ArchRid)
+{
+    /// <summary>The architecture to look for updates in: the package's own, or this PC's when it is neutral.</summary>
+    public string UpdateArchRid => ArchRid ?? SystemInfo.GetSystemArchRid();
+}
 
 /// <summary>The packaged apps installed for the current user. Queries run off the calling thread.</summary>
 public interface IInstalledPackages

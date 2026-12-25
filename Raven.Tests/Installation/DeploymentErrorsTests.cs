@@ -64,7 +64,15 @@ public class DeploymentErrorsTests
             Assert.Empty(DeploymentErrors.ParseBlockingProcesses(error));
         });
         Assert.All(Shapes(0x80073CF9), error => Assert.False(DeploymentErrors.IsPackagesInUse(error)));
+        Assert.True(DeploymentErrors.IsPackagesInUse(
+            new PackageDeploymentException(unchecked((int)0x80073CF9), unchecked((int)0x80073D02), "x")));
     }
+
+    [Fact]
+    public void ParseBlockingProcesses_IgnoresPackagesNamedByOtherFailures() =>
+        Assert.All(
+            Shapes(0x80073CF3, "Windows cannot install package Contoso.App_1.2.3.0_x86__8wekyb3d8bbwe because this package depends on a framework that could not be found."),
+            error => Assert.Empty(DeploymentErrors.ParseBlockingProcesses(error)));
 
     [Theory]
     [InlineData(0x80073D28)]
@@ -90,7 +98,7 @@ public class DeploymentErrorsTests
     [Fact]
     public void ParseBlockingProcesses_ExtractsDistinctPackageNames()
     {
-        var ex = new Exception(
+        var ex = Typed(0x80073D02,
             "Deployment failed with HRESULT: 0x80073D02. The package could not be installed because resources it modifies are currently in use. "
             + "error 0x80073D02: Unable to install because the following apps need to be closed "
             + "Contoso.App_1.2.3.0_x64__8wekyb3d8bbwe Contoso.App_1.2.3.0_x64__8wekyb3d8bbwe Fabrikam.Tool_2.0.0.0_neutral__abcdefghjk123.");
@@ -100,5 +108,5 @@ public class DeploymentErrorsTests
 
     [Fact]
     public void ParseBlockingProcesses_ReturnsEmptyWhenNoneListed() =>
-        Assert.Empty(DeploymentErrors.ParseBlockingProcesses(new Exception("no packages here")));
+        Assert.Empty(DeploymentErrors.ParseBlockingProcesses(Typed(0x80073D02, "no packages here")));
 }

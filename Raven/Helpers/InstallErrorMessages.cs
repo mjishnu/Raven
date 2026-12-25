@@ -27,7 +27,7 @@ public static class InstallErrorMessages
         {
             DeploymentErrors.ErrorInstallConflictingPackage => localizer.Get("Install_Error_ConflictingVersion"),
             ERROR_DEPLOYMENT_IN_PROGRESS => localizer.Get("Install_Error_DeploymentInProgress"),
-            ERROR_INVALID_PACKAGE => localizer.Get("Install_Error_InvalidPackage"),
+            ERROR_INVALID_PACKAGE => localizer.Format("Install_Error_InvalidPackage", message),
             ERROR_PACKAGE_NOT_FOUND => localizer.Get("Install_Error_PackageNotFound"),
             ERROR_PACKAGE_RESTRICTED => localizer.Get("Install_Error_SignatureVerificationHint"),
             ERROR_DEPLOYMENT_FAILURE => localizer.Format("Install_Error_DeploymentFailure",

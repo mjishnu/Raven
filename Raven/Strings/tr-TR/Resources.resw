@@ -690,7 +690,9 @@ Yüklü sürüm: {0}</value>
     <value>Başka bir yükleme devam ediyor. Bitmesini bekleyip yeniden deneyin.</value>
   </data>
   <data name="Install_Error_InvalidPackage" xml:space="preserve">
-    <value>Geçersiz veya desteklenmeyen paket. Paketin ve bağımlılıklarının sisteminiz için desteklendiğinden emin olun.</value>
+    <value>Windows bu paketi yükleyemedi. Paketin, bağımlılıklarının ve seçilen mimarinin sisteminizde desteklendiğinden emin olun.
+
+{0}</value>
   </data>
   <data name="Install_Error_PackageNotFound" xml:space="preserve">
     <value>Paket bulunamadı. Seçilen/indirilen dosya yolunu denetleyin.</value>

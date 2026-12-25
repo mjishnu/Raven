@@ -688,7 +688,9 @@
     <value>Egy másik telepítés folyamatban van. Várjon, amíg befejeződik, és próbálkozzon újra.</value>
   </data>
   <data name="Install_Error_InvalidPackage" xml:space="preserve">
-    <value>Érvénytelen vagy nem támogatott csomag. Győződjön meg róla, hogy a csomag és a függőségek támogatottak a rendszeréhez.</value>
+    <value>A Windows nem tudta telepíteni ezt a csomagot. Győződjön meg róla, hogy a csomagot, a függőségeit és a kiválasztott architektúrát támogatja a rendszere.
+
+{0}</value>
   </data>
   <data name="Install_Error_PackageNotFound" xml:space="preserve">
     <value>A csomagot nem találjuk. Ellenőrizze a kiválasztott/letöltött fájl útvonalát.</value>

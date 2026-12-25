@@ -27,7 +27,7 @@ internal sealed class FakeVersionLookup : IStoreVersionLookup
         IReadOnlyList<DCATPackage>? catalogPackages,
         Market market,
         Lang language,
-        string? archRid,
+        string archRid,
         CancellationToken cancellationToken
     )
     {
@@ -199,6 +199,19 @@ public class UpdateDetectorTests
 
         Assert.Equal(UpdateState.Available, check.State);
         Assert.Equal("x86", _fe3.LastArchRid);
+    }
+
+    [Fact]
+    public async Task ANeutralInstalledApp_IsAskedForThisPcsArchitecture()
+    {
+        _fe3.Version = "2.0.0.0";
+        var neutral = new InstalledPackage("Neutral_pfn", "Neutral", Version.Parse("1.0.0.0"), ArchRid: null);
+
+        await CreateDetector().CheckAsync(ProductId, neutral, [Catalog("2.0.0.0")], Market.US, Lang.en, TestContext.Current.CancellationToken);
+        await CreateDetector().CheckManyAsync([new(ProductId, neutral, [Catalog("2.0.0.0")])], Market.US, Lang.en, TestContext.Current.CancellationToken);
+
+        Assert.Equal(SystemInfo.GetSystemArchRid(), _fe3.LastArchRid);
+        Assert.Equal(SystemInfo.GetSystemArchRid(), Assert.Single(_fe3.LastBatch).ArchRid);
     }
 
     [Fact]

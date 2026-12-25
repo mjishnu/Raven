@@ -46,9 +46,9 @@ public sealed class DownloadResolveRetryTests
         NewCookie = new FE3Handler.Cookie { CookieData = "cookie", Expiration = "" },
     };
 
-    private DownloadUrlResolver CreateResolver()
+    private DownloadUrlResolver CreateResolver(string selectedArch = "x64")
     {
-        var architecture = new FixedArchitecture("x64");
+        var architecture = new FixedArchitecture(selectedArch);
         var fe3 = new Fe3CatalogClient(architecture, new TestLocale(), NullLogger<Fe3CatalogClient>.Instance, TimeProvider.System, _cache)
         {
             LoadCatalog = (_, _, _, _) =>
@@ -78,6 +78,20 @@ public sealed class DownloadResolveRetryTests
     private static Task<DownloadUrlResolution> ResolveAsync(DownloadUrlResolver resolver, bool freshStoreData = false) =>
         resolver.ResolveAsync(ProductId, InstallerType.Packaged, Market.US, Lang.en,
             freshStoreData: freshStoreData, cancellationToken: TestContext.Current.CancellationToken);
+
+    [Fact]
+    public async Task AnX64OnlyApp_FollowsTheSettingForANewInstall_ButThePcForAnUpdate()
+    {
+        var resolver = CreateResolver(selectedArch: "x86");
+
+        var install = await resolver.ResolveAsync(ProductId, InstallerType.Packaged, Market.US, Lang.en,
+            cancellationToken: TestContext.Current.CancellationToken);
+        var update = await resolver.ResolveAsync(ProductId, InstallerType.Packaged, Market.US, Lang.en,
+            archRid: "x86", cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal(DownloadUrlFailureReason.ArchitectureIncompatible, install.Failure);
+        Assert.Contains("_x64_", update.Entry?.FileName);
+    }
 
     [Fact]
     public async Task AMissingLink_IsAskedForAgain_UntilItArrives()

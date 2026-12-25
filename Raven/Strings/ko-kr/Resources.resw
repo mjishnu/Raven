@@ -690,7 +690,9 @@
     <value>다른 설치가 진행 중입니다. 완료될 때까지 기다렸다가 다시 시도하세요.</value>
   </data>
   <data name="Install_Error_InvalidPackage" xml:space="preserve">
-    <value>패키지가 잘못되었거나 지원되지 않습니다. 패키지와 종속성이 시스템에서 지원되는지 확인합니다.</value>
+    <value>Windows에서 이 패키지를 설치할 수 없습니다. 패키지, 종속성 및 선택한 아키텍처가 시스템에서 지원되는지 확인하세요.
+
+{0}</value>
   </data>
   <data name="Install_Error_PackageNotFound" xml:space="preserve">
     <value>패키지를 찾을 수 없습니다. 선택/다운로드된 파일 경로를 확인하세요.</value>

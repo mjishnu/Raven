@@ -67,16 +67,16 @@ public sealed partial class AppViewModelTests : IDisposable
     }
 
     private AppViewModel CreateModel(IInstalledPackages? installedPackages = null, DownloadManagerService? downloads = null,
-        StoreCatalogService? catalog = null, PackageJobRunner? runner = null)
+        StoreCatalogService? catalog = null, PackageJobRunner? runner = null, string selectedArch = "x64")
     {
-        var architecture = new FixedArchitecture("x64");
+        var architecture = new FixedArchitecture(selectedArch);
         var installed = installedPackages ?? new EmptyInstalledPackages();
         var fe3 = new Fe3CatalogClient(architecture, new TestLocale(), NullLogger<Fe3CatalogClient>.Instance, TimeProvider.System, new ProductCache());
         return new(catalog ?? new StoreCatalogService(architecture, installed,
                 new UpdateDetector(fe3, architecture, _h.Registration), new ProductCache()),
             installed, _h.Registration, new Win32AppDiscovery(),
             new PackagedAppLauncher(NullLogger<PackagedAppLauncher>.Instance), new ShellLauncher(NullLogger<ShellLauncher>.Instance),
-            runner ?? _runner, downloads ?? _downloads, new TestLocale(), _dialogs, NullLogger<AppViewModel>.Instance, _dispatcher, TestLocalizer.Instance, _h.Resolver, _autoUpdate, _toasts.Add, _notifications);
+            runner ?? _runner, downloads ?? _downloads, new TestLocale(), architecture, _dialogs, NullLogger<AppViewModel>.Instance, _dispatcher, TestLocalizer.Instance, _h.Resolver, _autoUpdate, _toasts.Add, _notifications);
     }
 
     [Theory]
@@ -788,7 +788,7 @@ public sealed partial class AppViewModelTests : IDisposable
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task VersionPicker_LatestMatchesAutomaticInstallForNonNativeInstalledPackage(bool retry)
+    public async Task VersionPicker_LatestInstallsTheBuildShown_WhenTheInstalledArchitectureIsNotTheSelectedOne(bool retry)
     {
         _product.PackageFamilyName = "Contoso_pfn";
         _product.Version = "1.0.0.0"; // Catalog correctly describes the installed architecture.
@@ -800,7 +800,7 @@ public sealed partial class AppViewModelTests : IDisposable
         }
         var model = CreateModel(new EmptyInstalledPackages { Version = "1.0.0.0", Architecture = "x86" });
         _h.Resolver.OnGetVersions = () => Task.FromResult(DownloadUrlResolver.GetPackagedVersions(
-            PickerContext(_h.Resolver.LastVersionsArchRid ?? "x64")));
+            PickerContext("x64")));
         _h.Resolver.OnResolve = () =>
         {
             var context = PickerContext(_h.Resolver.LastArchRid ?? "x64");
@@ -814,21 +814,20 @@ public sealed partial class AppViewModelTests : IDisposable
             await model.SelectVersionCommand.ExecuteAsync(null);
             var latest = _dialogs.VersionChoices![0];
             Assert.True(latest.IsLatest);
-            Assert.Equal("1.0.0.0", latest.Target.Version);
-            Assert.Equal("x86", latest.Target.Architecture);
+            Assert.Equal("2.0.0.0", latest.Target.Version);
+            Assert.Equal("x64", latest.Target.Architecture);
 
             _dialogs.VersionResult = latest.Target;
             await model.SelectVersionCommand.ExecuteAsync(null);
-            Assert.Null(model.SelectedVersion);
-            Assert.False(model.HasVersionTarget);
+            Assert.Equal(latest.Target, model.SelectedVersion);
             model.SelectActionCommand.Execute(AppAction.Install);
             Task job = Task.CompletedTask;
             _dispatcher.Execute(() => job = model.PrimaryActionCommand.ExecuteAsync(null));
             await job;
             _dispatcher.Drain();
 
-            Assert.Null(_h.Resolver.LastVersionTarget);
-            Assert.Equal("x86", _h.Resolver.LastArchRid);
+            Assert.Equal(latest.Target, _h.Resolver.LastVersionTarget);
+            Assert.Equal("x64", _h.Resolver.LastArchRid);
             Assert.Equal(latest.Target.FileName, _h.Resolver.Entry!.FileName);
         }
         finally { model.Unload(); }
@@ -837,7 +836,7 @@ public sealed partial class AppViewModelTests : IDisposable
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task VersionPicker_ModeSwitchRefreshesAutomaticArchitectureAndCachesMatchingList(bool retry)
+    public async Task VersionPicker_ModeSwitchReusesTheList(bool retry)
     {
         if (retry)
         {
@@ -852,7 +851,7 @@ public sealed partial class AppViewModelTests : IDisposable
         {
             lookups++;
             return Task.FromResult(DownloadUrlResolver.GetPackagedVersions(
-                PickerContext(_h.Resolver.LastVersionsArchRid ?? "x64")));
+                PickerContext("x64")));
         };
         try
         {
@@ -866,15 +865,30 @@ public sealed partial class AppViewModelTests : IDisposable
 
             model.SelectActionCommand.Execute(AppAction.Install);
             await model.SelectVersionCommand.ExecuteAsync(null);
-            Assert.Equal("x86", _dialogs.VersionChoices![0].Target.Architecture);
-            Assert.Equal(2, lookups);
-            await model.SelectVersionCommand.ExecuteAsync(null);
-            Assert.Equal(2, lookups);
+            Assert.Equal("x64", _dialogs.VersionChoices![0].Target.Architecture);
+            Assert.Equal(1, lookups);
 
             model.SelectActionCommand.Execute(AppAction.Download);
             await model.SelectVersionCommand.ExecuteAsync(null);
             Assert.Equal("x64", _dialogs.VersionChoices![0].Target.Architecture);
-            Assert.Equal(3, lookups);
+            Assert.Equal(1, lookups);
+        }
+        finally { model.Unload(); }
+    }
+
+    [Theory]
+    [InlineData("x86", false)]
+    [InlineData("x64", true)]
+    public async Task VersionPicker_LatestIsAutomaticOnlyWhenTheInstalledAppMatchesTheSetting(string selectedArch, bool automatic)
+    {
+        var model = CreateModel(new EmptyInstalledPackages { Version = "1.0.0.0", Architecture = "x64" }, selectedArch: selectedArch);
+        _h.Resolver.VersionsResult = new([OtherTarget, X86Target]);
+        _dialogs.VersionResult = OtherTarget;
+        try
+        {
+            await model.LoadAsync(_product);
+            await model.SelectVersionCommand.ExecuteAsync(null);
+            Assert.Equal(automatic ? null : OtherTarget, model.SelectedVersion);
         }
         finally { model.Unload(); }
     }
@@ -884,7 +898,7 @@ public sealed partial class AppViewModelTests : IDisposable
     {
         var model = CreateModel(new EmptyInstalledPackages { Version = "1.0.0.0", Architecture = "x86" });
         _h.Resolver.OnGetVersions = () => Task.FromResult(DownloadUrlResolver.GetPackagedVersions(
-            PickerContext(_h.Resolver.LastVersionsArchRid ?? "x64")));
+            PickerContext("x64")));
         try
         {
             await model.LoadAsync(_product);
@@ -950,7 +964,7 @@ public sealed partial class AppViewModelTests : IDisposable
             Assert.Null(_dialogs.VersionChoices);
 
             _h.Resolver.OnGetVersions = () => Task.FromResult(DownloadUrlResolver.GetPackagedVersions(
-                PickerContext(_h.Resolver.LastVersionsArchRid ?? "x64")));
+                PickerContext("x64")));
             await model.SelectVersionCommand.ExecuteAsync(null);
             Assert.Equal("x64", _dialogs.VersionChoices![0].Target.Architecture);
         }
@@ -973,7 +987,7 @@ public sealed partial class AppViewModelTests : IDisposable
             }).ToArray();
         var cookie = new FE3Handler.Cookie { CookieData = "cookie", Expiration = "" };
         return new(updates, FE3OSArch.AMD64, StoreListings.Library.Version.Parse("10.0.26100.0", null),
-            architecture, new() { Updates = updates, Bundles = [], NewCookie = cookie }, StoreRing.Retail);
+            architecture, "x64", new() { Updates = updates, Bundles = [], NewCookie = cookie }, StoreRing.Retail);
     }
 
     [Fact]

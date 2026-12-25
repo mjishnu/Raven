@@ -1,3 +1,4 @@
+using Raven.Core.Downloads;
 using Raven.Core.Updates;
 using StoreListings.Library;
 using Version = StoreListings.Library.Version;
@@ -19,6 +20,19 @@ public sealed class Fe3CandidateTests
         Version = Version.Parse(version, null),
         TargetPlatforms = [new() { Family = DeviceFamily.Desktop, MinVersion = Version.Parse("10.0.17763.0", null) }],
     };
+
+    [Fact]
+    public void LatestVersion_IgnoresBundlesWithNoRunnableApp()
+    {
+        var armOnly = Package("Contoso.App", "3.0.0.0");
+        armOnly.BundledPackages = ["Contoso.App_3.0.0.0_arm__nzyj5cx40ttqa"];
+        var x64Only = Package("Contoso.App", "2.0.0.0");
+        x64Only.BundledPackages = ["Contoso.App_2.0.0.0_x64__nzyj5cx40ttqa"];
+
+        Assert.Equal("2.0.0.0", Fe3CatalogClient.LatestVersion([armOnly, x64Only], ["Contoso.App"], "x86", "x64", Os).Value);
+        Assert.Equal(DownloadUrlFailureReason.ArchitectureIncompatible,
+            Fe3CatalogClient.LatestVersion([armOnly], ["Contoso.App"], "x64", "x64", Os).Failure);
+    }
 
     [Fact]
     public void OptionalPackagesOfTheProduct_AreNotCandidates()
@@ -62,9 +76,31 @@ public sealed class Fe3CandidateTests
             Package("Microsoft.VCLibs.140.00", "14.0.0.0", framework: true, arch: "x64"),
         ];
 
-        Assert.Equal("2.0.0.0", Fe3CatalogClient.LatestVersion(updates, ["Contoso.App"], "x64", Os).Value);
-        Assert.Equal("9.0.0.0", Fe3CatalogClient.LatestVersion(updates, ["FABRIKAM.APP"], "x64", Os).Value);
-        Assert.Null(Fe3CatalogClient.LatestVersion(updates, ["Missing.App"], "x64", Os).Value);
+        Assert.Equal("2.0.0.0", Fe3CatalogClient.LatestVersion(updates, ["Contoso.App"], "x64", "x64", Os).Value);
+        Assert.Equal("9.0.0.0", Fe3CatalogClient.LatestVersion(updates, ["FABRIKAM.APP"], "x64", "x64", Os).Value);
+        Assert.Null(Fe3CatalogClient.LatestVersion(updates, ["Missing.App"], "x64", "x64", Os).Value);
+    }
+
+    [Theory]
+    [InlineData("x86", "x64", "x64 2.0.0.0,x86 2.0.0.0", "x86 2.0.0.0")]
+    [InlineData("x86", "x64", "x64 1.0.0.0,x86 2.0.0.0", "x86 2.0.0.0")]
+    [InlineData("x86", "x64", "x64 2.0.0.0,x86 1.0.0.0", "x64 2.0.0.0")]
+    [InlineData("x86", "x64", "x64 2.0.0.0", "x64 2.0.0.0")]
+    [InlineData("x64", "x86", "x64 2.0.0.0,x86 2.0.0.0", "x64 2.0.0.0")]
+    [InlineData("x86", "x86", "x64 2.0.0.0,x86 1.0.0.0", "x86 1.0.0.0")]
+    [InlineData("x86", "x86", "x64 2.0.0.0", null)]
+    [InlineData("x86", "x64", "arm64 2.0.0.0", null)]
+    [InlineData("x64", "x64", "x64 1.0.0.0,x86 2.0.0.0", "x86 2.0.0.0")]
+    [InlineData("x64", "x64", "x86 2.0.0.0,neutral 2.0.0.0,x64 2.0.0.0", "x64 2.0.0.0")]
+    public void SeparatePackages_TakeTheNewestRunnableVersion_ThenTheRequestedArchitecture(
+        string installed, string host, string offered, string? expected)
+    {
+        var updates = offered.Split(',').Select(build => build.Split(' '))
+            .Select(build => Package("Contoso.App", build[1], arch: build[0]));
+
+        var best = Fe3CatalogClient.OrderRunnable(updates, installed, host).FirstOrDefault();
+
+        Assert.Equal(expected is null ? null : $"Contoso.App-{expected.Split(' ')[1]}-{expected.Split(' ')[0]}", best?.UpdateID);
     }
 
     [Fact]

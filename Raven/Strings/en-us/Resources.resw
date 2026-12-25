@@ -690,7 +690,9 @@ Installed version: {0}</value>
     <value>Another installation is in progress. Wait for it to finish and try again.</value>
   </data>
   <data name="Install_Error_InvalidPackage" xml:space="preserve">
-    <value>Invalid or unsupported package. Ensure the package and dependencies are supported for your system.</value>
+    <value>Windows couldn't install this package. Make sure the package, its dependencies and the selected architecture are supported on your system.
+
+{0}</value>
   </data>
   <data name="Install_Error_PackageNotFound" xml:space="preserve">
     <value>Package not found. Check the selected/downloaded file path.</value>
