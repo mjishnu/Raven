@@ -13,12 +13,15 @@ using Windows.ApplicationModel.DataTransfer;
 
 namespace Raven.ViewModels;
 
+/// <summary>Navigation parameter that opens the app page on its error screen, loading nothing until Retry.</summary>
+public sealed record FailedProduct(string ProductId, InstallerType InstallerType, Exception Error);
+
 /// <summary>
 /// The app page: the product's details and the install button, which runs the fetch → download →
 /// install job and shows its progress. The page calls <see cref="LoadAsync"/> and
 /// <see cref="Unload"/> when it is navigated to and from.
 /// </summary>
-public sealed partial class AppViewModel : ObservableObject
+public sealed partial class AppViewModel : StorePageViewModel
 {
     private readonly StoreCatalogService _catalog;
     private readonly IInstalledPackages _installed;
@@ -68,12 +71,13 @@ public sealed partial class AppViewModel : ObservableObject
         ILocaleService locale,
         IArchitectureSelectorService architecture,
         IDialogService dialogs,
+        INavigationService navigation,
         ILogger<AppViewModel> logger,
         IUiDispatcher dispatcher, ILocalizer localizer, IDownloadUrlResolver resolver,
         AutoUpdateSettingsViewModel autoUpdate,
         Action<ToastContent> showToast,
         NotificationSettingsService notifications
-    )
+    ) : base(navigation, logger, localizer)
     {
         _catalog = catalog;
         _installed = installed;
@@ -144,14 +148,12 @@ public sealed partial class AppViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(CanAutoUpdate))]
     public partial ProductData? Product { get; private set; }
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsContentVisible))]
-    [NotifyCanExecuteChangedFor(nameof(SelectVersionCommand))]
-    public partial bool IsLoading { get; private set; }
-
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsContentVisible))]
-    public partial bool IsOffline { get; private set; }
-
-    public bool IsContentVisible => !IsLoading && !IsOffline;
+    protected override void OnPropertyChanged(PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.PropertyName == nameof(IsLoading))
+            SelectVersionCommand.NotifyCanExecuteChanged();
+    }
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(PrimaryActionText))]
     public partial AppAction PrimaryAction { get; private set; }
@@ -302,6 +304,15 @@ public sealed partial class AppViewModel : ObservableObject
 
     public async Task LoadAsync(object? parameter)
     {
+        if (parameter is FailedProduct failed)
+        {
+            // It may be a bundle, which has its own page.
+            RetryAction = () => OpenProductAsync(failed.ProductId, failed.InstallerType);
+            await ShowProductErrorAsync(failed.Error, _pageCts.Token);
+            return;
+        }
+
+        RetryAction = () => LoadAsync(parameter);
         _availableVersions = null;
         AppData.SetQuickLogo(parameter is DownloadItem { LogoUrl: { } logoUrl } ? logoUrl : null);
 
@@ -326,6 +337,7 @@ public sealed partial class AppViewModel : ObservableObject
         AutoUpdate.PreferencesChanged -= OnAutoUpdatePreferencesChanged;
         SetInstalled(false);
         _pageCts.Cancel();
+        CancelOpening();
         _availableVersions = null;
         SelectedVersion = null;
         SelectVersionCommand.NotifyCanExecuteChanged();
@@ -337,7 +349,7 @@ public sealed partial class AppViewModel : ObservableObject
         Func<CancellationToken, Task<Product>>? fetchProduct = null)
     {
         IsLoading = true;
-        IsOffline = false;
+        Error = null;
         try
         {
             var product = await (fetchProduct?.Invoke(_pageCts.Token) ?? _catalog.ProductOrBundleAsync(
@@ -355,19 +367,9 @@ public sealed partial class AppViewModel : ObservableObject
             if (!_unloaded)
                 await ShowProductAsync(product.ProductInfo);
         }
-        catch (OperationCanceledException) when (_pageCts.IsCancellationRequested) { }
-        catch (Exception ex) when (NetworkErrors.IsNetworkError(ex))
-        {
-            if (!_unloaded)
-                IsOffline = true;
-        }
         catch (Exception ex)
         {
-            if (_unloaded) return;
-            await _dialogs.ShowMessageAsync(
-                _localizer.Get("AppPage_Error_LoadTitle"),
-                _localizer.Format("AppPage_Error_LoadMessage", ex.Message)
-            );
+            await ShowProductErrorAsync(ex, _pageCts.Token);
         }
         finally
         {

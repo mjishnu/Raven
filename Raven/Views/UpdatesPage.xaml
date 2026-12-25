@@ -160,12 +160,7 @@
         </GroupStyle>
       </ListView.GroupStyle>
     </ListView>
-    <StackPanel Grid.Row="2" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8"
-        Visibility="{x:Bind ViewModel.ShowCheckError, Mode=OneWay}">
-      <TextBlock x:Uid="UpdatesPage_CheckError" TextWrapping="Wrap" TextAlignment="Center" />
-      <Button x:Uid="UpdatesPage_RetryCheck" HorizontalAlignment="Center"
-          Command="{x:Bind ViewModel.CheckForUpdatesCommand}" />
-    </StackPanel>
+    <shared:ErrorPanelControl Grid.Row="2" Error="{x:Bind ViewModel.CheckError, Mode=OneWay}" RetryCommand="{x:Bind ViewModel.CheckForUpdatesCommand}" />
     <StackPanel Grid.Row="2" Margin="0,0,0,70" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8"
         Visibility="{x:Bind ViewModel.ShowEmptyState, Mode=OneWay}">
       <FontIcon HorizontalAlignment="Center" FontSize="48" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Glyph="&#xE895;" />

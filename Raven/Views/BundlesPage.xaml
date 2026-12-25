@@ -29,8 +29,7 @@
           HorizontalAlignment="Center" VerticalAlignment="Center"
           IsActive="{x:Bind ViewModel.IsLoading, Mode=OneWay}"
           Visibility="{x:Bind ViewModel.IsLoading, Mode=OneWay}" />
-      <shared:ErrorPanelControl Title="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
-          Visibility="{x:Bind ViewModel.HasError, Mode=OneWay}" />
+      <shared:ErrorPanelControl Error="{x:Bind ViewModel.Error, Mode=OneWay}" RetryCommand="{x:Bind ViewModel.RetryCommand}" />
       <StackPanel
         Margin="{StaticResource NavigationViewPageContentMargin}"
         Padding="{StaticResource CardContentPadding}"

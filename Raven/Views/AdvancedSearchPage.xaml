@@ -19,7 +19,7 @@
     <!--  Content area  -->
     <Grid Grid.Row="1">
       <!--  Scrollable content (search card + error + info cards)  -->
-      <ScrollViewer x:Name="AdvancedSearchScroller" Visibility="{x:Bind ViewModel.IsLoading, Mode=OneWay, Converter={StaticResource InverseBoolToVisibilityConverter}}">
+      <ScrollViewer x:Name="AdvancedSearchScroller" Visibility="{x:Bind ViewModel.IsContentVisible, Mode=OneWay}">
         <StackPanel Padding="0,0,0,32" Spacing="{StaticResource PageSectionSpacing}">
           <!--  Search card  -->
           <Grid
@@ -80,7 +80,7 @@
             </Grid>
           </Grid>
           <InfoBar x:Name="SearchErrorInfoBar" x:Uid="AdvancedSearch_ErrorInfo"
-              IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}" IsClosable="False" Severity="Error"
+              IsOpen="{x:Bind ViewModel.HasErrorMessage, Mode=OneWay}" IsClosable="False" Severity="Error"
               Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}" />
           <!--  Info cards: shown on page load and after type change  -->
           <Grid
@@ -240,6 +240,7 @@
           Margin="0,0,0,70" HorizontalAlignment="Center" VerticalAlignment="Center"
           IsActive="{x:Bind ViewModel.IsLoading, Mode=OneWay}"
           Visibility="{x:Bind ViewModel.IsLoading, Mode=OneWay}" />
+      <shared:ErrorPanelControl Error="{x:Bind ViewModel.Error, Mode=OneWay}" RetryCommand="{x:Bind ViewModel.RetryCommand}" />
     </Grid>
   </Grid>
 </Page>

@@ -417,9 +417,6 @@
   <data name="CardView_Error_LoadFailed" xml:space="preserve">
     <value>Nem sikerült betölteni a kártyákat: {0}</value>
   </data>
-  <data name="CardView_Error_OpenFailed" xml:space="preserve">
-    <value>Nem sikerült megnyitni az elemet: {0}</value>
-  </data>
   <data name="Filter_Apps" xml:space="preserve">
     <value>Alkalmazások</value>
   </data>
@@ -1028,6 +1025,9 @@ A Windows beállításokban a Fejlesztői mód bekapcsolásával engedélyezheti
   </data>
   <data name="Network_Offline.Subtitle" xml:space="preserve">
     <value>Ellenőrizze a hálózati beállításokat, majd próbálja újra.</value>
+  </data>
+  <data name="ErrorPanel_Retry.Content" xml:space="preserve">
+    <value>Újra</value>
   </data>
   <data name="Install_Error_DependencyProvidedButNotUsed" xml:space="preserve">
     <value>A megadott függőségek közül egyre vagy többre nincs szüksége a fő csomagnak. Próbálja meg csak a fő csomagot telepíteni.</value>

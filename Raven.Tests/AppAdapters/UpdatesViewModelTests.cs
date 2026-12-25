@@ -63,7 +63,7 @@ public sealed class UpdatesViewModelTests : IDisposable
             installed.OnQuery = () => model.CancelCheckCommand.Execute(null);
         await model.CheckForUpdatesCommand.ExecuteAsync(null);
         _dispatcher.Drain();
-        Assert.Equal(!cancel, model.ShowCheckError);
+        Assert.Equal(!cancel, model.CheckError is not null);
         Assert.Equal(cancel, model.ShowEmptyState);
         Assert.False(model.ShowCheckWarning);
     }
@@ -90,7 +90,7 @@ public sealed class UpdatesViewModelTests : IDisposable
     {
         _model.ApplyCheckResult(new([], failed, total));
         Assert.Equal(warning, _model.ShowCheckWarning);
-        Assert.Equal(error, _model.ShowCheckError);
+        Assert.Equal(error, _model.CheckError is not null);
         Assert.Equal(failed == 0, _model.ShowEmptyState);
     }
 
@@ -101,8 +101,17 @@ public sealed class UpdatesViewModelTests : IDisposable
             "1.0.0.0", "2.0.0.0", null, false)], 1, 2));
         Assert.Equal("found", Assert.Single(_model.AvailableUpdates).ProductId);
         Assert.True(_model.ShowCheckWarning);
-        Assert.False(_model.ShowCheckError);
+        Assert.False(_model.CheckError is not null);
         Assert.False(_model.ShowEmptyState);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AllFailedCheck_ShowsWhetherItWasOffline(bool offline)
+    {
+        _model.ApplyCheckResult(new([], 2, 2, offline ? new HttpRequestException("No such host") : null));
+        Assert.Equal(offline, _model.CheckError?.IsOffline);
     }
 
     [Fact]
@@ -111,7 +120,7 @@ public sealed class UpdatesViewModelTests : IDisposable
         var completed = new UpdateItem(TestLocalizer.Instance) { ProductId = "done", Status = DownloadStatus.Completed };
         _model.CompletedUpdates.Add(completed);
         _model.ApplyCheckResult(new([], 2, 2));
-        Assert.True(_model.ShowCheckError);
+        Assert.True(_model.CheckError is not null);
         Assert.False(_model.ShowUpdatesList);
         Assert.Contains(completed, _model.CompletedUpdates);
     }

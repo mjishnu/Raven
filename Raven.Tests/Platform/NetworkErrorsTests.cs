@@ -13,6 +13,11 @@ public class NetworkErrorsTests
     }
 
     [Fact]
+    public void AnErrorReplyFromTheServer_IsNotANetworkError() =>
+        Assert.False(NetworkErrors.IsNetworkError(
+            new HttpRequestException("Server error", null, System.Net.HttpStatusCode.InternalServerError)));
+
+    [Fact]
     public void DetectsWrappedNetworkErrors() =>
         Assert.True(NetworkErrors.IsNetworkError(new Exception("outer", new Exception("mid", new HttpRequestException("x")))));
 

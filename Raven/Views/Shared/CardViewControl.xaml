@@ -32,12 +32,7 @@
           IsActive="{x:Bind ViewModel.IsLoading, Mode=OneWay}"
           Visibility="{x:Bind ViewModel.IsLoading, Mode=OneWay}" />
       <!--  Error State  -->
-      <shared:ErrorPanelControl
-        x:Name="ErrorPanel"
-        Title="{x:Bind ViewModel.ErrorTitle, Mode=OneWay}"
-        Subtitle="{x:Bind ViewModel.ErrorSubtitle, Mode=OneWay}"
-        Glyph="{x:Bind ViewModel.ErrorGlyph, Mode=OneWay}"
-        Visibility="{x:Bind ViewModel.HasError, Mode=OneWay}" />
+      <shared:ErrorPanelControl x:Name="ErrorPanel" Error="{x:Bind ViewModel.Error, Mode=OneWay}" RetryCommand="{x:Bind ViewModel.RetryCommand, Mode=OneWay}" />
       <!--  Content State: one ScrollViewer hosts header + virtualized ItemsRepeater + inline loader.
             ItemsRepeater virtualizes off this ScrollViewer's effective viewport, so the header is
             scroll content (scrolls away) and the loader sits inline below the cards.  -->

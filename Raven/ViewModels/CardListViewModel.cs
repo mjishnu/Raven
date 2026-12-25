@@ -1,8 +1,8 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Microsoft.Extensions.Logging;
 using Raven.Contracts.Services;
-using Raven.Core.Platform;
 using StoreListings.Library;
 
 namespace Raven.ViewModels;
@@ -11,21 +11,17 @@ namespace Raven.ViewModels;
 /// A paged list of Store cards shown by <c>CardViewControl</c> (Home and Search). The view models
 /// are singletons, so the loaded cards and scroll position survive navigating away and back.
 /// </summary>
-public abstract partial class CardListViewModel : ObservableObject
+public abstract partial class CardListViewModel : StorePageViewModel
 {
     private readonly ILocaleService _localeService;
-    protected ILocalizer Localizer { get; }
 
-    private readonly INavigationService _navigation;
     private readonly ILogger _logger;
     private CancellationTokenSource? _loadCts;
-    private CancellationTokenSource? _navigationCts;
 
     protected CardListViewModel(ILocaleService localeService, INavigationService navigation, ILogger logger, ILocalizer localizer)
+        : base(navigation, logger, localizer)
     {
         _localeService = localeService;
-        Localizer = localizer;
-        _navigation = navigation;
         _logger = logger;
         Cards.CollectionChanged += (_, _) => OnPropertyChanged(nameof(IsEmptyVisible));
         // Cached cards are in the old language/market.
@@ -80,28 +76,21 @@ public abstract partial class CardListViewModel : ObservableObject
         Filter2Index = filter2Index;
     }
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsBusy), nameof(IsContentVisible), nameof(IsEmptyVisible))]
-    public partial bool IsLoading { get; private set; }
-
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsBusy), nameof(IsContentVisible), nameof(IsEmptyVisible))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsBusy), nameof(IsEmptyVisible))]
     public partial bool IsLoadingMore { get; private set; }
 
     public bool IsBusy => IsLoading || IsLoadingMore;
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasError), nameof(IsContentVisible), nameof(IsEmptyVisible))]
-    public partial string ErrorTitle { get; private set; } = string.Empty;
-
-    [ObservableProperty]
-    public partial string ErrorSubtitle { get; private set; } = string.Empty;
-
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(ErrorGlyph))]
-    public partial bool IsOffline { get; private set; }
-
-    public bool HasError => !string.IsNullOrEmpty(ErrorTitle);
-
-    public bool IsContentVisible => !IsLoading && !HasError;
     public bool IsEmptyVisible => !IsBusy && !HasError && Cards.Count == 0;
-    public string ErrorGlyph => IsOffline ? "\uF384" : "\uEBA0";
+
+    protected override void OnPropertyChanged(PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.PropertyName == nameof(IsLoading))
+            OnPropertyChanged(nameof(IsBusy));
+        if (e.PropertyName is nameof(IsLoading) or nameof(Error))
+            OnPropertyChanged(nameof(IsEmptyVisible));
+    }
 
     protected void RestoreAppliedFilters() => SetFilters(AppliedFilter1Index, AppliedFilter2Index);
 
@@ -116,6 +105,7 @@ public abstract partial class CardListViewModel : ObservableObject
     public async Task LoadCardsAsync()
     {
         CancelPendingWork();
+        RetryAction = LoadCardsAsync;
         using var cts = new CancellationTokenSource();
         _loadCts = cts;
         HasCachedResults = false;
@@ -131,11 +121,9 @@ public abstract partial class CardListViewModel : ObservableObject
         {
             await AppendCardsAsync(0, cts.Token);
         }
-        catch (OperationCanceledException) when (cts.IsCancellationRequested) { }
         catch (Exception ex)
         {
-            if (!cts.IsCancellationRequested)
-                SetError(ex, "CardView_Error_LoadFailed");
+            await ShowErrorAsync(ex, cts.Token, Localizer.Format("CardView_Error_LoadFailed", ex.Message));
         }
         finally
         {
@@ -188,50 +176,12 @@ public abstract partial class CardListViewModel : ObservableObject
         HasCachedResults = true;
     }
 
-    public async Task OpenProductAsync(string productId, InstallerType installerType)
-    {
-        _navigationCts?.Cancel();
-        using var cts = new CancellationTokenSource();
-        _navigationCts = cts;
-        ErrorTitle = string.Empty;
-        IsLoading = true;
-        try
-        {
-            await _navigation.OpenProductAsync(productId, installerType, cts.Token);
-        }
-        catch (OperationCanceledException) when (cts.IsCancellationRequested) { }
-        catch (Exception ex)
-        {
-            if (!cts.IsCancellationRequested)
-                SetError(ex, "CardView_Error_OpenFailed");
-        }
-        finally
-        {
-            if (ReferenceEquals(_navigationCts, cts))
-            {
-                _navigationCts = null;
-                IsLoading = false;
-            }
-        }
-    }
-
-    private void SetError(Exception error, string key)
-    {
-        IsOffline = NetworkErrors.IsNetworkError(error);
-        ErrorSubtitle = IsOffline ? Localizer.Get("Network_Offline/Subtitle") : string.Empty;
-        ErrorTitle = IsOffline ? Localizer.Get("Network_Offline/Title") : Localizer.Format(key, error.Message);
-        if (!IsOffline)
-            _logger.LogError(error, "Failed to load Store content");
-    }
-
     public void CancelPendingWork()
     {
         _loadCts?.Cancel();
-        _navigationCts?.Cancel();
         _loadCts = null;
-        _navigationCts = null;
-        ErrorTitle = string.Empty;
-        IsLoading = false;
+        CancelOpening();
+        Error = null;
         IsLoadingMore = false;
     }
 

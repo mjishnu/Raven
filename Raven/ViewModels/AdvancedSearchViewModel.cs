@@ -1,5 +1,6 @@
 ﻿using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.Logging;
 using Raven.Contracts.Services;
 using StoreListings.Library;
 
@@ -13,18 +14,18 @@ public enum SearchType
 }
 
 /// <summary>Opens an app directly from a Store URL, a product ID or a package family name.</summary>
-public partial class AdvancedSearchViewModel : ObservableObject
+public partial class AdvancedSearchViewModel : StorePageViewModel
 {
     private readonly INavigationService _navigationService;
     private readonly ILocaleService _localeService;
     private readonly StoreSearchService _store;
-    private readonly ILocalizer _localizer;
     private CancellationTokenSource? _searchCts;
 
-    public AdvancedSearchViewModel(INavigationService navigationService, ILocaleService localeService, StoreSearchService store, ILocalizer localizer)
+    public AdvancedSearchViewModel(INavigationService navigationService, ILocaleService localeService, StoreSearchService store,
+        ILogger<AdvancedSearchViewModel> logger, ILocalizer localizer)
+        : base(navigationService, logger, localizer)
     {
         _store = store;
-        _localizer = localizer;
         _navigationService = navigationService;
         _localeService = localeService;
     }
@@ -37,10 +38,7 @@ public partial class AdvancedSearchViewModel : ObservableObject
     public partial string Query { get; set; } = string.Empty;
 
     [ObservableProperty]
-    public partial bool IsLoading { get; private set; }
-
-    [ObservableProperty]
-    public partial bool HasError { get; private set; }
+    public partial bool HasErrorMessage { get; private set; }
 
     [ObservableProperty]
     public partial string ErrorMessage { get; private set; } = string.Empty;
@@ -57,9 +55,9 @@ public partial class AdvancedSearchViewModel : ObservableObject
 
     public string PlaceholderText => SelectedSearchType switch
     {
-        SearchType.ProductId => _localizer.Get("AdvancedSearch_Placeholder_ProductId"),
-        SearchType.PackageFamilyName => _localizer.Get("AdvancedSearch_Placeholder_Pfn"),
-        _ => _localizer.Get("AdvancedSearch_Placeholder_Url"),
+        SearchType.ProductId => Localizer.Get("AdvancedSearch_Placeholder_ProductId"),
+        SearchType.PackageFamilyName => Localizer.Get("AdvancedSearch_Placeholder_Pfn"),
+        _ => Localizer.Get("AdvancedSearch_Placeholder_Url"),
     };
 
     partial void OnSelectedTypeIndexChanged(int value) => ShowHelp();
@@ -71,6 +69,7 @@ public partial class AdvancedSearchViewModel : ObservableObject
         _searchCts?.Dispose();
         _searchCts = null;
         IsLoading = false;
+        Error = null;
         ShowHelp();
     }
 
@@ -80,7 +79,7 @@ public partial class AdvancedSearchViewModel : ObservableObject
         var query = Query.Trim();
         if (query.Length == 0)
         {
-            ShowError(_localizer.Get("AdvancedSearch_Error_EmptyQuery"));
+            ShowError(Localizer.Get("AdvancedSearch_Error_EmptyQuery"));
             return;
         }
 
@@ -89,8 +88,10 @@ public partial class AdvancedSearchViewModel : ObservableObject
         _searchCts = new CancellationTokenSource();
         var token = _searchCts.Token;
 
+        RetryAction = SearchAsync;
         IsLoading = true;
-        HasError = false;
+        Error = null;
+        HasErrorMessage = false;
         ShowInfoCards = false;
         try
         {
@@ -101,6 +102,10 @@ public partial class AdvancedSearchViewModel : ObservableObject
             Query = string.Empty;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception ex) when (NetworkErrors.IsNetworkError(ex))
+        {
+            await ShowErrorAsync(ex, token, ex.Message);
+        }
         catch (Exception ex)
         {
             if (!token.IsCancellationRequested)
@@ -130,7 +135,7 @@ public partial class AdvancedSearchViewModel : ObservableObject
                     if (productId is not null)
                         return Uri.UnescapeDataString(productId);
                 }
-                ShowError(_localizer.Get("AdvancedSearch_Error_InvalidUrl"));
+                ShowError(Localizer.Get("AdvancedSearch_Error_InvalidUrl"));
                 return null;
 
             case SearchType.PackageFamilyName:
@@ -141,12 +146,12 @@ public partial class AdvancedSearchViewModel : ObservableObject
                     token.ThrowIfCancellationRequested();
                     if (productId is not null)
                         return productId;
-                    ShowError(_localizer.Get("AdvancedSearch_Error_NoPfnResult"));
+                    ShowError(Localizer.Get("AdvancedSearch_Error_NoPfnResult"));
                 }
-                catch (Exception ex) when (ex is not OperationCanceledException)
+                catch (Exception ex) when (ex is not OperationCanceledException && !NetworkErrors.IsNetworkError(ex))
                 {
                     if (!token.IsCancellationRequested)
-                        ShowError(_localizer.Format("AdvancedSearch_Error_FailedLookup", ex.Message));
+                        ShowError(Localizer.Format("AdvancedSearch_Error_FailedLookup", ex.Message));
                 }
                 return null;
 
@@ -158,13 +163,13 @@ public partial class AdvancedSearchViewModel : ObservableObject
     private void ShowError(string message)
     {
         ErrorMessage = message;
-        HasError = true;
+        HasErrorMessage = true;
         ShowInfoCards = false;
     }
 
     private void ShowHelp()
     {
-        HasError = false;
+        HasErrorMessage = false;
         ErrorMessage = string.Empty;
         ShowInfoCards = true;
     }

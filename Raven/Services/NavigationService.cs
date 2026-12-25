@@ -124,6 +124,8 @@ public class NavigationService : INavigationService
             _lastParameterUsed = e.Parameter;
             if (e.SourcePageType == typeof(MainPage))
                 frame.BackStack.Clear();
+            else if (e.NavigationMode == NavigationMode.New && frame.BackStack.LastOrDefault()?.Parameter is FailedProduct)
+                frame.BackStack.RemoveAt(frame.BackStack.Count - 1);
 
             Navigated?.Invoke(this, new NavigationChangedEventArgs(_pageService.GetPageKey(e.SourcePageType)));
         }

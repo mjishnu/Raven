@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging.Abstractions;
 using Raven.Contracts.Services;
 using Raven.ViewModels;
 using StoreListings.Library;
@@ -25,7 +26,7 @@ public sealed class AdvancedSearchViewModelTests
         await model.SearchCommand.ExecuteAsync(null);
 
         Assert.Equal("9WZDNCRFHVJL", Assert.Single(navigation.OpenedProductIds));
-        Assert.False(model.HasError);
+        Assert.False(model.HasErrorMessage);
         Assert.False(model.IsLoading);
         Assert.Empty(model.Query);
     }
@@ -50,7 +51,7 @@ public sealed class AdvancedSearchViewModelTests
         await model.SearchCommand.ExecuteAsync(null);
 
         Assert.Empty(navigation.OpenedProductIds);
-        Assert.True(model.HasError);
+        Assert.True(model.HasErrorMessage);
         Assert.Equal("AdvancedSearch_Error_InvalidUrl", model.ErrorMessage);
         Assert.False(model.IsLoading);
         Assert.Equal(query, model.Query);
@@ -65,7 +66,7 @@ public sealed class AdvancedSearchViewModelTests
         model.Reset();
         response.SetException(new IOException("Late lookup failure"));
         await searching;
-        Assert.False(model.HasError);
+        Assert.False(model.HasErrorMessage);
         Assert.True(model.ShowInfoCards);
         Assert.Empty(model.ErrorMessage);
     }
@@ -75,7 +76,7 @@ public sealed class AdvancedSearchViewModelTests
     {
         var model = Create(new Navigation(_ => Task.FromException(new OperationCanceledException("server timeout"))));
         await model.SearchCommand.ExecuteAsync(null);
-        Assert.True(model.HasError);
+        Assert.True(model.HasErrorMessage);
         Assert.Equal("server timeout", model.ErrorMessage);
         Assert.False(model.IsLoading);
     }
@@ -87,13 +88,32 @@ public sealed class AdvancedSearchViewModelTests
         var searching = model.SearchCommand.ExecuteAsync(null);
         model.Reset();
         await searching;
-        Assert.False(model.HasError);
+        Assert.False(model.HasErrorMessage);
         Assert.True(model.ShowInfoCards);
         Assert.False(model.IsLoading);
     }
 
+    [Fact]
+    public async Task WithoutInternet_ShowsTheOfflineScreen_AndRetrySearchesAgain()
+    {
+        var attempts = 0;
+        var navigation = new Navigation(_ => ++attempts == 1
+            ? Task.FromException(new HttpRequestException("No such host")) : Task.CompletedTask);
+        var model = Create(navigation);
+
+        await model.SearchCommand.ExecuteAsync(null);
+        Assert.True(model.Error?.IsOffline);
+        Assert.False(model.HasErrorMessage);
+        Assert.Equal("9NTEST", model.Query);
+
+        await model.RetryCommand.ExecuteAsync(null);
+        Assert.Equal(["9NTEST", "9NTEST"], navigation.OpenedProductIds);
+        Assert.Null(model.Error);
+        Assert.False(model.IsLoading);
+    }
+
     private static AdvancedSearchViewModel Create(INavigationService navigation) =>
-        new(navigation, new TestLocale(), new StoreSearchService(), TestLocalizer.Instance) { SelectedTypeIndex = 1, Query = "9NTEST" };
+        new(navigation, new TestLocale(), new StoreSearchService(), NullLogger<AdvancedSearchViewModel>.Instance, TestLocalizer.Instance) { SelectedTypeIndex = 1, Query = "9NTEST" };
 
     private sealed class Navigation(Func<CancellationToken, Task> open) : INavigationService
     {

@@ -29,8 +29,7 @@ public sealed partial class AppViewModelTests : IDisposable
         model.Unload();
         response.SetException(networkError ? new HttpRequestException("Late network failure") : new IOException("Late lookup failure"));
         await loading;
-        Assert.Null(_dialogs.LastTitle);
-        Assert.False(model.IsOffline);
+        Assert.False(model.HasError);
     }
 
     private readonly Harness _h = new();
@@ -38,6 +37,7 @@ public sealed partial class AppViewModelTests : IDisposable
     private readonly DownloadManagerService _downloads;
     private readonly PackageJobRunner _runner;
     private readonly AppDialogs _dialogs = new();
+    private readonly OpenRecorder _navigation = new();
     private readonly List<ToastContent> _toasts = [];
     private readonly NotificationSettingsService _notifications = new(new MemorySettingsStore());
     private readonly FakeDownloader _downloader;
@@ -76,7 +76,7 @@ public sealed partial class AppViewModelTests : IDisposable
                 new UpdateDetector(fe3, architecture, _h.Registration), new ProductCache()),
             installed, _h.Registration, new Win32AppDiscovery(),
             new PackagedAppLauncher(NullLogger<PackagedAppLauncher>.Instance), new ShellLauncher(NullLogger<ShellLauncher>.Instance),
-            runner ?? _runner, downloads ?? _downloads, new TestLocale(), architecture, _dialogs, NullLogger<AppViewModel>.Instance, _dispatcher, TestLocalizer.Instance, _h.Resolver, _autoUpdate, _toasts.Add, _notifications);
+            runner ?? _runner, downloads ?? _downloads, new TestLocale(), architecture, _dialogs, _navigation, NullLogger<AppViewModel>.Instance, _dispatcher, TestLocalizer.Instance, _h.Resolver, _autoUpdate, _toasts.Add, _notifications);
     }
 
     [Theory]
@@ -95,11 +95,73 @@ public sealed partial class AppViewModelTests : IDisposable
             });
 
             Assert.Null(model.Product);
-            Assert.Equal(networkError, model.IsOffline);
-            Assert.Equal(networkError ? null : "AppPage_Error_LoadTitle", _dialogs.LastTitle);
+            Assert.Equal(networkError, model.Error?.IsOffline);
+            Assert.Equal(networkError ? "Network_Offline/Title" : "AppPage_Error_LoadTitle", model.Error?.Title);
+            Assert.Null(_dialogs.LastTitle);
             Assert.False(model.IsLoading);
         }
         finally { model.Unload(); }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FailedProduct_ShowsTheErrorWithoutLoading(bool offline)
+    {
+        Exception error = offline ? new HttpRequestException("No such host") : new IOException("Bad reply");
+        var model = CreateModel();
+        try
+        {
+            var loading = model.LoadAsync(new FailedProduct(Harness.ProductId, InstallerType.Packaged, error));
+
+            Assert.True(loading.IsCompletedSuccessfully);
+            Assert.Equal(offline, model.Error?.IsOffline);
+            Assert.Equal(offline ? "Network_Offline/Title" : "AppPage_Error_LoadTitle", model.Error?.Title);
+            Assert.False(model.IsLoading);
+            Assert.False(model.IsContentVisible);
+            Assert.Null(model.Product);
+            Assert.Empty(_navigation.Opened);
+        }
+        finally { model.Unload(); }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RetryOnTheErrorScreen_OpensTheProductThroughNavigation(bool stillFailing)
+    {
+        _navigation.Error = stillFailing ? new HttpRequestException("No such host") : null;
+        var model = CreateModel();
+        try
+        {
+            await model.LoadAsync(new FailedProduct(Harness.ProductId, InstallerType.Packaged, new HttpRequestException("No such host")));
+            var retry = model.RetryCommand.ExecuteAsync(null);
+            Assert.Equal(stillFailing, model.IsLoading);
+            Assert.False(model.HasError);
+            await retry;
+
+            Assert.Equal([(Harness.ProductId, InstallerType.Packaged)], _navigation.Opened);
+            Assert.Equal(stillFailing, model.HasError);
+            Assert.False(model.IsLoading);
+        }
+        finally { model.Unload(); }
+    }
+
+    private sealed class OpenRecorder : INavigationService
+    {
+        public event EventHandler<NavigationChangedEventArgs>? Navigated { add { } remove { } }
+        public List<(string, InstallerType)> Opened { get; } = [];
+        public Exception? Error { get; set; }
+        public bool CanGoBack => false;
+        public bool NavigateTo(string pageKey, object? parameter = null) => false;
+        public bool GoBack() => false;
+        public bool GoForward() => false;
+
+        public Task OpenProductAsync(string productId, InstallerType installerType, CancellationToken cancellationToken)
+        {
+            Opened.Add((productId, installerType));
+            return Error is null ? Task.CompletedTask : Task.FromException(Error);
+        }
     }
 
     [Fact]
@@ -116,7 +178,7 @@ public sealed partial class AppViewModelTests : IDisposable
         await loading;
 
         Assert.Null(model.Product);
-        Assert.False(model.IsOffline);
+        Assert.False(model.HasError);
         Assert.Null(_dialogs.LastTitle);
         Assert.False(model.IsLoading);
     }

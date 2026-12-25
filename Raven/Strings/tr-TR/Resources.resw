@@ -417,9 +417,6 @@
   <data name="CardView_Error_LoadFailed" xml:space="preserve">
     <value>Kartlar yüklenemedi: {0}</value>
   </data>
-  <data name="CardView_Error_OpenFailed" xml:space="preserve">
-    <value>Öğe açılamadı: {0}</value>
-  </data>
   <data name="Filter_Apps" xml:space="preserve">
     <value>Uygulamalar</value>
   </data>
@@ -1042,6 +1039,9 @@ Windows Ayarları'nda Geliştirici Modu'nu açarak etkinleştirebilirsiniz.</val
   </data>
   <data name="Network_Offline.Subtitle" xml:space="preserve">
     <value>Lütfen ağ ayarlarınızı denetleyip yeniden deneyin.</value>
+  </data>
+  <data name="ErrorPanel_Retry.Content" xml:space="preserve">
+    <value>Yeniden dene</value>
   </data>
   <data name="Status_PendingRestart" xml:space="preserve">
     <value>Yeniden başlatma bekleniyor</value>

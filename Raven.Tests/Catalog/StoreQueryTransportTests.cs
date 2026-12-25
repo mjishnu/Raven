@@ -186,6 +186,21 @@ public sealed class StoreQueryTransportTests
                 "Contoso", DeviceFamily.Desktop, Market.US, Lang.en,
                 skip, MediaTypeSearch.All, PriceType.All, client, cancellationToken);
 
+    [Theory]
+    [InlineData("{\"code\":\"InvalidParameterValue\",\"message\":\"ProductId X is not valid\\r\\nParameter name: productId.\"}", "ProductId X is not valid")]
+    [InlineData("<html>", "API Error BadRequest")]
+    [InlineData("", "API Error BadRequest")]
+    public async Task ProductErrorReply_GivesTheStoresMessageOrTheStatus(string body, string expected)
+    {
+        using var client = new HttpClient(new ResponseHandler((_, _) => Task.FromResult(
+            new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StringContent(body) })));
+
+        var result = await StoreEdgeFDPage.GetProductAsync("X", StoreEdgeFDArch.X64, Market.US, Lang.en, client,
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(expected, result.Exception.Message);
+    }
+
     private sealed class ResponseHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> respond) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>

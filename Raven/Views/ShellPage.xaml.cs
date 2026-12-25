@@ -163,8 +163,7 @@ public sealed partial class ShellPage : Page
             }
             else if (args.ChosenSuggestion is Card cardSuggestion)
             {
-                // Search using the selected card.
-                ViewModel.NavigationService.NavigateTo(PageKeys.Search, cardSuggestion);
+                _ = ViewModel.OpenProductAsync(cardSuggestion.ProductId, cardSuggestion.InstallerType);
             }
         }
         else if (!string.IsNullOrWhiteSpace(args.QueryText))
@@ -178,6 +177,8 @@ public sealed partial class ShellPage : Page
 
         // Close the suggestion list.
         sender.IsSuggestionListOpen = false;
+
+        Focus(FocusState.Programmatic);
     }
 
     private void CtrlF_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)

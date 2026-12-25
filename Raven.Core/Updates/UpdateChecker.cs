@@ -8,8 +8,10 @@ namespace Raven.Core.Updates;
 /// <summary>
 /// Updates found, the number of installed apps whose lookup failed, and the number of installed apps
 /// the Store lists. Store-signed packages without a listing (system components) are in neither count.
+/// <c>LookupFailure</c> is why a Store lookup failed, if one did.
 /// </summary>
-public sealed record UpdateCheckResult(List<AvailableUpdate> Updates, int FailedCount, int TotalCount);
+public sealed record UpdateCheckResult(List<AvailableUpdate> Updates, int FailedCount, int TotalCount,
+    Exception? LookupFailure = null);
 
 /// <summary>
 /// Finds updates for the installed Store-signed packaged apps in three stages that run side by side:
@@ -63,6 +65,7 @@ public sealed partial class UpdateChecker
         var options = new ParallelOptions { MaxDegreeOfParallelism = CONCURRENT_REQUESTS, CancellationToken = stop.Token };
 
         Exception? stageFailure = null;
+        Exception? lookupFailure = null;
         try
         {
             await Task.WhenAll(
@@ -116,6 +119,7 @@ public sealed partial class UpdateChecker
             var (batch, batchResult) = listing;
             if (!batchResult.IsSuccess)
             {
+                Interlocked.CompareExchange(ref lookupFailure, batchResult.Exception, null);
                 foreach (var pfn in batch)
                     LogUnchecked(pfn, "the Store lookup failed");
                 Record(batch.Count, listedApps: 0, failedApps: batch.Count, unlistedApps: 0);
@@ -225,7 +229,7 @@ public sealed partial class UpdateChecker
             unlisted = 0;
         }
 
-        return new(results, failed, total - unlisted);
+        return new(results, failed, total - unlisted, lookupFailure);
     }
 
     /// <summary>

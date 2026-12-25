@@ -586,10 +586,7 @@
             </Grid>
         </ScrollViewer>
         <!--  Error State  -->
-        <shared:ErrorPanelControl
-            x:Uid="Network_Offline"
-            Glyph="&#xF384;"
-            Visibility="{x:Bind ViewModel.IsOffline, Mode=OneWay}" />
+        <shared:ErrorPanelControl Error="{x:Bind ViewModel.Error, Mode=OneWay}" RetryCommand="{x:Bind ViewModel.RetryCommand}" />
         <shared:ScreenshotViewer x:Name="ScreenshotOverlay"
             x:Load="{x:Bind IsScreenshotOpen, Mode=OneWay}"
             Screenshots="{x:Bind ViewModel.AppData.Screenshots, Mode=OneWay}"

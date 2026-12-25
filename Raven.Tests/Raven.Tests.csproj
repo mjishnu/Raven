@@ -60,6 +60,7 @@
 		<Compile Include="..\Raven\Hosting\OwnerSignals.cs" Link="AppAdapters\OwnerSignals.cs" />
 		<Compile Include="..\Raven\Models\DownloadItem.cs" Link="AppAdapters\DownloadItem.cs" />
 		<Compile Include="..\Raven\Models\AppInfo.cs" Link="AppAdapters\AppInfo.cs" />
+		<Compile Include="..\Raven\Models\LoadError.cs" Link="AppAdapters\LoadError.cs" />
 		<Compile Include="..\Raven\Models\VersionChoice.cs" Link="AppAdapters\VersionChoice.cs" />
 		<Compile Include="..\Raven\Models\UpdateItem.cs" Link="AppAdapters\UpdateItem.cs" />
 		<Compile Include="..\Raven\Models\UpdateSection.cs" Link="AppAdapters\UpdateSection.cs" />
@@ -75,6 +76,9 @@
 		<Compile Include="..\Raven\ViewModels\AppViewModel.cs" Link="AppAdapters\AppViewModel.cs" />
 		<Compile Include="..\Raven\ViewModels\BundlesViewModel.cs" Link="AppAdapters\BundlesViewModel.cs" />
 		<Compile Include="..\Raven\ViewModels\AdvancedSearchViewModel.cs" Link="AppAdapters\AdvancedSearchViewModel.cs" />
+		<Compile Include="..\Raven\ViewModels\ShellViewModel.cs" Link="AppAdapters\ShellViewModel.cs" />
+		<Compile Include="..\Raven\Contracts\Services\INavigationViewService.cs" Link="AppAdapters\INavigationViewService.cs" />
+		<Compile Include="..\Raven\ViewModels\StorePageViewModel.cs" Link="AppAdapters\StorePageViewModel.cs" />
 		<Compile Include="..\Raven\ViewModels\CardListViewModel.cs" Link="AppAdapters\CardListViewModel.cs" />
 		<Compile Include="..\Raven\Contracts\Services\PageKeys.cs" Link="AppAdapters\PageKeys.cs" />
 		<Compile Include="..\Raven\Contracts\Services\IUiDispatcher.cs" Link="AppAdapters\IUiDispatcher.cs" />

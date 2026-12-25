@@ -55,12 +55,6 @@ public sealed partial class SearchViewModel : CardListViewModel
             SetFilters(0, 0);
             await LoadCardsAsync();
         }
-        else if (parameter is Card card)
-        {
-            RestoreAppliedFilters();
-            if (isNew)
-                await OpenProductAsync(card.ProductId, card.InstallerType);
-        }
     }
 
     protected override Task<IReadOnlyList<Card>> QueryAsync(Market market, Lang language, int skip, CancellationToken ct) =>

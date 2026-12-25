@@ -35,7 +35,7 @@ public sealed partial class BundlesPage : Page
 
     private void Card_Invoked(object sender, RoutedEventArgs e)
     {
-        if (sender is Shared.CardTile tile)
-            ViewModel.OpenCardCommand.Execute(tile.Card);
+        if (sender is Shared.CardTile { Card: { } card })
+            _ = ViewModel.OpenProductAsync(card.ProductId, card.InstallerType);
     }
 }

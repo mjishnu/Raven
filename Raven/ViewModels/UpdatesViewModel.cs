@@ -47,10 +47,9 @@ public partial class UpdatesViewModel : ObservableObject
     public partial int FailedCheckCount { get; set; }
 
     [ObservableProperty]
-    public partial bool CheckFailed { get; set; }
+    public partial LoadError? CheckError { get; private set; }
 
-    public bool ShowCheckWarning => FailedCheckCount > 0 && !CheckFailed && !IsChecking;
-    public bool ShowCheckError => CheckFailed && !IsChecking;
+    public bool ShowCheckWarning => FailedCheckCount > 0 && CheckError is null && !IsChecking;
     public string CheckWarningText => _localizer.Format("Updates_CheckWarning", FailedCheckCount);
 
 
@@ -59,9 +58,9 @@ public partial class UpdatesViewModel : ObservableObject
     public bool HasUpdates => AvailableUpdates.Count > 0;
     public bool HasCompletedUpdates => CompletedUpdates.Count > 0;
     public bool HasFailedUpdates => FailedUpdates.Count > 0;
-    public bool ShowUpdatesList => (HasUpdates || HasCompletedUpdates || HasFailedUpdates) && !IsChecking && !CheckFailed;
+    public bool ShowUpdatesList => (HasUpdates || HasCompletedUpdates || HasFailedUpdates) && !IsChecking && CheckError is null;
     public bool ShowEmptyState => !HasUpdates && !HasCompletedUpdates && !HasFailedUpdates && !IsChecking && !IsUpdating
-        && FailedCheckCount == 0 && !CheckFailed;
+        && FailedCheckCount == 0 && CheckError is null;
     public bool IsAllSelected
     {
         get
@@ -229,12 +228,11 @@ public partial class UpdatesViewModel : ObservableObject
     }
 
     partial void OnFailedCheckCountChanged(int value) => NotifyCheckState();
-    partial void OnCheckFailedChanged(bool value) => NotifyCheckState();
+    partial void OnCheckErrorChanged(LoadError? value) => NotifyCheckState();
 
     private void NotifyCheckState()
     {
         OnPropertyChanged(nameof(ShowCheckWarning));
-        OnPropertyChanged(nameof(ShowCheckError));
         OnPropertyChanged(nameof(CheckWarningText));
         OnPropertyChanged(nameof(ShowEmptyState));
         OnPropertyChanged(nameof(ShowUpdatesList));
@@ -326,7 +324,7 @@ public partial class UpdatesViewModel : ObservableObject
         _checkCts = new CancellationTokenSource();
         IsChecking = true;
         FailedCheckCount = 0;
-        CheckFailed = false;
+        CheckError = null;
 
         CheckingProgressBase = _localizer.Get("Updates_CheckingBase");
 
@@ -338,7 +336,7 @@ public partial class UpdatesViewModel : ObservableObject
         }));
 
         UpdateCheckResult? result = null;
-        bool failed = false;
+        Exception? failure = null;
 
         try
         {
@@ -351,7 +349,7 @@ public partial class UpdatesViewModel : ObservableObject
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to check for updates");
-            failed = true;
+            failure = ex;
         }
 
         _dispatcher.RunOnUIThread(() =>
@@ -359,8 +357,8 @@ public partial class UpdatesViewModel : ObservableObject
 
             if (result is not null)
                 ApplyCheckResult(result);
-            else
-                CheckFailed = failed;
+            else if (failure is not null)
+                CheckError = ToCheckError(failure);
 
             IsChecking = false;
             CheckingProgressBase = string.Empty;
@@ -374,7 +372,9 @@ public partial class UpdatesViewModel : ObservableObject
     internal void ApplyCheckResult(UpdateCheckResult result)
     {
         FailedCheckCount = result.FailedCount;
-        CheckFailed = result.TotalCount > 0 && result.FailedCount == result.TotalCount;
+        CheckError = result.TotalCount > 0 && result.FailedCount == result.TotalCount
+            ? ToCheckError(result.LookupFailure)
+            : null;
         foreach (var update in result.Updates)
         {
             var item = ToUpdateItem(update);
@@ -392,6 +392,9 @@ public partial class UpdatesViewModel : ObservableObject
             }
         }
     }
+
+    private LoadError ToCheckError(Exception? error) =>
+        LoadError.From(error, _localizer, _localizer.Get("UpdatesPage_CheckError/Text"));
 
     private UpdateItem ToUpdateItem(AvailableUpdate update) =>
         new(_localizer)

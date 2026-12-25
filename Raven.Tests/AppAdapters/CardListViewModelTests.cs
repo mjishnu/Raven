@@ -107,9 +107,9 @@ public sealed class CardListViewModelTests
 
         Assert.Null(error);
         Assert.False(model.IsLoading);
-        Assert.True(model.IsOffline);
-        Assert.Equal("Network_Offline/Title", model.ErrorTitle);
-        Assert.Equal("Network_Offline/Subtitle", model.ErrorSubtitle);
+        Assert.True(model.Error?.IsOffline);
+        Assert.Equal("Network_Offline/Title", model.Error?.Title);
+        Assert.Equal("Network_Offline/Subtitle", model.Error?.Subtitle);
     }
 
     [Fact]
@@ -118,8 +118,8 @@ public sealed class CardListViewModelTests
         var model = new TestCards();
         model.Responses.Enqueue(Failure(new InvalidOperationException("Store error")));
         await model.LoadCardsAsync();
-        Assert.False(model.IsOffline);
-        Assert.Equal("CardView_Error_LoadFailed", model.ErrorTitle);
+        Assert.False(model.Error?.IsOffline);
+        Assert.Equal("CardView_Error_LoadFailed", model.Error?.Title);
 
         model.CancelPendingWork();
 
@@ -270,6 +270,39 @@ public sealed class CardListViewModelTests
         await model.OpenProductAsync("9NTEST", InstallerType.Packaged);
 
         Assert.False(model.IsLoading);
-        Assert.Equal("CardView_Error_OpenFailed", model.ErrorTitle);
+        Assert.Equal("AppPage_Error_LoadTitle", model.Error?.Title);
+    }
+
+    [Fact]
+    public async Task RetryAfterAFailedLoad_LoadsTheCards()
+    {
+        var model = new TestCards();
+        model.Responses.Enqueue(Task.FromException<IReadOnlyList<Card>>(new HttpRequestException("No such host")));
+        model.Responses.Enqueue(Task.FromResult(OneCard()));
+        await model.LoadCardsAsync();
+        Assert.True(model.Error?.IsOffline);
+
+        await model.RetryCommand.ExecuteAsync(null);
+
+        Assert.False(model.HasError);
+        Assert.Single(model.Cards);
+    }
+
+    [Fact]
+    public async Task RetryAfterAFailedOpen_OpensTheProductAgain()
+    {
+        var opens = 0;
+        var model = new TestCards(navigation: new TestNavigation
+        {
+            Open = _ => ++opens == 1 ? Task.FromException(new HttpRequestException("No such host")) : Task.CompletedTask,
+        });
+        await model.OpenProductAsync("9NTEST", InstallerType.Packaged);
+        Assert.True(model.Error?.IsOffline);
+
+        await model.RetryCommand.ExecuteAsync(null);
+
+        Assert.Equal(2, opens);
+        Assert.False(model.HasError);
+        Assert.Empty(model.Skips);
     }
 }

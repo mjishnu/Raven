@@ -20,6 +20,27 @@ public sealed class UpdateCheckerTests
         Assert.Equal((2, 2), progress.Values[^1]);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FailedStoreLookup_ReportsWhy(bool throws)
+    {
+        var error = new HttpRequestException("No such host");
+        var checker = new UpdateChecker(
+            new UpdateDetector(new FakeVersionLookup(), new FixedArchitecture("x64"), new FakeRegistrationState()),
+            new Installed(["Alpha_pfn"]), NullLogger<UpdateChecker>.Instance)
+        {
+            LoadProducts = (_, _, _, _) => throws
+                ? throw error
+                : Task.FromResult(Result<List<StoreEdgeFDProduct>>.Failure(error)),
+        };
+
+        var result = await checker.CheckForUpdatesAsync(null, TestContext.Current.CancellationToken);
+
+        Assert.Equal((1, 1), (result.FailedCount, result.TotalCount));
+        Assert.Same(error, result.LookupFailure);
+    }
+
     [Fact]
     public async Task UnlistedFamily_IsNotAStoreAppAndNotUnchecked()
     {

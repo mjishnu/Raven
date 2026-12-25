@@ -6,7 +6,9 @@
     xmlns:helpers="using:Raven.Helpers"
     xmlns:local="using:Raven.Views"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-    xmlns:models="using:StoreListings.Library">
+    xmlns:models="using:StoreListings.Library"
+    xmlns:shared="using:Raven.Views.Shared"
+    IsTabStop="True">
     <Page.Resources>
         <ResourceDictionary>
             <!--  DataTemplate for string suggestions  -->
@@ -152,7 +154,14 @@
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
             </NavigationView.FooterMenuItems>
-            <Frame x:Name="NavigationFrame" Margin="0" />
+            <Grid>
+                <Frame x:Name="NavigationFrame" Margin="0"
+                       Visibility="{x:Bind ViewModel.IsOpeningProduct, Mode=OneWay, Converter={StaticResource InverseBoolToVisibilityConverter}}" />
+                <shared:LoadingIndicator x:Name="OpenProductIndicator" x:Uid="CardView_Loading"
+                                         HorizontalAlignment="Center" VerticalAlignment="Center"
+                                         IsActive="{x:Bind ViewModel.IsOpeningProduct, Mode=OneWay}"
+                                         Visibility="{x:Bind ViewModel.IsOpeningProduct, Mode=OneWay}" />
+            </Grid>
         </NavigationView>
     </Grid>
 </Page>

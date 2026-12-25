@@ -417,9 +417,6 @@
   <data name="CardView_Error_LoadFailed" xml:space="preserve">
     <value>Failed to load cards: {0}</value>
   </data>
-  <data name="CardView_Error_OpenFailed" xml:space="preserve">
-    <value>Failed to open item: {0}</value>
-  </data>
   <data name="Filter_Apps" xml:space="preserve">
     <value>Apps</value>
   </data>
@@ -1042,6 +1039,9 @@ You can enable it by turning on Developer Mode in Windows Settings.</value>
   </data>
   <data name="Network_Offline.Subtitle" xml:space="preserve">
     <value>Please check your network settings and try again.</value>
+  </data>
+  <data name="ErrorPanel_Retry.Content" xml:space="preserve">
+    <value>Retry</value>
   </data>
   <data name="Status_PendingRestart" xml:space="preserve">
     <value>Pending restart</value>
