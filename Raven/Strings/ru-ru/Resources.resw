@@ -1,0 +1,1301 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <!-- 
+    Microsoft ResX Schema 
+    
+    Version 2.0
+    
+    The primary goals of this format is to allow a simple XML format 
+    that is mostly human readable. The generation and parsing of the 
+    various data types are done through the TypeConverter classes 
+    associated with the data types.
+    
+    Example:
+    
+    ... ado.net/XML headers & schema ...
+    <resheader name="resmimetype">text/microsoft-resx</resheader>
+    <resheader name="version">2.0</resheader>
+    <resheader name="reader">System.Resources.ResXResourceReader, System.Windows.Forms, ...</resheader>
+    <resheader name="writer">System.Resources.ResXResourceWriter, System.Windows.Forms, ...</resheader>
+    <data name="Name1"><value>this is my long string</value><comment>this is a comment</comment></data>
+    <data name="Color1" type="System.Drawing.Color, System.Drawing">Blue</data>
+    <data name="Bitmap1" mimetype="application/x-microsoft.net.object.binary.base64">
+        <value>[base64 mime encoded serialized .NET Framework object]</value>
+    </data>
+    <data name="Icon1" type="System.Drawing.Icon, System.Drawing" mimetype="application/x-microsoft.net.object.bytearray.base64">
+        <value>[base64 mime encoded string representing a byte array form of the .NET Framework object]</value>
+        <comment>This is a comment</comment>
+    </data>
+                
+    There are any number of "resheader" rows that contain simple 
+    name/value pairs.
+    
+    Each data row contains a name, and value. The row also contains a 
+    type or mimetype. Type corresponds to a .NET class that support 
+    text/value conversion through the TypeConverter architecture. 
+    Classes that don't support this are serialized and stored with the 
+    mimetype set.
+    
+    The mimetype is used for serialized objects, and tells the 
+    ResXResourceReader how to depersist the object. This is currently not 
+    extensible. For a given mimetype the value must be set accordingly:
+    
+    Note - application/x-microsoft.net.object.binary.base64 is the format 
+    that the ResXResourceWriter will generate, however the reader can 
+    read any of the formats listed below.
+    
+    mimetype: application/x-microsoft.net.object.binary.base64
+    value   : The object must be serialized with 
+            : System.Runtime.Serialization.Formatters.Binary.BinaryFormatter
+            : and then encoded with base64 encoding.
+    
+    mimetype: application/x-microsoft.net.object.soap.base64
+    value   : The object must be serialized with 
+            : System.Runtime.Serialization.Formatters.Soap.SoapFormatter
+            : and then encoded with base64 encoding.
+
+    mimetype: application/x-microsoft.net.object.bytearray.base64
+    value   : The object must be serialized into a byte array 
+            : using a System.ComponentModel.TypeConverter
+            : and then encoded with base64 encoding.
+    -->
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="metadata">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" />
+              </xsd:sequence>
+              <xsd:attribute name="name" use="required" type="xsd:string" />
+              <xsd:attribute name="type" type="xsd:string" />
+              <xsd:attribute name="mimetype" type="xsd:string" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="assembly">
+            <xsd:complexType>
+              <xsd:attribute name="alias" type="xsd:string" />
+              <xsd:attribute name="name" type="xsd:string" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
+              <xsd:attribute name="type" type="xsd:string" msdata:Ordinal="3" />
+              <xsd:attribute name="mimetype" type="xsd:string" msdata:Ordinal="4" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="AppDisplayName" xml:space="preserve">
+    <value>Raven</value>
+  </data>
+  <data name="Shell_Main.Content" xml:space="preserve">
+    <value>Главная</value>
+  </data>
+  <data name="Shell_AdvancedSearch.Content" xml:space="preserve">
+    <value>Расширенный поиск</value>
+  </data>
+  <data name="Shell_Install.Content" xml:space="preserve">
+    <value>Установка</value>
+  </data>
+  <data name="Shell_Updates.Content" xml:space="preserve">
+    <value>Обновления</value>
+  </data>
+  <data name="Shell_Downloads.Content" xml:space="preserve">
+    <value>Загрузки</value>
+  </data>
+  <data name="Shell_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>поиск</value>
+  </data>
+  <data name="Shell_AppTitleBar.Title" xml:space="preserve">
+    <value>Raven</value>
+  </data>
+  <data name="Settings_Title.Text" xml:space="preserve">
+    <value>Настройки</value>
+  </data>
+  <data name="Settings_Theme.Text" xml:space="preserve">
+    <value>Тема</value>
+  </data>
+  <data name="Settings_Theme_Light.Content" xml:space="preserve">
+    <value>Светлая</value>
+  </data>
+  <data name="Settings_Theme_Dark.Content" xml:space="preserve">
+    <value>Тёмная</value>
+  </data>
+  <data name="Settings_Theme_Default.Content" xml:space="preserve">
+    <value>Следовать системе</value>
+  </data>
+  <data name="Settings_General.Text" xml:space="preserve">
+    <value>Общие</value>
+  </data>
+  <data name="Settings_Language.Header" xml:space="preserve">
+    <value>Язык</value>
+  </data>
+  <data name="Settings_Market.Header" xml:space="preserve">
+    <value>Регион</value>
+  </data>
+  <data name="Settings_RelaunchInfoBar.Title" xml:space="preserve">
+    <value>Требуется перезапуск</value>
+  </data>
+  <data name="Settings_RelaunchInfoBar.Message" xml:space="preserve">
+    <value>Перезапустите Raven чтобы применить настройки языка.</value>
+  </data>
+  <data name="Settings_RelaunchButton.Content" xml:space="preserve">
+    <value>Перезапустить</value>
+  </data>
+  <data name="Settings_AutoUpdate.Text" xml:space="preserve">
+    <value>Автоматические Обновления</value>
+  </data>
+  <data name="Settings_AutoUpdateDescription.Text" xml:space="preserve">
+    <value>Raven проверяет обновления приложений из Microsoft Store и устанавливает их в фоновом режиме, даже если Raven закрыт. Обновления приложений, которые открыты, будут выполнены при следующем запуске.</value>
+  </data>
+  <data name="Settings_AutoUpdateToggle.Header" xml:space="preserve">
+    <value>Обновлять приложения автоматически</value>
+  </data>
+  <data name="Settings_AutoUpdateInterval.Header" xml:space="preserve">
+    <value>Проверять обновления</value>
+  </data>
+  <data name="Settings_AutoUpdateSkipMetered.Content" xml:space="preserve">
+    <value>Не выполнять на лимитных подключениях</value>
+  </data>
+  <data name="Settings_AutoUpdateSkipBatterySaver.Content" xml:space="preserve">
+    <value>Не выполнять если включён режим энергосбережения</value>
+  </data>
+  <data name="Settings_AutoUpdateDeleteAfterUpdate.Content" xml:space="preserve">
+    <value>Удалить установочные файлы после завершения обновлений</value>
+  </data>
+  <data name="Settings_AutoUpdateDeleteAfterUpdate.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Выключить чтобы хранить установочные файлы в папке загрузок.</value>
+  </data>
+  <data name="Settings_AutoUpdateAppsHeader" xml:space="preserve">
+    <value>Приложения с обновлениями ({0} из {1})</value>
+  </data>
+  <data name="Settings_AutoUpdateAppsSearch.PlaceholderText" xml:space="preserve">
+    <value>Поиск приложений</value>
+  </data>
+  <data name="Settings_AutoUpdateHistory.Header" xml:space="preserve">
+    <value>Недавние проверки</value>
+  </data>
+  <data name="Settings_AutoUpdateNeverRun" xml:space="preserve">
+    <value>Ещё не было</value>
+  </data>
+  <data name="Settings_AutoUpdateLastRun" xml:space="preserve">
+    <value>Последняя проверка {0}: {1}</value>
+  </data>
+  <data name="Settings_AutoUpdateErrorInfoBar.Title" xml:space="preserve">
+    <value>Автоматические обновления</value>
+  </data>
+  <data name="Settings_AutoUpdateSaveFailed" xml:space="preserve">
+    <value>Не удалось сохранить настройку автоматических обновлений. Посмотрите лог для подробностей.</value>
+  </data>
+  <data name="Settings_Notifications.Text" xml:space="preserve">
+    <value>Уведомления</value>
+  </data>
+  <data name="Settings_NotificationsDescription.Text" xml:space="preserve">
+    <value>Выберите, когда Raven должен показывать уведомления Windows. Уведомления об автоматических обновлениях отображаются только если окно Raven закрыто.</value>
+  </data>
+  <data name="Settings_NotifyAppInstalls.Header" xml:space="preserve">
+    <value>Установки приложений</value>
+  </data>
+  <data name="Settings_NotifyAutomaticUpdates.Header" xml:space="preserve">
+    <value>Автоматические обновления</value>
+  </data>
+  <data name="Settings_Proxy.Text" xml:space="preserve">
+    <value>Прокси</value>
+  </data>
+  <data name="Settings_ProxyDescription.Text" xml:space="preserve">
+    <value>Поисковые запросы в Microsoft Store, загрузки и обновления будут направлены через прокси.</value>
+  </data>
+  <data name="Settings_ProxyMode_System" xml:space="preserve">
+    <value>Использовать системный прокси</value>
+  </data>
+  <data name="Settings_ProxyMode_None" xml:space="preserve">
+    <value>Не использовать прокси</value>
+  </data>
+  <data name="Settings_ProxyMode_Custom" xml:space="preserve">
+    <value>Собственный прокси</value>
+  </data>
+  <data name="Settings_ProxyType.Header" xml:space="preserve">
+    <value>Тип</value>
+  </data>
+  <data name="Settings_ProxyHost.Header" xml:space="preserve">
+    <value>Хост</value>
+  </data>
+  <data name="Settings_ProxyHost.PlaceholderText" xml:space="preserve">
+    <value>127.0.0.1</value>
+  </data>
+  <data name="Settings_ProxyPort.Header" xml:space="preserve">
+    <value>Порт</value>
+  </data>
+  <data name="Settings_ProxyUsername.Header" xml:space="preserve">
+    <value>Имя пользователя (опционально)</value>
+  </data>
+  <data name="Settings_ProxyPassword.Header" xml:space="preserve">
+    <value>Пароль (опционально)</value>
+  </data>
+  <data name="Settings_ProxySaveButton.Content" xml:space="preserve">
+    <value>Сохранить</value>
+  </data>
+  <data name="Settings_ProxyErrorInfoBar.Title" xml:space="preserve">
+    <value>Прокси не сохранён</value>
+  </data>
+  <data name="Settings_ProxyInvalidUrl" xml:space="preserve">
+    <value>Введите хост и порт для прокси, например 127.0.0.1 и 8080.</value>
+  </data>
+  <data name="Settings_ProxySaveFailed" xml:space="preserve">
+    <value>Raven не смог сохранить настройки прокси.</value>
+  </data>
+  <data name="Settings_Architecture.Header" xml:space="preserve">
+    <value>Архитектура</value>
+  </data>
+  <data name="Settings_StoreRing.Header" xml:space="preserve">
+    <value>Версия</value>
+  </data>
+  <data name="Settings_StoreRing_Retail" xml:space="preserve">
+    <value>Retail</value>
+  </data>
+  <data name="Settings_StoreRing_ReleasePreview" xml:space="preserve">
+    <value>Release Preview</value>
+  </data>
+  <data name="Settings_StoreRing_Slow" xml:space="preserve">
+    <value>Slow (Beta)</value>
+  </data>
+  <data name="Settings_StoreRing_Fast" xml:space="preserve">
+    <value>Fast (Dev)</value>
+  </data>
+  <data name="Settings_Troubleshooting.Text" xml:space="preserve">
+    <value>Устранение неполадок</value>
+  </data>
+  <data name="Settings_ResetDescription.Text" xml:space="preserve">
+    <value>Сбросить Raven до настроек по умолчанию.</value>
+  </data>
+  <data name="Settings_ResetButton.Content" xml:space="preserve">
+    <value>Сбросить приложение</value>
+  </data>
+  <data name="Settings_ResetDialogTitle" xml:space="preserve">
+    <value>Сбросить данные приложения?</value>
+  </data>
+  <data name="Settings_ResetDialogContent" xml:space="preserve">
+    <value>Это удалит все загруженные и кэшированные файлы и восстановит настройки языка, региона, архитектуры и прокси до настроек по умолчанию. Приложение будет перезапущено. Это действие не может быть отменено.</value>
+  </data>
+  <data name="Settings_ResetDialogPrimary" xml:space="preserve">
+    <value>Сбросить</value>
+  </data>
+  <data name="Settings_ResetDialogCancel" xml:space="preserve">
+    <value>Отмена</value>
+  </data>
+  <data name="Settings_ResetPartialFailedContent" xml:space="preserve">
+    <value>Некоторые настройки были сброшены, но не удалось завершить сброс. Проверьте текущие настройки и попробуйте ещё раз.</value>
+  </data>
+  <data name="Settings_ResetRestartFailedContent" xml:space="preserve">
+    <value>Настройки были сброшены, но Raven не смог перезапуститься. Закройте и откройте Raven вручную.</value>
+  </data>
+  <data name="Settings_ResetErrorTitle" xml:space="preserve">
+    <value>Не удалось сбросить данные приложения</value>
+  </data>
+  <data name="Settings_ResetBusyContent" xml:space="preserve">
+    <value>Загрузки, установки или обновления всё ещё выполняются. Завершите или отмените их и попробуйте ещё раз.</value>
+  </data>
+  <data name="Settings_ResetFailedContent" xml:space="preserve">
+    <value>Не удалось удалить некоторые загруженные данные. Закройте все приложения, которые их используют и попробуйте ещё раз. Выши настройки не были изменены.</value>
+  </data>
+  <data name="Settings_About.Text" xml:space="preserve">
+    <value>Об этом Приложении</value>
+  </data>
+  <data name="Settings_AboutDescription.Text" xml:space="preserve">
+    <value>Альтернативный, ориентированный на защиту данных клиенты для Microsoft Store с открытым исходным кодом, предназначенный чтобы скачивать, устанавливать и обновлять приложения Microsoft Store.</value>
+  </data>
+  <data name="SettingsPage_GitHubRepoLink.Content" xml:space="preserve">
+    <value>Репозиторий GitHub</value>
+  </data>
+  <data name="SettingsPage_DiscordLink.Content" xml:space="preserve">
+    <value>Сообщество Discord</value>
+  </data>
+  <data name="SettingsPage_LicenseLink.Content" xml:space="preserve">
+    <value>Лицензия</value>
+  </data>
+  <data name="Settings_DiagnosticsLogsDescription.Text" xml:space="preserve">
+    <value>Открыть папку логов для устранения неполадок.</value>
+  </data>
+  <data name="Settings_DiagnosticsLogsButton.Content" xml:space="preserve">
+    <value>Открыть логи</value>
+  </data>
+  <data name="Settings_AppUpdatesButton.Content" xml:space="preserve">
+    <value>Проверить обновления</value>
+  </data>
+  <data name="Settings_UpdaterConfirmTitle" xml:space="preserve">
+    <value>Доступно обновление</value>
+  </data>
+  <data name="Settings_UpdaterConfirmContent" xml:space="preserve">
+    <value>Версия {0} готова к установке. Приложение будет перезапущено чтобы применить изменения.</value>
+  </data>
+  <data name="Settings_UpdaterConfirmPrimary" xml:space="preserve">
+    <value>Установить</value>
+  </data>
+  <data name="Settings_UpdaterAlreadyLatestTitle" xml:space="preserve">
+    <value>У вас последняя версия</value>
+  </data>
+  <data name="Settings_UpdaterAlreadyLatestContent" xml:space="preserve">
+    <value>Последняя версия уже установлена.</value>
+  </data>
+  <data name="Settings_UpdaterErrorTitle" xml:space="preserve">
+    <value>Что-то пошло не так</value>
+  </data>
+  <data name="Settings_UpdaterErrorContent" xml:space="preserve">
+    <value>Не удалось завершить обновление. {0}</value>
+  </data>
+  <data name="Settings_UpdaterDialogClose" xml:space="preserve">
+    <value>Закрыть</value>
+  </data>
+  <data name="Settings_UpdaterDialogCancel" xml:space="preserve">
+    <value>Отмена</value>
+  </data>
+  <data name="Settings_UpdaterCheckingTitle" xml:space="preserve">
+    <value>Проверка обновлений</value>
+  </data>
+  <data name="Settings_UpdaterCheckingContent" xml:space="preserve">
+    <value>Проверка последней версии.</value>
+  </data>
+  <data name="Settings_UpdaterCheckCanceledContent" xml:space="preserve">
+    <value>Проверка была отменена. Вы можете проверить снова в любое время.</value>
+  </data>
+  <data name="Settings_CheckOnStartup.Content" xml:space="preserve">
+    <value>Проверять обновления при запуске</value>
+  </data>
+  <data name="Settings_UpdaterProgressPercent" xml:space="preserve">
+    <value>{0}%</value>
+  </data>
+  <data name="Settings_UpdaterInstallingTitle" xml:space="preserve">
+    <value>Установка обновления</value>
+  </data>
+  <data name="CardView_Loading.Text" xml:space="preserve">
+    <value>Загрузка</value>
+  </data>
+  <data name="CardView_Filters.Text" xml:space="preserve">
+    <value>Фильтры</value>
+  </data>
+  <data name="CardView_ApplyBtn.Content" xml:space="preserve">
+    <value>Применить</value>
+  </data>
+  <data name="CardView_NoResults_Title.Text" xml:space="preserve">
+    <value>Ничего не найдено</value>
+  </data>
+  <data name="CardView_NoResults_Subtitle.Text" xml:space="preserve">
+    <value>Попробуйте другие ключевые слова или удалите фильтры</value>
+  </data>
+  <data name="CardView_Error_LoadFailed" xml:space="preserve">
+    <value>Не удалось загрузить карточки: {0}</value>
+  </data>
+  <data name="Filter_Apps" xml:space="preserve">
+    <value>Приложения</value>
+  </data>
+  <data name="Filter_Games" xml:space="preserve">
+    <value>Игры</value>
+  </data>
+  <data name="Filter_TopFree" xml:space="preserve">
+    <value>Топ бесплатных</value>
+  </data>
+  <data name="Filter_TopPaid" xml:space="preserve">
+    <value>Топ платных</value>
+  </data>
+  <data name="Filter_TopTrending" xml:space="preserve">
+    <value>Топ популярных</value>
+  </data>
+  <data name="Filter_Specials" xml:space="preserve">
+    <value>Предложения</value>
+  </data>
+  <data name="Filter_BestSelling" xml:space="preserve">
+    <value>Бестселлеры</value>
+  </data>
+  <data name="AdvancedSearch_Header.Text" xml:space="preserve">
+    <value>Расширенный поиск</value>
+  </data>
+  <data name="AdvancedSearch_SearchHint.Text" xml:space="preserve">
+    <value>Поиск по URL, ID продукта, или PackageFamilyName</value>
+  </data>
+  <data name="AdvancedSearch_TypeUrl.Content" xml:space="preserve">
+    <value>URL</value>
+  </data>
+  <data name="AdvancedSearch_TypeProductId.Content" xml:space="preserve">
+    <value>ID продукта</value>
+  </data>
+  <data name="AdvancedSearch_TypePfn.Content" xml:space="preserve">
+    <value>PackageFamilyName</value>
+  </data>
+  <data name="AdvancedSearch_SearchBtn.Text" xml:space="preserve">
+    <value>Поиск</value>
+  </data>
+  <data name="AdvancedSearch_LookingUp.Text" xml:space="preserve">
+    <value>Поиск продукта</value>
+  </data>
+  <data name="AdvancedSearch_UrlCard_Title.Text" xml:space="preserve">
+    <value>URL</value>
+  </data>
+  <data name="AdvancedSearch_UrlCard_Desc.Text" xml:space="preserve">
+    <value>Введите URL продукта Microsoft Store чтобы выполнить поиск продукта.</value>
+  </data>
+  <data name="AdvancedSearch_UrlCard_Example.Text" xml:space="preserve">
+    <value>Например https://apps.microsoft.com/detail/9WZDNCRFHVJL</value>
+  </data>
+  <data name="AdvancedSearch_ProductIdCard_Title.Text" xml:space="preserve">
+    <value>ID продукта</value>
+  </data>
+  <data name="AdvancedSearch_ProductIdCard_Desc.Text" xml:space="preserve">
+    <value>Введите Microsoft Store-ID чтобы открыть страницу продукта.</value>
+  </data>
+  <data name="AdvancedSearch_ProductIdCard_Example.Text" xml:space="preserve">
+    <value>Например 9WZDNCRFHVJL</value>
+  </data>
+  <data name="AdvancedSearch_PfnCard_Title.Text" xml:space="preserve">
+    <value>PackageFamilyName</value>
+  </data>
+  <data name="AdvancedSearch_PfnCard_Desc.Text" xml:space="preserve">
+    <value>Введите PackageFamilyName приложения чтобы выполнить поиск его страницы.</value>
+  </data>
+  <data name="AdvancedSearch_PfnCard_Example.Text" xml:space="preserve">
+    <value>Например Microsoft.WindowsTerminal_8wekyb3d8bbwe</value>
+  </data>
+  <data name="AdvancedSearch_Placeholder_Url" xml:space="preserve">
+    <value>https://apps.microsoft.com/detail/...</value>
+  </data>
+  <data name="AdvancedSearch_Placeholder_ProductId" xml:space="preserve">
+    <value>Например 9WZDNCRFHVJL</value>
+  </data>
+  <data name="AdvancedSearch_Placeholder_Pfn" xml:space="preserve">
+    <value>Например Microsoft.WindowsTerminal_8wekyb3d8bbwe</value>
+  </data>
+  <data name="AdvancedSearch_Error_EmptyQuery" xml:space="preserve">
+    <value>Пожалуйста, введите поисковый запрос.</value>
+  </data>
+  <data name="AdvancedSearch_Error_InvalidUrl" xml:space="preserve">
+    <value>Не удалось определить ID продукта по этому URL. Убедитесь что это действительный Microsoft Store-URL.</value>
+  </data>
+  <data name="AdvancedSearch_Error_NoPfnResult" xml:space="preserve">
+    <value>Продукт с таким PackageFamilyName не найден.</value>
+  </data>
+  <data name="AdvancedSearch_Error_FailedLookup" xml:space="preserve">
+    <value>Не удалось найти продукт: {0}</value>
+  </data>
+  <data name="AppPage_Loading.Text" xml:space="preserve">
+    <value>Загрузка</value>
+  </data>
+  <data name="AppPage_EnableAutoUpdate.Text" xml:space="preserve">
+    <value>Автоматические обновления</value>
+  </data>
+  <data name="AppPage_BypassFilters.Text" xml:space="preserve">
+    <value>Игнорировать фильтры</value>
+  </data>
+  <data name="AppPage_Screenshots.Text" xml:space="preserve">
+    <value>Скриншоты</value>
+  </data>
+  <data name="AppPage_Description.Text" xml:space="preserve">
+    <value>Описание</value>
+  </data>
+  <data name="AppPage_MoreDetails.Text" xml:space="preserve">
+    <value>Подробнее</value>
+  </data>
+  <data name="AppPage_AppSize.Text" xml:space="preserve">
+    <value>Размер приложения:</value>
+  </data>
+  <data name="AppPage_Version.Text" xml:space="preserve">
+    <value>Версия:</value>
+  </data>
+  <data name="AppPage_LastUpdated.Text" xml:space="preserve">
+    <value>Последнее обновление:</value>
+  </data>
+  <data name="AppPage_Error_LoadTitle" xml:space="preserve">
+    <value>Ошибка загрузки приложений</value>
+  </data>
+  <data name="AppPage_Error_LoadMessage" xml:space="preserve">
+    <value>Не удалось загрузить информацию о приложениях: {0}</value>
+  </data>
+  <data name="AppPage_Error_NotSupportedTitle" xml:space="preserve">
+    <value>Приложение не поддерживается</value>
+  </data>
+  <data name="AppPage_Error_NotSupportedMsg" xml:space="preserve">
+    <value>Это приложение не поддерживается. Поищите другое приложение или попробуйте позже.</value>
+  </data>
+  <data name="AppPage_Error_StoreQueryFailedTitle" xml:space="preserve">
+    <value>Проблема при подключении к Microsoft Store</value>
+  </data>
+  <data name="AppPage_Error_StoreQueryFailedMsg" xml:space="preserve">
+    <value>Не удалось получить информацию для скачивания. Проверьте подключение к Интернету и попробуйте ещё раз.</value>
+  </data>
+  <data name="AppPage_Error_OsIncompatibleTitle" xml:space="preserve">
+    <value>Приложение не поддерживается</value>
+  </data>
+  <data name="AppPage_Error_OsIncompatibleMsg" xml:space="preserve">
+    <value>Это приложение требует более новую версию Windows чем та, которая установлена на вашем устройстве.</value>
+  </data>
+  <data name="AppPage_Error_ArchIncompatibleTitle" xml:space="preserve">
+    <value>Приложение не поддерживается</value>
+  </data>
+  <data name="AppPage_Error_ArchIncompatibleMsg" xml:space="preserve">
+    <value>Это приложение не имеет версии, совместимой с вашим процессором (архитектура CPU).</value>
+  </data>
+  <data name="AppPage_Error_NoInstallerTitle" xml:space="preserve">
+    <value>Приложение недоступно</value>
+  </data>
+  <data name="AppPage_Error_NoInstallerMsg" xml:space="preserve">
+    <value>Нет опубликованного установочного файла для данного приложения. Попробуйте позже.</value>
+  </data>
+  <data name="AppPage_Error_DownloadInfoTitle" xml:space="preserve">
+    <value>Загрузка недоступна</value>
+  </data>
+  <data name="AppPage_Error_DownloadInfoMsg" xml:space="preserve">
+    <value>Не удалось получить ссылку для скачивания этого приложения. Попробуйте позже.</value>
+  </data>
+  <data name="AppPage_Error_UnsupportedTypeTitle" xml:space="preserve">
+    <value>Приложение не поддерживается</value>
+  </data>
+  <data name="AppPage_Error_UnsupportedTypeMsg" xml:space="preserve">
+    <value>Это приложение использует тип установщика, который на данный момент не поддерживается Raven.</value>
+  </data>
+  <data name="AppPage_Error_UnableToOpenTitle" xml:space="preserve">
+    <value>Не удалось открыть приложение</value>
+  </data>
+  <data name="AppPage_Error_NotInstalledPackaged" xml:space="preserve">
+    <value>Пакет приложения не найден в Менеджере пакетов Windows. Возможно, приложение не установлено.</value>
+  </data>
+  <data name="AppPage_Error_NoAppEntries" xml:space="preserve">
+    <value>Приложение установлено, но не найдено компонентов, которые можно открыть (в виде окна).</value>
+  </data>
+  <data name="AppPage_Error_CantOpen" xml:space="preserve">
+    <value>Не удалось открыть приложение. Попробуйте переустановить его.</value>
+  </data>
+  <data name="AppPage_Error_NotInstalledWin32" xml:space="preserve">
+    <value>Приложение не найдено в области информации информации для удаления Реестра Windows. Возможно, приложение не установлено.</value>
+  </data>
+  <data name="AppPage_Error_MissingLaunchTarget" xml:space="preserve">
+    <value>Кажется, приложение установлено, но не найдено компонентов, которые могут быть запущены (меню Пуск / иконка). Возможно, приложение установлено некорректно.</value>
+  </data>
+  <data name="AppPage_Error_MissingLaunchFile" xml:space="preserve">
+    <value>Кажется, приложение установлено, но запускной файл не найден на диске. Возможно, приложение перемещено или установлено некорректно.</value>
+  </data>
+  <data name="AppPage_Error_InstalledVersion" xml:space="preserve">
+    <value>
+
+Installed version: {0}</value>
+  </data>
+  <data name="AppPage_Error_InstallerMissingTitle" xml:space="preserve">
+    <value>Установщик отсутствует</value>
+  </data>
+  <data name="AppPage_Error_InstallerMissingMsg" xml:space="preserve">
+    <value>Распакованные установщик (EXE/MSI) не найден на диске.</value>
+  </data>
+  <data name="AppPage_Manual_Install_Title" xml:space="preserve">
+    <value>Требуется ручная установка</value>
+  </data>
+  <data name="AppPage_Manual_Install_Msg" xml:space="preserve">
+    <value>Это приложение использует распакованный установщик (EXE/MSI). Сейчас он будет открыт и, возможно, от вас потребуются дополнительные действия для завершения установки.</value>
+  </data>
+  <data name="AppPage_Btn_OpenInstaller" xml:space="preserve">
+    <value>Открыть установщик</value>
+  </data>
+  <data name="AppPage_Error_UnableToOpenInstallerTitle" xml:space="preserve">
+    <value>Не удалось открыть установщик</value>
+  </data>
+  <data name="Common_Cancel" xml:space="preserve">
+    <value>Отмена</value>
+  </data>
+  <data name="Status_Pending" xml:space="preserve">
+    <value>Ожидание</value>
+  </data>
+  <data name="Status_Downloading" xml:space="preserve">
+    <value>Скачивание</value>
+  </data>
+  <data name="Status_Installing" xml:space="preserve">
+    <value>Установка</value>
+  </data>
+  <data name="Status_Cancelling" xml:space="preserve">
+    <value>Отмена</value>
+  </data>
+  <data name="Status_Failed" xml:space="preserve">
+    <value>Ошибка</value>
+  </data>
+  <data name="Status_Cancelled" xml:space="preserve">
+    <value>Отменено</value>
+  </data>
+  <data name="Status_Completed" xml:space="preserve">
+    <value>Завершено</value>
+  </data>
+  <data name="Status_Unknown" xml:space="preserve">
+    <value>Неизвестно</value>
+  </data>
+  <data name="Status_Updated" xml:space="preserve">
+    <value>Обновлено</value>
+  </data>
+  <data name="Download_File" xml:space="preserve">
+    <value>файл</value>
+  </data>
+  <data name="Download_Files" xml:space="preserve">
+    <value>файлы</value>
+  </data>
+  <data name="Download_Status_DownloadingFiles" xml:space="preserve">
+    <value>Скачивание ({0}/{1}) {2}</value>
+  </data>
+  <data name="Download_Status_Retry" xml:space="preserve">
+    <value>Повторная попытка ({0}/{1})</value>
+  </data>
+  <data name="Download_Status_NoProgress" xml:space="preserve">
+    <value>Не обнаружено прогресса. Перезапуск...</value>
+  </data>
+  <data name="Download_Status_Stalled" xml:space="preserve">
+    <value>Ошибка: Загрузка не удалась и больше попыток предпринято не будет.</value>
+  </data>
+  <data name="Download_Status_MissingPackage" xml:space="preserve">
+    <value>Ошибка установки: Не обнаружен главный пакет.</value>
+  </data>
+  <data name="Download_Status_HashMismatch" xml:space="preserve">
+    <value>Ошибка загрузки: Проверочная сумма файла не совпадает с известной.</value>
+  </data>
+  <data name="Install_Error_ConflictingVersion" xml:space="preserve">
+    <value>Более новая или эквивалентная версия уже установлена.</value>
+  </data>
+  <data name="Install_Error_DeploymentInProgress" xml:space="preserve">
+    <value>Выполняется другая установка. Дождитесь её завершения и попробуйте снова.</value>
+  </data>
+  <data name="Install_Error_InvalidPackage" xml:space="preserve">
+    <value>Windows не смогла установить этот пакет. Убедитесь что пакет, зависимости и архитектура поддерживаются вашей системой.
+
+{0}</value>
+  </data>
+  <data name="Install_Error_PackageNotFound" xml:space="preserve">
+    <value>Покет не найден. Проверьте путь загрузок.</value>
+  </data>
+  <data name="Install_Error_DeploymentFailure" xml:space="preserve">
+    <value>Ошибка Развёртывания Windows. {0}</value>
+  </data>
+  <data name="Install_Error_AdminRequired" xml:space="preserve">
+    <value>Этот пакет содержит запакованную службу и должен быть установлен с правами администратора. Перезапустите приложение от имена администратора и попробуйте снова.</value>
+  </data>
+  <data name="Install_Error_GenericDeployment" xml:space="preserve">
+    <value>Ошибка Развёртывания Windows (0x{0:X8}). {1}</value>
+  </data>
+  <data name="Install_Error_PackageCorrupt" xml:space="preserve">
+    <value>Файл пакета повреждён или неполон. Попробуйте скачать его заново.</value>
+  </data>
+  <data name="Install_Error_MissingDependency" xml:space="preserve">
+    <value>Требуемый компонент или зависимость отсутствует. Попробуйте установить приложение из Microsoft Store.</value>
+  </data>
+  <data name="Install_Error_InvalidManifest" xml:space="preserve">
+    <value>Манифест пакета (AppxManifest.xml) неверен или повреждён.</value>
+  </data>
+  <data name="Install_Error_UntrustedRoot" xml:space="preserve">
+    <value>Эта система не доверяет корневому сертификату подписи пакета.</value>
+  </data>
+  <data name="Install_Error_SignatureInvalid" xml:space="preserve">
+    <value>Подпись пакета неверная или не доверена.</value>
+  </data>
+  <data name="Install_Error_SignatureVerificationHint" xml:space="preserve">
+    <value>Ошибка проверки подписи. Попробуйте включить "Удалить проверку подписи" и попробуйте снова.</value>
+  </data>
+  <data name="Install_Error_NotSigned" xml:space="preserve">
+    <value>Пакет не имеет цифровой подписи.</value>
+  </data>
+  <data name="Install_Error_NotSupported" xml:space="preserve">
+    <value>Эта операция не поддерживается на вашей системе.</value>
+  </data>
+  <data name="Install_Error_AccessDenied" xml:space="preserve">
+    <value>Ошибка: Отказано в доступе. Попробуйте перезапустить от имени администратора или убедитесь что политика sideloading разрешает пакеты приложений. {0}</value>
+  </data>
+  <data name="Install_Error_Generic" xml:space="preserve">
+    <value>Ошибка: {0}</value>
+  </data>
+  <data name="Install_Btn_ForceInstall" xml:space="preserve">
+    <value>Принудительная установка</value>
+  </data>
+  <data name="Install_Btn_RunAsAdmin" xml:space="preserve">
+    <value>Запустить от имени администратора</value>
+  </data>
+  <data name="Common_OK" xml:space="preserve">
+    <value>OK</value>
+  </data>
+  <data name="DownloadsPage_Header.Text" xml:space="preserve">
+    <value>Загрузки</value>
+  </data>
+  <data name="DownloadsPage_OpenFolder.Content" xml:space="preserve">
+    <value>Открыть папку</value>
+  </data>
+  <data name="DownloadsPage_Delete.Text" xml:space="preserve">
+    <value>Удалить</value>
+  </data>
+  <data name="DownloadsPage_CancelBtn.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Отменить загрузку</value>
+  </data>
+  <data name="Download_Status_Fetching" xml:space="preserve">
+    <value>Получение URL для загрузки</value>
+  </data>
+  <data name="InstallationsPage_Header.Text" xml:space="preserve">
+    <value>Установить пакет</value>
+  </data>
+  <data name="InstallationsPage_Installing.Text" xml:space="preserve">
+    <value>Установка...</value>
+  </data>
+  <data name="InstallationsPage_FileText.PlaceholderText" xml:space="preserve">
+    <value>Файл не выбран</value>
+  </data>
+  <data name="InstallationsPage_InstallLabel.Text" xml:space="preserve">
+    <value>Установить</value>
+  </data>
+  <data name="InstallationsPage_DropZone.Text" xml:space="preserve">
+    <value>Выберите пакет или перетащите его сюда</value>
+  </data>
+  <data name="InstallationsPage_FilePicker_Title" xml:space="preserve">
+    <value>Выберите приложение или пакет</value>
+  </data>
+  <data name="InstallationsPage_DragCaption" xml:space="preserve">
+    <value>Отпустите чтобы выбрать пакет</value>
+  </data>
+  <data name="Install_Status_Installing" xml:space="preserve">
+    <value>Установка</value>
+  </data>
+  <data name="Install_Dialog_Title" xml:space="preserve">
+    <value>Ошибка установки</value>
+  </data>
+  <data name="InstallationsPage_FilePicker_Error" xml:space="preserve">
+    <value>Ошибка обработчика файлов</value>
+  </data>
+  <data name="InstallationsPage_Filter_AppPackages" xml:space="preserve">
+    <value>Пакеты приложений (*.msix;*.appx;*.msixbundle;*.appxbundle)</value>
+  </data>
+  <data name="InstallationsPage_Filter_AllFiles" xml:space="preserve">
+    <value>Все файлы (*.*)</value>
+  </data>
+  <data name="UpdatesPage_Header.Text" xml:space="preserve">
+    <value>Обновления</value>
+  </data>
+  <data name="UpdatesPage_Stop.Text" xml:space="preserve">
+    <value>Отмена</value>
+  </data>
+  <data name="UpdatesPage_SelectAll.Content" xml:space="preserve">
+    <value>Выбрать все</value>
+  </data>
+  <data name="UpdatesPage_NoUpdates.Text" xml:space="preserve">
+    <value>Нет новых обновлений</value>
+  </data>
+  <data name="UpdatesPage_Completed.Text" xml:space="preserve">
+    <value>Завершено</value>
+  </data>
+  <data name="UpdatesPage_VersionSeparator.Text" xml:space="preserve">
+    <value>→</value>
+  </data>
+  <data name="UpdatesPage_CancelBtn.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Отменить обновление</value>
+  </data>
+  <data name="Updates_ButtonCheck" xml:space="preserve">
+    <value>Проверить обновления</value>
+  </data>
+  <data name="Updates_ButtonChecking" xml:space="preserve">
+    <value>Проверка...</value>
+  </data>
+  <data name="Updates_ButtonUpdate" xml:space="preserve">
+    <value>Обновить выбранное ({0})</value>
+  </data>
+  <data name="Updates_CheckingBase" xml:space="preserve">
+    <value>Проверка</value>
+  </data>
+  <data name="Updates_CheckingProgress" xml:space="preserve">
+    <value>Проверка ({0}/{1})</value>
+  </data>
+  <data name="Search_Filter_AllDepartments" xml:space="preserve">
+    <value>Все отделы</value>
+  </data>
+  <data name="Search_Filter_Fonts" xml:space="preserve">
+    <value>Шрифты</value>
+  </data>
+  <data name="Search_Filter_Themes" xml:space="preserve">
+    <value>Темы</value>
+  </data>
+  <data name="Search_Filter_AllTypes" xml:space="preserve">
+    <value>Все типы</value>
+  </data>
+  <data name="Search_Filter_Free" xml:space="preserve">
+    <value>Бесплатные</value>
+  </data>
+  <data name="Search_Filter_Paid" xml:space="preserve">
+    <value>Платные</value>
+  </data>
+  <data name="BundlesPage_Loading.Text" xml:space="preserve">
+    <value>Загрузка...</value>
+  </data>
+  <data name="BundlesPage_Error.Text" xml:space="preserve">
+    <value>Произошла неизвестная ошибка!</value>
+  </data>
+  <data name="BundlesPage_InBundle.Text" xml:space="preserve">
+    <value>В этом наборе</value>
+  </data>
+  <data name="AppPage_StopBtn.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Отмена</value>
+  </data>
+  <data name="AppPage_MoreOptionsBtn.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Больше опций</value>
+  </data>
+  <data name="AppPage_ShareBtn.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Поделиться</value>
+  </data>
+  <data name="AppPage_Share_CopyLink.Text" xml:space="preserve">
+    <value>Скопировать ссылку</value>
+  </data>
+  <data name="AppPage_Share_CopyProductId.Text" xml:space="preserve">
+    <value>Скопировать ID продукта</value>
+  </data>
+  <data name="AppPage_Share_CopyPackageFamilyName.Text" xml:space="preserve">
+    <value>Скопировать PFN</value>
+  </data>
+  <data name="AppPage_LightboxClose.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Закрыть</value>
+  </data>
+  <data name="AppPage_LightboxPrev.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Назад</value>
+  </data>
+  <data name="AppPage_LightboxNext.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Вперёд</value>
+  </data>
+  <data name="AppPage_ScreenshotsPrev.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Предыдущий скриншот</value>
+  </data>
+  <data name="AppPage_ScreenshotsNext.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Следующий скриншот</value>
+  </data>
+  <data name="AppPage_LightboxCounter_Format" xml:space="preserve">
+    <value>{0} / {1}</value>
+  </data>
+  <data name="DownloadsPage_MoreOptionsBtn.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Больше опций</value>
+  </data>
+  <data name="AppPage_Btn_Install" xml:space="preserve">
+    <value>Установить</value>
+  </data>
+  <data name="AppPage_Btn_Update" xml:space="preserve">
+    <value>Обновить</value>
+  </data>
+  <data name="AppPage_Btn_Open" xml:space="preserve">
+    <value>Открыть</value>
+  </data>
+  <data name="AppPage_Btn_Retry" xml:space="preserve">
+    <value>Retry</value>
+  </data>
+  <data name="AppPage_Btn_Download" xml:space="preserve">
+    <value>Попробовать заново</value>
+  </data>
+  <data name="InstallationsPage_ClearBtn.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Очистить</value>
+  </data>
+  <data name="Settings_LicenseDialogTitle.Text" xml:space="preserve">
+    <value>Лицензия</value>
+  </data>
+  <data name="Settings_LicenseDialogClose.Content" xml:space="preserve">
+    <value>Закрыть</value>
+  </data>
+  <data name="Sideloading_DisabledTitle" xml:space="preserve">
+    <value>Sideloading отключено</value>
+  </data>
+  <data name="Sideloading_DisabledMessage" xml:space="preserve">
+    <value>Sideloading отключён на этом устройстве. Вы не сможете устанавливать пакеты приложений, пока он отключён.
+
+Вы можете включить его, включив Режим разработчика в Настройках Windows.</value>
+  </data>
+  <data name="Sideloading_EnableButton" xml:space="preserve">
+    <value>Открыть Настройки</value>
+  </data>
+  <data name="Sideloading_CancelButton" xml:space="preserve">
+    <value>Не сейчас</value>
+  </data>
+  <data name="InstallationsPage_MoreOptionsBtn.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Расширенные опции</value>
+  </data>
+  <data name="InstallationsPage_AdvancedInstall.Text" xml:space="preserve">
+    <value>Распакованный режим</value>
+  </data>
+  <data name="InstallationsPage_CustomFolder.PlaceholderText" xml:space="preserve">
+    <value>Выбрать папку установки</value>
+  </data>
+  <data name="InstallationsPage_BrowseFolderBtn.Content" xml:space="preserve">
+    <value>Выбрать</value>
+  </data>
+  <data name="InstallationsPage_RemoveSignature.Content" xml:space="preserve">
+    <value>Удалить проверку подписи</value>
+  </data>
+  <data name="InstallationsPage_BypassRegistration.Content" xml:space="preserve">
+    <value>Обойти регистрацию пакета</value>
+  </data>
+  <data name="InstallationsPage_CreateStartMenuShortcut.Content" xml:space="preserve">
+    <value>Создать ссылку в Меню Пуск</value>
+  </data>
+  <data name="InstallationsPage_CreateDesktopShortcut.Content" xml:space="preserve">
+    <value>Создать ссылку на Рабочем столе</value>
+  </data>
+  <data name="InstallationsPage_SelectDependenciesBtn.Content" xml:space="preserve">
+    <value>Выбрать зависимости</value>
+  </data>
+  <data name="InstallationsPage_FolderPicker_Title" xml:space="preserve">
+    <value>Выбрать место установки</value>
+  </data>
+  <data name="InstallationsPage_DependencyPicker_Title" xml:space="preserve">
+    <value>Выбрать пакеты зависимости</value>
+  </data>
+  <data name="InstallationsPage_Dependencies_Count" xml:space="preserve">
+    <value>{0} выбрано</value>
+  </data>
+  <data name="Install_Error_NoFolderSelected" xml:space="preserve">
+    <value>Перед установкой, выберите папку установки.</value>
+  </data>
+  <data name="Install_Error_FolderExists" xml:space="preserve">
+    <value>Папка с именем "{0}" в указанном расположении. Выберите другое расположение или удалите существующую папку.</value>
+  </data>
+  <data name="Install_Error_NoInstallableArch" xml:space="preserve">
+    <value>Этот набор не имеет пакетов, совестимых с вашей архитектурой.</value>
+  </data>
+  <data name="Install_Error_ManifestMissing" xml:space="preserve">
+    <value>Не удалось найти AppxManifest.xml в пакете.</value>
+  </data>
+  <data name="Install_Error_ExecutableNotFound" xml:space="preserve">
+    <value>Не удалось найти запускной файл. Возможно, приложение не сможет работать без регистрации.</value>
+  </data>
+  <data name="DeveloperMode_DisabledTitle" xml:space="preserve">
+    <value>Требуется Режим разработчика</value>
+  </data>
+  <data name="DeveloperMode_DisabledMessage" xml:space="preserve">
+    <value>Собственная (свободная) установка регистрирует приложение, используя распакованные данные, это требует Режим разработчика.
+
+Вы можете включить это, включив Режим разработчика в Настройках Windows.</value>
+  </data>
+  <data name="DeveloperMode_EnableButton" xml:space="preserve">
+    <value>Открыть Настройки</value>
+  </data>
+  <data name="DeveloperMode_CancelButton" xml:space="preserve">
+    <value>Не сейчас</value>
+  </data>
+  <data name="InstallationsPage_ClearFolderBtn.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Очистить расположение установки</value>
+  </data>
+  <data name="InstallationsPage_ClearDepsBtn.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Очистить выбранные зависимости</value>
+  </data>
+  <data name="Updates_FailedBanner_Title.Title" xml:space="preserve">
+    <value>Не удалось установить некоторые обновления</value>
+  </data>
+  <data name="Install_Error_AppInUse" xml:space="preserve">
+    <value>Не удалось установить приложение, так как его файлы сейчас используются. Закройте их и попробуйте снова.</value>
+  </data>
+  <data name="Install_Error_AppInUse_Processes" xml:space="preserve">
+    <value>Следующие приложения должны быть закрыты перед продолжением установки:</value>
+  </data>
+  <data name="Install_Btn_Retry" xml:space="preserve">
+    <value>Попробовать снова</value>
+  </data>
+  <data name="Install_Btn_DeferredInstall" xml:space="preserve">
+    <value>Запланировать установку</value>
+  </data>
+  <data name="Install_Error_DeferredInstallDescription" xml:space="preserve">
+    <value>Запланированная установка подготовит приложение сейчас и автоматически его установит, когда все файлы будут свободны или система будет перезагружена.</value>
+  </data>
+  <data name="Install_Error_DependencyProvidedButNotUsed" xml:space="preserve">
+    <value>Одна или несколько указанных зависимостей не требуется главным пакетом. Вы можете попробовать установить только главный пакет.</value>
+  </data>
+  <data name="Install_Btn_InstallDependenciesSeparately" xml:space="preserve">
+    <value>Установить зависимости отельно</value>
+  </data>
+  <data name="AppPage_InstallDependenciesSeparately.Text" xml:space="preserve">
+    <value>Отдельная установка</value>
+  </data>
+  <data name="InstallationsPage_InstallDependenciesSeparately.Content" xml:space="preserve">
+    <value>Установить зависимости отельно</value>
+  </data>
+  <data name="Network_Offline.Title" xml:space="preserve">
+    <value>Нет соединения с Интернетом</value>
+  </data>
+  <data name="Network_Offline.Subtitle" xml:space="preserve">
+    <value>Пожалуйста, проверьте настройки сети и попробуйте снова.</value>
+  </data>
+  <data name="ErrorPanel_Retry.Content" xml:space="preserve">
+    <value>Попробовать снова</value>
+  </data>
+  <data name="Status_PendingRestart" xml:space="preserve">
+    <value>Требуется перезагрузка</value>
+  </data>
+  <data name="Shell_SearchBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Искать в Microsoft Store</value>
+  </data>
+  <data name="CardView_FilterToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Показать фильтры</value>
+  </data>
+  <data name="CardView_FilterCategory.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Категория</value>
+  </data>
+  <data name="CardView_FilterSort.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Порядок сортировки</value>
+  </data>
+  <data name="DownloadsPage_CancelBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Отменить загрузку</value>
+  </data>
+  <data name="DownloadsPage_MoreOptionsBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Больше опций</value>
+  </data>
+  <data name="UpdatesPage_CancelBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Отменить обновление</value>
+  </data>
+  <data name="UpdatesPage_StopCheck.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Отменить проверку обновлений</value>
+  </data>
+  <data name="UpdatesPage_ClearFailures.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Очистить все неудачные обновления</value>
+  </data>
+  <data name="UpdatesPage_DismissFailure.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Очистить неудачное обновление</value>
+  </data>
+  <data name="AdvancedSearch_TypeSelector.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Тип поиска</value>
+  </data>
+  <data name="AdvancedSearch_Query.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Поисковый запрос</value>
+  </data>
+  <data name="AdvancedSearch_Action.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Поиск</value>
+  </data>
+  <data name="AdvancedSearch_ErrorInfo.Title" xml:space="preserve">
+    <value>Ошибка поиска</value>
+  </data>
+  <data name="InstallationsPage_MoreOptionsBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Больше опций установки</value>
+  </data>
+  <data name="InstallationsPage_ClearBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Очистить пакеты</value>
+  </data>
+  <data name="InstallationsPage_ClearFolderBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Очистить папки</value>
+  </data>
+  <data name="InstallationsPage_ClearDepsBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Очистить зависимости</value>
+  </data>
+  <data name="InstallationsPage_InstallBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Установить</value>
+  </data>
+  <data name="InstallationsPage_DropZoneButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Выберите или перетащите сюда пакет</value>
+  </data>
+  <data name="AppPage_ShareBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Поделиться приложением</value>
+  </data>
+  <data name="AppPage_MoreOptionsBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Больше опций приложения</value>
+  </data>
+  <data name="AppPage_StopBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Отменить загрузку</value>
+  </data>
+  <data name="AppPage_ScreenshotsPrev.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Предыдущий скриншот</value>
+  </data>
+  <data name="AppPage_ScreenshotsNext.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Следующий скриншот</value>
+  </data>
+  <data name="AppPage_LightboxClose.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Закрыть скриншот</value>
+  </data>
+  <data name="AppPage_LightboxPrev.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Предыдущий скриншот</value>
+  </data>
+  <data name="AppPage_LightboxNext.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Следующий скриншот</value>
+  </data>
+  <data name="AppPage_ScreenshotThumbnail.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Открыть скриншот</value>
+  </data>
+  <data name="Settings_UpdaterWinGetContent" xml:space="preserve">
+    <value>Эта установка управляется WinGet. Используйте winget upgrade для обновления Raven, чтобы у WinGet была правильная версия.</value>
+  </data>
+  <data name="Settings_UpdaterPreviousFailure" xml:space="preserve">
+    <value>Предыдущее обновление Raven завершилось неудачей. Raven попытался восстановить предыдущую версия. Проверьте лог программы обновления для подробностей; копии восстановления остаются, если восстановление завершилось неудачей.</value>
+  </data>
+  <data name="AppPage_Error_DownloadFailedTitle" xml:space="preserve">
+    <value>Ошибка загрузки</value>
+  </data>
+  <data name="Updates_CheckWarning" xml:space="preserve">
+    <value>Не удалось проверить {0} приложений</value>
+  </data>
+  <data name="UpdatesPage_RetryCheck.Content" xml:space="preserve">
+    <value>Попробовать снова</value>
+  </data>
+  <data name="UpdatesPage_CheckError.Text" xml:space="preserve">
+    <value>Не удалось проверить обновления. Попробуйте снова.</value>
+  </data>
+  <data name="Settings_UpdaterUnsupportedLocationContent" xml:space="preserve">
+    <value>Это расположение установки не поддерживает автоматические обновления (ссылка на папку или переименованный запускной файл). Скачайте последнюю версию и обновите вручную.</value>
+  </data>
+  <data name="Settings_UpdaterReleasePage.Content" xml:space="preserve">
+    <value>Открыть страницу загрузки</value>
+  </data>
+  <data name="Settings_RestartErrorTitle" xml:space="preserve">
+    <value>Не удалось перезапустить</value>
+  </data>
+  <data name="Settings_RestartFailedContent" xml:space="preserve">
+    <value>Raven не смог перезапуститься автоматически. Заройте Raven и откройте заново, чтобы применить ваши изменения.</value>
+  </data>
+  <data name="AppPage_Version_SelectMenu.Text" xml:space="preserve">
+    <value>Выбрать версию</value>
+  </data>
+  <data name="AppPage_Version_DialogTitle" xml:space="preserve">
+    <value>Выбрать версию из {0}</value>
+  </data>
+  <data name="AppPage_Version_Subtitle" xml:space="preserve">
+    <value>Выберите версию для следующей загрузки или установки.</value>
+  </data>
+  <data name="AppPage_Version_Footnote" xml:space="preserve">
+    <value>Показываются только версии, доступные в Microsoft Store. Ваш выбор будет сброшен когда вы покинете эту страницу.</value>
+  </data>
+  <data name="AppPage_Version_Select" xml:space="preserve">
+    <value>Использовать версию</value>
+  </data>
+  <data name="AppPage_Version_Cancel" xml:space="preserve">
+    <value>Отмена</value>
+  </data>
+  <data name="AppPage_Version_Latest" xml:space="preserve">
+    <value>Последняя</value>
+  </data>
+  <data name="AppPage_Version_Native" xml:space="preserve">
+    <value>Нативная</value>
+  </data>
+  <data name="AppPage_Version_Compatible" xml:space="preserve">
+    <value>Совместимая</value>
+  </data>
+  <data name="AppPage_Version_Universal" xml:space="preserve">
+    <value>Универсальная</value>
+  </data>
+  <data name="AppPage_Version_SummaryFormat" xml:space="preserve">
+    <value>Выбранная версия: {0}</value>
+  </data>
+  <data name="AppPage_Version_Change.Content" xml:space="preserve">
+    <value>Изменить</value>
+  </data>
+  <data name="AppPage_Version_UseLatest.Content" xml:space="preserve">
+    <value>Использовать последнюю</value>
+  </data>
+  <data name="AppPage_Version_Unavailable" xml:space="preserve">
+    <value>Выбранная версия более не доступна в Microsoft Store. Выберите другую версию или используйте последнюю.</value>
+  </data>
+  <data name="AppPage_Version_ListName" xml:space="preserve">
+    <value>Доступные версии</value>
+  </data>
+  <data name="Install_NotificationTitle" xml:space="preserve">
+    <value>Приложение установлено</value>
+  </data>
+  <data name="AutoUpdate_NotificationUpdatedTitle" xml:space="preserve">
+    <value>Приложения обновлены</value>
+  </data>
+  <data name="AutoUpdate_NotificationFailedTitle" xml:space="preserve">
+    <value>Не удалось установить Некоторые обновления</value>
+  </data>
+  <data name="AutoUpdate_UpdatedApps" xml:space="preserve">
+    <value>Обновлено: {0}</value>
+  </data>
+  <data name="AutoUpdate_FailedApps" xml:space="preserve">
+    <value>Не удалось обновить: {0}</value>
+  </data>
+  <data name="AutoUpdate_MoreNames" xml:space="preserve">
+    <value>{0} и ещё {1}</value>
+  </data>
+  <data name="AutoUpdate_ResultUpToDate" xml:space="preserve">
+    <value>Обновлений не было</value>
+  </data>
+  <data name="AutoUpdate_CancelledApps" xml:space="preserve">
+    <value>Отменено: {0}</value>
+  </data>
+  <data name="AutoUpdate_ResultCancelledCount" xml:space="preserve">
+    <value>{0} отменено</value>
+  </data>
+  <data name="AutoUpdate_ResultUpdated" xml:space="preserve">
+    <value>{0} обновлено, {1} не удалось</value>
+  </data>
+  <data name="AutoUpdate_ResultSkippedMeteredConnection" xml:space="preserve">
+    <value>Пропущено так как лимитное подключение</value>
+  </data>
+  <data name="AutoUpdate_ResultSkippedBatterySaver" xml:space="preserve">
+    <value>Пропущено так как включён режим энергосбережения</value>
+  </data>
+  <data name="AutoUpdate_ResultCheckFailed" xml:space="preserve">
+    <value>Не удалось проверить обновления</value>
+  </data>
+  <data name="AutoUpdate_ResultCancelled" xml:space="preserve">
+    <value>Отменено до завершения</value>
+  </data>
+  <data name="AutoUpdate_ResultNotChecked" xml:space="preserve">
+    <value>Не удалось проверить {0}</value>
+  </data>
+  <data name="AutoUpdate_IntervalMonthly" xml:space="preserve">
+    <value>Каждый месяц</value>
+  </data>
+  <data name="AutoUpdate_IntervalTwelveHours" xml:space="preserve">
+    <value>Каждые 12 часов</value>
+  </data>
+  <data name="AutoUpdate_IntervalDaily" xml:space="preserve">
+    <value>Каждый день</value>
+  </data>
+  <data name="AutoUpdate_IntervalWeekly" xml:space="preserve">
+    <value>Каждую неделю</value>
+  </data>
+  <data name="Settings_PreferenceSaveFailed" xml:space="preserve">
+    <value>Не удалось сохранить эту настройку. Предыдущая настройка по-прежнему действует. Попробуйте снова.</value>
+  </data>
+  <data name="Handover_Waiting" xml:space="preserve">
+    <value>Завершение фонового обновления</value>
+  </data>
+  <data name="BackgroundWork_CloseTitle" xml:space="preserve">
+    <value>Загрузки всё ещё выполняются</value>
+  </data>
+  <data name="BackgroundWork_CloseContent" xml:space="preserve">
+    <value>Raven может продолжить загрузки и обновления в фоновом режиме и закрыться по окончании.</value>
+  </data>
+  <data name="BackgroundWork_KeepRunning" xml:space="preserve">
+    <value>Выполнить в фоновом режиме</value>
+  </data>
+  <data name="BackgroundWork_CancelAndExit" xml:space="preserve">
+    <value>Отменить все и выйти</value>
+  </data>
+  <data name="BackgroundWork_BackToRaven" xml:space="preserve">
+    <value>Назад к Raven</value>
+  </data>
+  <data name="BackgroundWork_StopTitle" xml:space="preserve">
+    <value>Отменить текущие загрузки?</value>
+  </data>
+  <data name="BackgroundWork_StopContent" xml:space="preserve">
+    <value>Текущие загрузки и обновления будут отменены. Частичные загрузки будут продолжены в следующий раз.</value>
+  </data>
+  <data name="BackgroundWork_Continue" xml:space="preserve">
+    <value>Продолжить</value>
+  </data>
+  <data name="BackgroundWork_Back" xml:space="preserve">
+    <value>Назад</value>
+  </data>
+</root>
