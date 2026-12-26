@@ -1,0 +1,1301 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <!-- 
+    Microsoft ResX Schema 
+    
+    Version 2.0
+    
+    The primary goals of this format is to allow a simple XML format 
+    that is mostly human readable. The generation and parsing of the 
+    various data types are done through the TypeConverter classes 
+    associated with the data types.
+    
+    Example:
+    
+    ... ado.net/XML headers & schema ...
+    <resheader name="resmimetype">text/microsoft-resx</resheader>
+    <resheader name="version">2.0</resheader>
+    <resheader name="reader">System.Resources.ResXResourceReader, System.Windows.Forms, ...</resheader>
+    <resheader name="writer">System.Resources.ResXResourceWriter, System.Windows.Forms, ...</resheader>
+    <data name="Name1"><value>this is my long string</value><comment>this is a comment</comment></data>
+    <data name="Color1" type="System.Drawing.Color, System.Drawing">Blue</data>
+    <data name="Bitmap1" mimetype="application/x-microsoft.net.object.binary.base64">
+        <value>[base64 mime encoded serialized .NET Framework object]</value>
+    </data>
+    <data name="Icon1" type="System.Drawing.Icon, System.Drawing" mimetype="application/x-microsoft.net.object.bytearray.base64">
+        <value>[base64 mime encoded string representing a byte array form of the .NET Framework object]</value>
+        <comment>This is a comment</comment>
+    </data>
+                
+    There are any number of "resheader" rows that contain simple 
+    name/value pairs.
+    
+    Each data row contains a name, and value. The row also contains a 
+    type or mimetype. Type corresponds to a .NET class that support 
+    text/value conversion through the TypeConverter architecture. 
+    Classes that don't support this are serialized and stored with the 
+    mimetype set.
+    
+    The mimetype is used for serialized objects, and tells the 
+    ResXResourceReader how to depersist the object. This is currently not 
+    extensible. For a given mimetype the value must be set accordingly:
+    
+    Note - application/x-microsoft.net.object.binary.base64 is the format 
+    that the ResXResourceWriter will generate, however the reader can 
+    read any of the formats listed below.
+    
+    mimetype: application/x-microsoft.net.object.binary.base64
+    value   : The object must be serialized with 
+            : System.Runtime.Serialization.Formatters.Binary.BinaryFormatter
+            : and then encoded with base64 encoding.
+    
+    mimetype: application/x-microsoft.net.object.soap.base64
+    value   : The object must be serialized with 
+            : System.Runtime.Serialization.Formatters.Soap.SoapFormatter
+            : and then encoded with base64 encoding.
+
+    mimetype: application/x-microsoft.net.object.bytearray.base64
+    value   : The object must be serialized into a byte array 
+            : using a System.ComponentModel.TypeConverter
+            : and then encoded with base64 encoding.
+    -->
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="metadata">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" />
+              </xsd:sequence>
+              <xsd:attribute name="name" use="required" type="xsd:string" />
+              <xsd:attribute name="type" type="xsd:string" />
+              <xsd:attribute name="mimetype" type="xsd:string" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="assembly">
+            <xsd:complexType>
+              <xsd:attribute name="alias" type="xsd:string" />
+              <xsd:attribute name="name" type="xsd:string" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
+              <xsd:attribute name="type" type="xsd:string" msdata:Ordinal="3" />
+              <xsd:attribute name="mimetype" type="xsd:string" msdata:Ordinal="4" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="AppDisplayName" xml:space="preserve">
+    <value>Raven</value>
+  </data>
+  <data name="Shell_Main.Content" xml:space="preserve">
+    <value>Startseite</value>
+  </data>
+  <data name="Shell_AdvancedSearch.Content" xml:space="preserve">
+    <value>Erweiterte Suche</value>
+  </data>
+  <data name="Shell_Install.Content" xml:space="preserve">
+    <value>Installieren</value>
+  </data>
+  <data name="Shell_Updates.Content" xml:space="preserve">
+    <value>Updates</value>
+  </data>
+  <data name="Shell_Downloads.Content" xml:space="preserve">
+    <value>Downloads</value>
+  </data>
+  <data name="Shell_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>Suche</value>
+  </data>
+  <data name="Shell_AppTitleBar.Title" xml:space="preserve">
+    <value>Raven</value>
+  </data>
+  <data name="Settings_Title.Text" xml:space="preserve">
+    <value>Einstellungen</value>
+  </data>
+  <data name="Settings_Theme.Text" xml:space="preserve">
+    <value>Design</value>
+  </data>
+  <data name="Settings_Theme_Light.Content" xml:space="preserve">
+    <value>Hell</value>
+  </data>
+  <data name="Settings_Theme_Dark.Content" xml:space="preserve">
+    <value>Dunkel</value>
+  </data>
+  <data name="Settings_Theme_Default.Content" xml:space="preserve">
+    <value>System folgen</value>
+  </data>
+  <data name="Settings_General.Text" xml:space="preserve">
+    <value>Allgemein</value>
+  </data>
+  <data name="Settings_Language.Header" xml:space="preserve">
+    <value>Sprache</value>
+  </data>
+  <data name="Settings_Market.Header" xml:space="preserve">
+    <value>Region</value>
+  </data>
+  <data name="Settings_RelaunchInfoBar.Title" xml:space="preserve">
+    <value>Neustart erforderlich</value>
+  </data>
+  <data name="Settings_RelaunchInfoBar.Message" xml:space="preserve">
+    <value>Starten Sie Raven neu, um die Spracheinstellungen anzuwenden.</value>
+  </data>
+  <data name="Settings_RelaunchButton.Content" xml:space="preserve">
+    <value>Neu starten</value>
+  </data>
+  <data name="Settings_AutoUpdate.Text" xml:space="preserve">
+    <value>Automatische Updates</value>
+  </data>
+  <data name="Settings_AutoUpdateDescription.Text" xml:space="preserve">
+    <value>Raven überprüft die Updates für die Store Apps und installiert diese automatische im Hintergrund, selbst wenn Raven geschlossen ist. Geöffnete Apps werden beim nächsten Start aktualisiert.</value>
+  </data>
+  <data name="Settings_AutoUpdateToggle.Header" xml:space="preserve">
+    <value>Apps automatisch aktualisieren</value>
+  </data>
+  <data name="Settings_AutoUpdateInterval.Header" xml:space="preserve">
+    <value>Nach Updates suchen</value>
+  </data>
+  <data name="Settings_AutoUpdateSkipMetered.Content" xml:space="preserve">
+    <value>Bei getakteten Verbindungen überspringen</value>
+  </data>
+  <data name="Settings_AutoUpdateSkipBatterySaver.Content" xml:space="preserve">
+    <value>Im Akkusparmodus überspringen</value>
+  </data>
+  <data name="Settings_AutoUpdateDeleteAfterUpdate.Content" xml:space="preserve">
+    <value>Installationsdateien nach Abschließen von Updates löschen</value>
+  </data>
+  <data name="Settings_AutoUpdateDeleteAfterUpdate.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Ausschalten, um Installationsdateien im Downloads-Ordner beizubehalten.</value>
+  </data>
+  <data name="Settings_AutoUpdateAppsHeader" xml:space="preserve">
+    <value>Apps mit Updates ({0} von {1})</value>
+  </data>
+  <data name="Settings_AutoUpdateAppsSearch.PlaceholderText" xml:space="preserve">
+    <value>Apps suchen</value>
+  </data>
+  <data name="Settings_AutoUpdateHistory.Header" xml:space="preserve">
+    <value>Vor kurzem durchgeführt</value>
+  </data>
+  <data name="Settings_AutoUpdateNeverRun" xml:space="preserve">
+    <value>Noch nicht durchgeführt</value>
+  </data>
+  <data name="Settings_AutoUpdateLastRun" xml:space="preserve">
+    <value>Letztes mal durchgeführt {0}: {1}</value>
+  </data>
+  <data name="Settings_AutoUpdateErrorInfoBar.Title" xml:space="preserve">
+    <value>Automatische Updates</value>
+  </data>
+  <data name="Settings_AutoUpdateSaveFailed" xml:space="preserve">
+    <value>Einstellungen für automatische Updates konnten nicht gespeichert werden. Überprüfen Sie Logs für Details.</value>
+  </data>
+  <data name="Settings_Notifications.Text" xml:space="preserve">
+    <value>Benachrichtigungen</value>
+  </data>
+  <data name="Settings_NotificationsDescription.Text" xml:space="preserve">
+    <value>Wählen Sie aus, wann Ravin eine Windows-Benachrichtigung anzeigt. Benachrichtigungen über automatische Updates werden nur angezeigt, wenn Raven geschlossen ist.</value>
+  </data>
+  <data name="Settings_NotifyAppInstalls.Header" xml:space="preserve">
+    <value>App-Installationen</value>
+  </data>
+  <data name="Settings_NotifyAutomaticUpdates.Header" xml:space="preserve">
+    <value>Automatische Updates</value>
+  </data>
+  <data name="Settings_Proxy.Text" xml:space="preserve">
+    <value>Proxy</value>
+  </data>
+  <data name="Settings_ProxyDescription.Text" xml:space="preserve">
+    <value>Store-Anfragen, Downloads, und Updates-Überprüfungen werden durch diesen Proxy geleitet.</value>
+  </data>
+  <data name="Settings_ProxyMode_System" xml:space="preserve">
+    <value>System-Proxy benutzen</value>
+  </data>
+  <data name="Settings_ProxyMode_None" xml:space="preserve">
+    <value>Kein Proxy</value>
+  </data>
+  <data name="Settings_ProxyMode_Custom" xml:space="preserve">
+    <value>Eigener Proxy</value>
+  </data>
+  <data name="Settings_ProxyType.Header" xml:space="preserve">
+    <value>Typ</value>
+  </data>
+  <data name="Settings_ProxyHost.Header" xml:space="preserve">
+    <value>Host</value>
+  </data>
+  <data name="Settings_ProxyHost.PlaceholderText" xml:space="preserve">
+    <value>127.0.0.1</value>
+  </data>
+  <data name="Settings_ProxyPort.Header" xml:space="preserve">
+    <value>Port</value>
+  </data>
+  <data name="Settings_ProxyUsername.Header" xml:space="preserve">
+    <value>Benutzername (optional)</value>
+  </data>
+  <data name="Settings_ProxyPassword.Header" xml:space="preserve">
+    <value>Kennwort (optional)</value>
+  </data>
+  <data name="Settings_ProxySaveButton.Content" xml:space="preserve">
+    <value>Speichern</value>
+  </data>
+  <data name="Settings_ProxyErrorInfoBar.Title" xml:space="preserve">
+    <value>Proxy nicht gespeichert</value>
+  </data>
+  <data name="Settings_ProxyInvalidUrl" xml:space="preserve">
+    <value>Geben Sie Host und Port vom Proxy ein, z.B. 127.0.0.1 und 8080.</value>
+  </data>
+  <data name="Settings_ProxySaveFailed" xml:space="preserve">
+    <value>Raven konnte nicht Proxy-Einstellungen nicht speichern.</value>
+  </data>
+  <data name="Settings_Architecture.Header" xml:space="preserve">
+    <value>Architektur</value>
+  </data>
+  <data name="Settings_StoreRing.Header" xml:space="preserve">
+    <value>Version</value>
+  </data>
+  <data name="Settings_StoreRing_Retail" xml:space="preserve">
+    <value>Retail</value>
+  </data>
+  <data name="Settings_StoreRing_ReleasePreview" xml:space="preserve">
+    <value>Release Preview</value>
+  </data>
+  <data name="Settings_StoreRing_Slow" xml:space="preserve">
+    <value>Slow (Beta)</value>
+  </data>
+  <data name="Settings_StoreRing_Fast" xml:space="preserve">
+    <value>Fast (Dev)</value>
+  </data>
+  <data name="Settings_Troubleshooting.Text" xml:space="preserve">
+    <value>Problembehandlung</value>
+  </data>
+  <data name="Settings_ResetDescription.Text" xml:space="preserve">
+    <value>Raven zu den Standard-Einstellungen zurücksetzen.</value>
+  </data>
+  <data name="Settings_ResetButton.Content" xml:space="preserve">
+    <value>App zurücksetzen</value>
+  </data>
+  <data name="Settings_ResetDialogTitle" xml:space="preserve">
+    <value>App-Einstellungen zurücksetzen?</value>
+  </data>
+  <data name="Settings_ResetDialogContent" xml:space="preserve">
+    <value>Dies wird alle heruntergeladenen Dateien und Cache löschen, und Einstellungen für Sprache, Region, Architektur und Proxy zurücksetzen. Die App wird automatisch neu gestartet. Diese Aktion kann nicht rückgängig gemacht werden.</value>
+  </data>
+  <data name="Settings_ResetDialogPrimary" xml:space="preserve">
+    <value>zurücksetzen</value>
+  </data>
+  <data name="Settings_ResetDialogCancel" xml:space="preserve">
+    <value>Abbrechen</value>
+  </data>
+  <data name="Settings_ResetPartialFailedContent" xml:space="preserve">
+    <value>Einige App-Einstellungen wurden zurücksetzen, die Rücksetzung konnte jedoch nicht abgeschlossen werden. Überprüfen Sie die aktuelle Einstellungen und versuchen Sie nochmal.</value>
+  </data>
+  <data name="Settings_ResetRestartFailedContent" xml:space="preserve">
+    <value>App-Einstellungen wurden zurücksetzen, Raven konnte jedoch nicht neu gestartet werden. Schließen Sie und öffnen Sie Raven manuell.</value>
+  </data>
+  <data name="Settings_ResetErrorTitle" xml:space="preserve">
+    <value>App-Einstellungen konnten nicht zurückgesetzt werden</value>
+  </data>
+  <data name="Settings_ResetBusyContent" xml:space="preserve">
+    <value>Downloads, Installationen oder Updates sind immer noch im Gange. Beenden Sie diese oder brechen Sie diese ab und versuchen Sie nochmal.</value>
+  </data>
+  <data name="Settings_ResetFailedContent" xml:space="preserve">
+    <value>Einige Einstellungen konnten nicht gelöscht werden. Beenden Sie alle Apps, die die heruntergeladenen Dateien benutzen und versuchen Sie nochmal. Ihre Einstellungen wurden nicht geändert.</value>
+  </data>
+  <data name="Settings_About.Text" xml:space="preserve">
+    <value>Über diese App</value>
+  </data>
+  <data name="Settings_AboutDescription.Text" xml:space="preserve">
+    <value>Ein alternativer Client für Microsoft Store mit offenem Quellcode, der auf Privatsphäre fokussiert ist, und dafür gedacht ist, Store-Apps zu erkunden, herunterzuladen, zu installieren und zu aktualisieren.</value>
+  </data>
+  <data name="SettingsPage_GitHubRepoLink.Content" xml:space="preserve">
+    <value>GitHub-Repository</value>
+  </data>
+  <data name="SettingsPage_DiscordLink.Content" xml:space="preserve">
+    <value>Discord-Community</value>
+  </data>
+  <data name="SettingsPage_LicenseLink.Content" xml:space="preserve">
+    <value>Lizenz</value>
+  </data>
+  <data name="Settings_DiagnosticsLogsDescription.Text" xml:space="preserve">
+    <value>Logs-Order öffnen, um Probleme zu behandeln.</value>
+  </data>
+  <data name="Settings_DiagnosticsLogsButton.Content" xml:space="preserve">
+    <value>Logs öffnen</value>
+  </data>
+  <data name="Settings_AppUpdatesButton.Content" xml:space="preserve">
+    <value>Nach Updates suchen</value>
+  </data>
+  <data name="Settings_UpdaterConfirmTitle" xml:space="preserve">
+    <value>Updates verfügbar</value>
+  </data>
+  <data name="Settings_UpdaterConfirmContent" xml:space="preserve">
+    <value>Version {0} ist bereit zum Installieren. Die App wird neu starten, um das Update anzuwenden.</value>
+  </data>
+  <data name="Settings_UpdaterConfirmPrimary" xml:space="preserve">
+    <value>Installieren</value>
+  </data>
+  <data name="Settings_UpdaterAlreadyLatestTitle" xml:space="preserve">
+    <value>Sie sind auf dem neusten Stand</value>
+  </data>
+  <data name="Settings_UpdaterAlreadyLatestContent" xml:space="preserve">
+    <value>Aktuellste Version ist bereits installiert.</value>
+  </data>
+  <data name="Settings_UpdaterErrorTitle" xml:space="preserve">
+    <value>Irgendwas ist schiefgelaufen</value>
+  </data>
+  <data name="Settings_UpdaterErrorContent" xml:space="preserve">
+    <value>Das Update konnte nicht abgeschlossen werden. {0}</value>
+  </data>
+  <data name="Settings_UpdaterDialogClose" xml:space="preserve">
+    <value>Schließen</value>
+  </data>
+  <data name="Settings_UpdaterDialogCancel" xml:space="preserve">
+    <value>Abbrechen</value>
+  </data>
+  <data name="Settings_UpdaterCheckingTitle" xml:space="preserve">
+    <value>Nach Updates wird gesucht</value>
+  </data>
+  <data name="Settings_UpdaterCheckingContent" xml:space="preserve">
+    <value>Aktuellste Version wird überprüft.</value>
+  </data>
+  <data name="Settings_UpdaterCheckCanceledContent" xml:space="preserve">
+    <value>Überprüfung abgebrochen. Wiederholen Sie jederzeit.</value>
+  </data>
+  <data name="Settings_CheckOnStartup.Content" xml:space="preserve">
+    <value>Beim Start nach Updates suchen</value>
+  </data>
+  <data name="Settings_UpdaterProgressPercent" xml:space="preserve">
+    <value>{0}%</value>
+  </data>
+  <data name="Settings_UpdaterInstallingTitle" xml:space="preserve">
+    <value>Update wird installiert</value>
+  </data>
+  <data name="CardView_Loading.Text" xml:space="preserve">
+    <value>Wird geladen</value>
+  </data>
+  <data name="CardView_Filters.Text" xml:space="preserve">
+    <value>Filtern</value>
+  </data>
+  <data name="CardView_ApplyBtn.Content" xml:space="preserve">
+    <value>Anwenden</value>
+  </data>
+  <data name="CardView_NoResults_Title.Text" xml:space="preserve">
+    <value>Keine Ergebnisse</value>
+  </data>
+  <data name="CardView_NoResults_Subtitle.Text" xml:space="preserve">
+    <value>Versuchen Sie andere Stichwörter oder entfernen Sie die Suchfilter</value>
+  </data>
+  <data name="CardView_Error_LoadFailed" xml:space="preserve">
+    <value>Fehler beim Laden der Elemente: {0}</value>
+  </data>
+  <data name="Filter_Apps" xml:space="preserve">
+    <value>Apps</value>
+  </data>
+  <data name="Filter_Games" xml:space="preserve">
+    <value>Spiele</value>
+  </data>
+  <data name="Filter_TopFree" xml:space="preserve">
+    <value>Top kostenlos</value>
+  </data>
+  <data name="Filter_TopPaid" xml:space="preserve">
+    <value>Top kostenpflichtig</value>
+  </data>
+  <data name="Filter_TopTrending" xml:space="preserve">
+    <value>Top in den Trends</value>
+  </data>
+  <data name="Filter_Specials" xml:space="preserve">
+    <value>Angebote</value>
+  </data>
+  <data name="Filter_BestSelling" xml:space="preserve">
+    <value>Bestseller</value>
+  </data>
+  <data name="AdvancedSearch_Header.Text" xml:space="preserve">
+    <value>Erweiterte Suche</value>
+  </data>
+  <data name="AdvancedSearch_SearchHint.Text" xml:space="preserve">
+    <value>Suchen Sie nach URL, Produkt-ID, oder PackageFamilyName</value>
+  </data>
+  <data name="AdvancedSearch_TypeUrl.Content" xml:space="preserve">
+    <value>URL</value>
+  </data>
+  <data name="AdvancedSearch_TypeProductId.Content" xml:space="preserve">
+    <value>Produkt-ID</value>
+  </data>
+  <data name="AdvancedSearch_TypePfn.Content" xml:space="preserve">
+    <value>PackageFamilyName</value>
+  </data>
+  <data name="AdvancedSearch_SearchBtn.Text" xml:space="preserve">
+    <value>Suche</value>
+  </data>
+  <data name="AdvancedSearch_LookingUp.Text" xml:space="preserve">
+    <value>Wird gesucht</value>
+  </data>
+  <data name="AdvancedSearch_UrlCard_Title.Text" xml:space="preserve">
+    <value>URL</value>
+  </data>
+  <data name="AdvancedSearch_UrlCard_Desc.Text" xml:space="preserve">
+    <value>Tragen Sie Microsoft Store Produkt-URL ein um das Produkt automatisch zu ermitteln und danach zu suchen.</value>
+  </data>
+  <data name="AdvancedSearch_UrlCard_Example.Text" xml:space="preserve">
+    <value>Z.B. https://apps.microsoft.com/detail/9WZDNCRFHVJL</value>
+  </data>
+  <data name="AdvancedSearch_ProductIdCard_Title.Text" xml:space="preserve">
+    <value>Produkt-ID</value>
+  </data>
+  <data name="AdvancedSearch_ProductIdCard_Desc.Text" xml:space="preserve">
+    <value>Geben Sie die Store-ID des Produkts eins, um direkt die Seite von Diesem zu öffnen.</value>
+  </data>
+  <data name="AdvancedSearch_ProductIdCard_Example.Text" xml:space="preserve">
+    <value>Z.B. 9WZDNCRFHVJL</value>
+  </data>
+  <data name="AdvancedSearch_PfnCard_Title.Text" xml:space="preserve">
+    <value>PackageFamilyName</value>
+  </data>
+  <data name="AdvancedSearch_PfnCard_Desc.Text" xml:space="preserve">
+    <value>Geben Sie die PackageFamilyName von dem Paket ein, um die Seite von Diesem zu öffnen.</value>
+  </data>
+  <data name="AdvancedSearch_PfnCard_Example.Text" xml:space="preserve">
+    <value>Z.B. Microsoft.WindowsTerminal_8wekyb3d8bbwe</value>
+  </data>
+  <data name="AdvancedSearch_Placeholder_Url" xml:space="preserve">
+    <value>https://apps.microsoft.com/detail/...</value>
+  </data>
+  <data name="AdvancedSearch_Placeholder_ProductId" xml:space="preserve">
+    <value>Z.B. 9WZDNCRFHVJL</value>
+  </data>
+  <data name="AdvancedSearch_Placeholder_Pfn" xml:space="preserve">
+    <value>Z.B. Microsoft.WindowsTerminal_8wekyb3d8bbwe</value>
+  </data>
+  <data name="AdvancedSearch_Error_EmptyQuery" xml:space="preserve">
+    <value>Bitte geben Sie etwas zum Suchen ein.</value>
+  </data>
+  <data name="AdvancedSearch_Error_InvalidUrl" xml:space="preserve">
+    <value>Fehler beim Extrahieren von Produkt-ID aus dieser URL. Stellen Sie sicher, dass das eine gültige Microsoft Store-URL ist.</value>
+  </data>
+  <data name="AdvancedSearch_Error_NoPfnResult" xml:space="preserve">
+    <value>Keine Produkte für diese PackageFamilyName gefunden.</value>
+  </data>
+  <data name="AdvancedSearch_Error_FailedLookup" xml:space="preserve">
+    <value>Konnte Produkt nicht finden: {0}</value>
+  </data>
+  <data name="AppPage_Loading.Text" xml:space="preserve">
+    <value>Wird geladen</value>
+  </data>
+  <data name="AppPage_EnableAutoUpdate.Text" xml:space="preserve">
+    <value>Auto-Update</value>
+  </data>
+  <data name="AppPage_BypassFilters.Text" xml:space="preserve">
+    <value>Filtern ignorieren</value>
+  </data>
+  <data name="AppPage_Screenshots.Text" xml:space="preserve">
+    <value>Screenshots</value>
+  </data>
+  <data name="AppPage_Description.Text" xml:space="preserve">
+    <value>Beschreibung</value>
+  </data>
+  <data name="AppPage_MoreDetails.Text" xml:space="preserve">
+    <value>Mehr Details</value>
+  </data>
+  <data name="AppPage_AppSize.Text" xml:space="preserve">
+    <value>App-Größe:</value>
+  </data>
+  <data name="AppPage_Version.Text" xml:space="preserve">
+    <value>Version:</value>
+  </data>
+  <data name="AppPage_LastUpdated.Text" xml:space="preserve">
+    <value>Zuletzt aktualisiert:</value>
+  </data>
+  <data name="AppPage_Error_LoadTitle" xml:space="preserve">
+    <value>Fehler beim Laden der App</value>
+  </data>
+  <data name="AppPage_Error_LoadMessage" xml:space="preserve">
+    <value>Konnte App-Details nicht laden: {0}</value>
+  </data>
+  <data name="AppPage_Error_NotSupportedTitle" xml:space="preserve">
+    <value>App wird nicht unterstützt</value>
+  </data>
+  <data name="AppPage_Error_NotSupportedMsg" xml:space="preserve">
+    <value>Diese App wird nicht unterstützt. Probieren Sie eine andere App oder versuchen Sie später nochmal.</value>
+  </data>
+  <data name="AppPage_Error_StoreQueryFailedTitle" xml:space="preserve">
+    <value>Problem bei der Verbindung zum Store</value>
+  </data>
+  <data name="AppPage_Error_StoreQueryFailedMsg" xml:space="preserve">
+    <value>Wir konnten die Download-Infos der App nicht ermitteln. Überprüfen Sie Ihre Internet-Verbindung und versuchen Sie nochmal.</value>
+  </data>
+  <data name="AppPage_Error_OsIncompatibleTitle" xml:space="preserve">
+    <value>App wird nicht unterstützt</value>
+  </data>
+  <data name="AppPage_Error_OsIncompatibleMsg" xml:space="preserve">
+    <value>Diese App erfordert eine neuere Windows-Version als die, die Sie im Moment ausführen.</value>
+  </data>
+  <data name="AppPage_Error_ArchIncompatibleTitle" xml:space="preserve">
+    <value>App wird nicht unterstützt</value>
+  </data>
+  <data name="AppPage_Error_ArchIncompatibleMsg" xml:space="preserve">
+    <value>Diese App hat keine Version, die mit Ihrem Prozessor kompatibel ist (CPU-Architektur).</value>
+  </data>
+  <data name="AppPage_Error_NoInstallerTitle" xml:space="preserve">
+    <value>App ist nicht verfügbar</value>
+  </data>
+  <data name="AppPage_Error_NoInstallerMsg" xml:space="preserve">
+    <value>Es ist keine Installationsdatei für diese App im Moment verfügbar. Versuchen Sie später erneut.</value>
+  </data>
+  <data name="AppPage_Error_DownloadInfoTitle" xml:space="preserve">
+    <value>Download nicht verfügbar</value>
+  </data>
+  <data name="AppPage_Error_DownloadInfoMsg" xml:space="preserve">
+    <value>Wir konnten den Download-Link für diese App nicht ermitteln. Versuchen Sie später erneut.</value>
+  </data>
+  <data name="AppPage_Error_UnsupportedTypeTitle" xml:space="preserve">
+    <value>App wird nicht unterstützt</value>
+  </data>
+  <data name="AppPage_Error_UnsupportedTypeMsg" xml:space="preserve">
+    <value>Diese App benutzt einen Typ der Installationsdatei, der von Raven im Moment nicht unterstützt wird.</value>
+  </data>
+  <data name="AppPage_Error_UnableToOpenTitle" xml:space="preserve">
+    <value>Konnte App nicht öffnen</value>
+  </data>
+  <data name="AppPage_Error_NotInstalledPackaged" xml:space="preserve">
+    <value>Das Paket von dieser App konnte im Windows Paket-Manager nicht gefunden werden. Möglicherweise ist die App nicht installiert.</value>
+  </data>
+  <data name="AppPage_Error_NoAppEntries" xml:space="preserve">
+    <value>Das Paket von dieser App ist zwar installiert, enthält jedoch keine Komponente, die (als Fenster) geöffnet werden können.</value>
+  </data>
+  <data name="AppPage_Error_CantOpen" xml:space="preserve">
+    <value>Die App konnte nicht geöffnet werden. Versuchen Sie, die App neu zu installieren.</value>
+  </data>
+  <data name="AppPage_Error_NotInstalledWin32" xml:space="preserve">
+    <value>Diese App wurde in dem Deinstallation-Bereich der Windows-Registrierung nicht gefunden. Möglicherweise ist die App nicht installiert</value>
+  </data>
+  <data name="AppPage_Error_MissingLaunchTarget" xml:space="preserve">
+    <value>Die App scheint zwar installiert zu sein, eine startbare Komponente (Start-Menü / Symbol) konnte jedoch nicht gefunden werden. Möglicherweise ist die App nicht korrekt installiert.</value>
+  </data>
+  <data name="AppPage_Error_MissingLaunchFile" xml:space="preserve">
+    <value>Die App scheint zwar installiert zu sein, die ausführbare Datei konnte auf dem Datenträger jedoch nicht gefunden werden. Möglicherweise wurde die App verschoben oder ist nicht korrekt installiert.</value>
+  </data>
+  <data name="AppPage_Error_InstalledVersion" xml:space="preserve">
+    <value>
+
+Installed version: {0}</value>
+  </data>
+  <data name="AppPage_Error_InstallerMissingTitle" xml:space="preserve">
+    <value>Installationsdatei fehlt</value>
+  </data>
+  <data name="AppPage_Error_InstallerMissingMsg" xml:space="preserve">
+    <value>Die extrahierte Installationsdatei (EXE/MSI) konnte auf dem Datenträger nicht gefunden werden.</value>
+  </data>
+  <data name="AppPage_Manual_Install_Title" xml:space="preserve">
+    <value>Manuelle Installation erforderlich</value>
+  </data>
+  <data name="AppPage_Manual_Install_Msg" xml:space="preserve">
+    <value>Diese App benutzt eine nicht-komprimierte Installationsdatei (EXE/MSI). Diese wird nun geöffnet und erfordert Möglicherweise zusätzliche Aktionen von Ihnen, um die Installation abzuschließen.</value>
+  </data>
+  <data name="AppPage_Btn_OpenInstaller" xml:space="preserve">
+    <value>Installationsdatei öffnen</value>
+  </data>
+  <data name="AppPage_Error_UnableToOpenInstallerTitle" xml:space="preserve">
+    <value>Konnte Installationsdatei nicht öffnen</value>
+  </data>
+  <data name="Common_Cancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="Status_Pending" xml:space="preserve">
+    <value>Abbrechen</value>
+  </data>
+  <data name="Status_Downloading" xml:space="preserve">
+    <value>Ausstehend</value>
+  </data>
+  <data name="Status_Installing" xml:space="preserve">
+    <value>Wird installiert</value>
+  </data>
+  <data name="Status_Cancelling" xml:space="preserve">
+    <value>Wird abgebrochen</value>
+  </data>
+  <data name="Status_Failed" xml:space="preserve">
+    <value>Fehlgeschlagen</value>
+  </data>
+  <data name="Status_Cancelled" xml:space="preserve">
+    <value>Abgebrochen</value>
+  </data>
+  <data name="Status_Completed" xml:space="preserve">
+    <value>Abgeschlossen</value>
+  </data>
+  <data name="Status_Unknown" xml:space="preserve">
+    <value>Unbekannt</value>
+  </data>
+  <data name="Status_Updated" xml:space="preserve">
+    <value>Aktualisiert</value>
+  </data>
+  <data name="Download_File" xml:space="preserve">
+    <value>Datei</value>
+  </data>
+  <data name="Download_Files" xml:space="preserve">
+    <value>Dateien</value>
+  </data>
+  <data name="Download_Status_DownloadingFiles" xml:space="preserve">
+    <value>Wird heruntergeladenen ({0}/{1}) {2}</value>
+  </data>
+  <data name="Download_Status_Retry" xml:space="preserve">
+    <value>Wird erneut versucht ({0}/{1})</value>
+  </data>
+  <data name="Download_Status_NoProgress" xml:space="preserve">
+    <value>Kein Fortschritt erkannt. Wird neu gestartet...</value>
+  </data>
+  <data name="Download_Status_Stalled" xml:space="preserve">
+    <value>Error: Download ist fehlgeschlagen und wird nicht erneut versucht.</value>
+  </data>
+  <data name="Download_Status_MissingPackage" xml:space="preserve">
+    <value>Installation fehlgeschlagen: Hauptpaket fehlt.</value>
+  </data>
+  <data name="Download_Status_HashMismatch" xml:space="preserve">
+    <value>Installation fehlgeschlagen: Die Prüfsumme der Datei stimmt nicht mit der bekannten Prüfsumme überein.</value>
+  </data>
+  <data name="Install_Error_ConflictingVersion" xml:space="preserve">
+    <value>Eine neuere oder dieselbe Version ist bereits installiert.</value>
+  </data>
+  <data name="Install_Error_DeploymentInProgress" xml:space="preserve">
+    <value>Eine andere Installation ist im Gange. Warten Sie, bis diese abgeschlossen ist und versuchen Sie erneut.</value>
+  </data>
+  <data name="Install_Error_InvalidPackage" xml:space="preserve">
+    <value>Windows konnte das Paket nicht installiert. Stellen Sie sicher, dass das Paket, die Abhängigkeiten und die ausgewählte Architektur von Ihrem System unterstützt wird.
+
+{0}</value>
+  </data>
+  <data name="Install_Error_PackageNotFound" xml:space="preserve">
+    <value>Das Paket wurde nicht gefunden. Überprüfen Sie den Download-Pfad.</value>
+  </data>
+  <data name="Install_Error_DeploymentFailure" xml:space="preserve">
+    <value>Windows-Bereitstellung fehlgeschlagen. {0}</value>
+  </data>
+  <data name="Install_Error_AdminRequired" xml:space="preserve">
+    <value>Das Paket beinhaltet einen paketierten Dienst und muss mit Administrator-Rechten installiert werden. Starten Sie die App als Administrator neu und versuchen Sie nochmal.</value>
+  </data>
+  <data name="Install_Error_GenericDeployment" xml:space="preserve">
+    <value>Windows-Bereitstellung fehlgeschlagen (0x{0:X8}). {1}</value>
+  </data>
+  <data name="Install_Error_PackageCorrupt" xml:space="preserve">
+    <value>Die Paket-Datei ist beschädigt oder unvollständig. Versuche Sie, diese erneut herunterzuladen.</value>
+  </data>
+  <data name="Install_Error_MissingDependency" xml:space="preserve">
+    <value>Eine Komponente oder Abhängigkeit, die benötigt wird, fehlt. Versuchen Sie, die App aus Microsoft Store zu installieren.</value>
+  </data>
+  <data name="Install_Error_InvalidManifest" xml:space="preserve">
+    <value>Das Paket-Manifest (AppxManifest.xml) ist ungültig oder beschädigt.</value>
+  </data>
+  <data name="Install_Error_UntrustedRoot" xml:space="preserve">
+    <value>Dem Wurzel-Zertifikat der Paket-Signatur wird auf diesem System nicht vertraut.</value>
+  </data>
+  <data name="Install_Error_SignatureInvalid" xml:space="preserve">
+    <value>Die Paket-Signatur ist ungültig oder dieser wird nicht vertraut.</value>
+  </data>
+  <data name="Install_Error_SignatureVerificationHint" xml:space="preserve">
+    <value>Signatur-Überprüfung fehlgeschlagen. Versuchen Sie, die Option "Signatur-Überprüfung entfernen" zu aktivieren und versuchen Sie erneut.</value>
+  </data>
+  <data name="Install_Error_NotSigned" xml:space="preserve">
+    <value>Das Paket ist nicht digital signiert.</value>
+  </data>
+  <data name="Install_Error_NotSupported" xml:space="preserve">
+    <value>Diese Aktion wird von Ihrem System nicht unterstützt.</value>
+  </data>
+  <data name="Install_Error_AccessDenied" xml:space="preserve">
+    <value>Fehlgeschlagen: Zugriff verweigert. Versuchen Sie, als Administrator zu starten oder stellen Sie sicher, dass Sideloading-Richtlinie die App-Pakete erlaubt. {0}</value>
+  </data>
+  <data name="Install_Error_Generic" xml:space="preserve">
+    <value>Fehlgeschlagen: {0}</value>
+  </data>
+  <data name="Install_Btn_ForceInstall" xml:space="preserve">
+    <value>Installation erzwingen</value>
+  </data>
+  <data name="Install_Btn_RunAsAdmin" xml:space="preserve">
+    <value>Als Administrator starten</value>
+  </data>
+  <data name="Common_OK" xml:space="preserve">
+    <value>OK</value>
+  </data>
+  <data name="DownloadsPage_Header.Text" xml:space="preserve">
+    <value>Downloads</value>
+  </data>
+  <data name="DownloadsPage_OpenFolder.Content" xml:space="preserve">
+    <value>Ordner öffnen</value>
+  </data>
+  <data name="DownloadsPage_Delete.Text" xml:space="preserve">
+    <value>Entfernen</value>
+  </data>
+  <data name="DownloadsPage_CancelBtn.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Download abbrechen</value>
+  </data>
+  <data name="Download_Status_Fetching" xml:space="preserve">
+    <value>Download-URLs werden ermittelt</value>
+  </data>
+  <data name="InstallationsPage_Header.Text" xml:space="preserve">
+    <value>Paket installieren</value>
+  </data>
+  <data name="InstallationsPage_Installing.Text" xml:space="preserve">
+    <value>Wird installiert...</value>
+  </data>
+  <data name="InstallationsPage_FileText.PlaceholderText" xml:space="preserve">
+    <value>Keine Datei ausgewählt</value>
+  </data>
+  <data name="InstallationsPage_InstallLabel.Text" xml:space="preserve">
+    <value>Installieren</value>
+  </data>
+  <data name="InstallationsPage_DropZone.Text" xml:space="preserve">
+    <value>Wählen Sie ein Paket aus oder ziehen Sie es hierher</value>
+  </data>
+  <data name="InstallationsPage_FilePicker_Title" xml:space="preserve">
+    <value>Wählen Sie ein App-Paket aus</value>
+  </data>
+  <data name="InstallationsPage_DragCaption" xml:space="preserve">
+    <value>Legen Sie ab, um auszuwählen</value>
+  </data>
+  <data name="Install_Status_Installing" xml:space="preserve">
+    <value>Wird installiert</value>
+  </data>
+  <data name="Install_Dialog_Title" xml:space="preserve">
+    <value>Installation fehlgeschlagen</value>
+  </data>
+  <data name="InstallationsPage_FilePicker_Error" xml:space="preserve">
+    <value>Datei-Auswahl-Fehler</value>
+  </data>
+  <data name="InstallationsPage_Filter_AppPackages" xml:space="preserve">
+    <value>App-Pakete (*.msix;*.appx;*.msixbundle;*.appxbundle)</value>
+  </data>
+  <data name="InstallationsPage_Filter_AllFiles" xml:space="preserve">
+    <value>Alle Dateien (*.*)</value>
+  </data>
+  <data name="UpdatesPage_Header.Text" xml:space="preserve">
+    <value>Updates</value>
+  </data>
+  <data name="UpdatesPage_Stop.Text" xml:space="preserve">
+    <value>Stopp</value>
+  </data>
+  <data name="UpdatesPage_SelectAll.Content" xml:space="preserve">
+    <value>Alle auswählen</value>
+  </data>
+  <data name="UpdatesPage_NoUpdates.Text" xml:space="preserve">
+    <value>Keine neuen Updates</value>
+  </data>
+  <data name="UpdatesPage_Completed.Text" xml:space="preserve">
+    <value>Abgeschlossen</value>
+  </data>
+  <data name="UpdatesPage_VersionSeparator.Text" xml:space="preserve">
+    <value>→</value>
+  </data>
+  <data name="UpdatesPage_CancelBtn.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Update abbrechen</value>
+  </data>
+  <data name="Updates_ButtonCheck" xml:space="preserve">
+    <value>Nach Updates suchen</value>
+  </data>
+  <data name="Updates_ButtonChecking" xml:space="preserve">
+    <value>Wird überprüft...</value>
+  </data>
+  <data name="Updates_ButtonUpdate" xml:space="preserve">
+    <value>Ausgewählte aktualisieren ({0})</value>
+  </data>
+  <data name="Updates_CheckingBase" xml:space="preserve">
+    <value>Wird überprüft</value>
+  </data>
+  <data name="Updates_CheckingProgress" xml:space="preserve">
+    <value>Wird überprüft ({0}/{1})</value>
+  </data>
+  <data name="Search_Filter_AllDepartments" xml:space="preserve">
+    <value>Alle Abteilungen</value>
+  </data>
+  <data name="Search_Filter_Fonts" xml:space="preserve">
+    <value>Schriftarten</value>
+  </data>
+  <data name="Search_Filter_Themes" xml:space="preserve">
+    <value>Designs</value>
+  </data>
+  <data name="Search_Filter_AllTypes" xml:space="preserve">
+    <value>Alle Typen</value>
+  </data>
+  <data name="Search_Filter_Free" xml:space="preserve">
+    <value>Kostenlos</value>
+  </data>
+  <data name="Search_Filter_Paid" xml:space="preserve">
+    <value>Kostenpflichtig</value>
+  </data>
+  <data name="BundlesPage_Loading.Text" xml:space="preserve">
+    <value>Wird geladen...</value>
+  </data>
+  <data name="BundlesPage_Error.Text" xml:space="preserve">
+    <value>Ein unerwarteter Fehler ist aufgetreten!</value>
+  </data>
+  <data name="BundlesPage_InBundle.Text" xml:space="preserve">
+    <value>In diesem Bundle</value>
+  </data>
+  <data name="AppPage_StopBtn.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Stopp</value>
+  </data>
+  <data name="AppPage_MoreOptionsBtn.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Mehr Optionen</value>
+  </data>
+  <data name="AppPage_ShareBtn.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Teilen</value>
+  </data>
+  <data name="AppPage_Share_CopyLink.Text" xml:space="preserve">
+    <value>Link kopieren</value>
+  </data>
+  <data name="AppPage_Share_CopyProductId.Text" xml:space="preserve">
+    <value>Produkt-ID kopieren</value>
+  </data>
+  <data name="AppPage_Share_CopyPackageFamilyName.Text" xml:space="preserve">
+    <value>PFN kopieren</value>
+  </data>
+  <data name="AppPage_LightboxClose.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Schließen</value>
+  </data>
+  <data name="AppPage_LightboxPrev.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Zurück</value>
+  </data>
+  <data name="AppPage_LightboxNext.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Weiter</value>
+  </data>
+  <data name="AppPage_ScreenshotsPrev.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Vorheriger Screenshot</value>
+  </data>
+  <data name="AppPage_ScreenshotsNext.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Nächster Screenshot</value>
+  </data>
+  <data name="AppPage_LightboxCounter_Format" xml:space="preserve">
+    <value>{0} / {1}</value>
+  </data>
+  <data name="DownloadsPage_MoreOptionsBtn.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Mehr Optionen</value>
+  </data>
+  <data name="AppPage_Btn_Install" xml:space="preserve">
+    <value>Installieren</value>
+  </data>
+  <data name="AppPage_Btn_Update" xml:space="preserve">
+    <value>aktualisieren</value>
+  </data>
+  <data name="AppPage_Btn_Open" xml:space="preserve">
+    <value>Öffnen</value>
+  </data>
+  <data name="AppPage_Btn_Retry" xml:space="preserve">
+    <value>Erneut versuchen</value>
+  </data>
+  <data name="AppPage_Btn_Download" xml:space="preserve">
+    <value>Herunterladen</value>
+  </data>
+  <data name="InstallationsPage_ClearBtn.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Leeren</value>
+  </data>
+  <data name="Settings_LicenseDialogTitle.Text" xml:space="preserve">
+    <value>Lizenz</value>
+  </data>
+  <data name="Settings_LicenseDialogClose.Content" xml:space="preserve">
+    <value>Schließen</value>
+  </data>
+  <data name="Sideloading_DisabledTitle" xml:space="preserve">
+    <value>Sideloading ist aus</value>
+  </data>
+  <data name="Sideloading_DisabledMessage" xml:space="preserve">
+    <value>Sideloading ist aktuell auf diesem Gerät ausgeschaltet. Sie werden keine App-Pakete installieren können, bis es eingeschaltet wird.
+
+Sie können es einschalten, indem Sie den Entwickler-Modus in den Windows-Einstellungen einschalten.</value>
+  </data>
+  <data name="Sideloading_EnableButton" xml:space="preserve">
+    <value>Einstellungen öffnen</value>
+  </data>
+  <data name="Sideloading_CancelButton" xml:space="preserve">
+    <value>Nicht jetzt</value>
+  </data>
+  <data name="InstallationsPage_MoreOptionsBtn.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Erweiterte Optionen</value>
+  </data>
+  <data name="InstallationsPage_AdvancedInstall.Text" xml:space="preserve">
+    <value>Nicht komprimierter Modus</value>
+  </data>
+  <data name="InstallationsPage_CustomFolder.PlaceholderText" xml:space="preserve">
+    <value>Installation-Ordner auswählen</value>
+  </data>
+  <data name="InstallationsPage_BrowseFolderBtn.Content" xml:space="preserve">
+    <value>Durchsuchen</value>
+  </data>
+  <data name="InstallationsPage_RemoveSignature.Content" xml:space="preserve">
+    <value>Signatur-Überprüfung entfernen</value>
+  </data>
+  <data name="InstallationsPage_BypassRegistration.Content" xml:space="preserve">
+    <value>Paket-Registrierung umgehen</value>
+  </data>
+  <data name="InstallationsPage_CreateStartMenuShortcut.Content" xml:space="preserve">
+    <value>Start-Menü-Verknüpfung erstellen</value>
+  </data>
+  <data name="InstallationsPage_CreateDesktopShortcut.Content" xml:space="preserve">
+    <value>Desktop-Verknüpfung erstellen</value>
+  </data>
+  <data name="InstallationsPage_SelectDependenciesBtn.Content" xml:space="preserve">
+    <value>Abhängigkeiten auswählen</value>
+  </data>
+  <data name="InstallationsPage_FolderPicker_Title" xml:space="preserve">
+    <value>Installation-Ort auswählen</value>
+  </data>
+  <data name="InstallationsPage_DependencyPicker_Title" xml:space="preserve">
+    <value>Abhängigkeit-Pakete auswählen</value>
+  </data>
+  <data name="InstallationsPage_Dependencies_Count" xml:space="preserve">
+    <value>{0} ausgewählt</value>
+  </data>
+  <data name="Install_Error_NoFolderSelected" xml:space="preserve">
+    <value>Wählen Sie vor der Installation einen Installation-Ordner.</value>
+  </data>
+  <data name="Install_Error_FolderExists" xml:space="preserve">
+    <value>Ein Ordner mit Namen "{0}" existiert bereits in der ausgewählten Lokation. Wählen Sie eine andere Lokation aus oder entfernen Sie den Ordner.</value>
+  </data>
+  <data name="Install_Error_NoInstallableArch" xml:space="preserve">
+    <value>Dieser Bundle hat keine Pakete, die mit Ihrer Architektur kompatibel sind.</value>
+  </data>
+  <data name="Install_Error_ManifestMissing" xml:space="preserve">
+    <value>Konnte AppxManifest.xml in diesem Paket nicht finden.</value>
+  </data>
+  <data name="Install_Error_ExecutableNotFound" xml:space="preserve">
+    <value>Konnte die ausführbare Datei nicht finden. Diese App kann möglicherweise nicht starten, bis diese registriert wird.</value>
+  </data>
+  <data name="DeveloperMode_DisabledTitle" xml:space="preserve">
+    <value>Entwickler-Modus ist erforderlich</value>
+  </data>
+  <data name="DeveloperMode_DisabledMessage" xml:space="preserve">
+    <value>Benutzerdefinierte Installation registriert die App aus nicht-komprimierten Dateien, dies benötigt Entwickler-Modus.
+
+Sie können es einschalten, indem Sie den Entwickler-Modus in den Windows-Einstellungen einschalten.</value>
+  </data>
+  <data name="DeveloperMode_EnableButton" xml:space="preserve">
+    <value>Einstellungen öffnen</value>
+  </data>
+  <data name="DeveloperMode_CancelButton" xml:space="preserve">
+    <value>Nicht jetzt</value>
+  </data>
+  <data name="InstallationsPage_ClearFolderBtn.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Installation-Ort leeren</value>
+  </data>
+  <data name="InstallationsPage_ClearDepsBtn.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Ausgewählte Abhängigkeiten leeren</value>
+  </data>
+  <data name="Updates_FailedBanner_Title.Title" xml:space="preserve">
+    <value>Einige Updates sind fehlgeschlagen</value>
+  </data>
+  <data name="Install_Error_AppInUse" xml:space="preserve">
+    <value>Die App konnte nicht installiert werden, da die Resource von diesem aktuell im Gebrauch sind. Schließen Sie diese und versuchen Sie erneut.</value>
+  </data>
+  <data name="Install_Error_AppInUse_Processes" xml:space="preserve">
+    <value>Die folgenden Apps müssen geschlossen werden, damit diese App installiert werden kann:</value>
+  </data>
+  <data name="Install_Btn_Retry" xml:space="preserve">
+    <value>Erneut versuchen</value>
+  </data>
+  <data name="Install_Btn_DeferredInstall" xml:space="preserve">
+    <value>Installation planen</value>
+  </data>
+  <data name="Install_Error_DeferredInstallDescription" xml:space="preserve">
+    <value>Eine geplante Installation bereitet die App jetzt vor und installiert diese , wenn die Resource frei sind oder das System neu gestartet wird.</value>
+  </data>
+  <data name="Install_Error_DependencyProvidedButNotUsed" xml:space="preserve">
+    <value>Eine oder mehrere angegebene Abhängigkeiten wurden vom Hauptpaket nicht benötigt. Sie können versuchen, nur das Hauptpaket zu installieren.</value>
+  </data>
+  <data name="Install_Btn_InstallDependenciesSeparately" xml:space="preserve">
+    <value>Abhängigkeiten separat installieren</value>
+  </data>
+  <data name="AppPage_InstallDependenciesSeparately.Text" xml:space="preserve">
+    <value>Separate Installation</value>
+  </data>
+  <data name="InstallationsPage_InstallDependenciesSeparately.Content" xml:space="preserve">
+    <value>Abhängigkeiten separat installieren</value>
+  </data>
+  <data name="Network_Offline.Title" xml:space="preserve">
+    <value>Keine Internet-Verbindung</value>
+  </data>
+  <data name="Network_Offline.Subtitle" xml:space="preserve">
+    <value>Bitte Überprüfen Sie Ihren Netzwerkeinstellungen und versuchen Sie nochmal.</value>
+  </data>
+  <data name="ErrorPanel_Retry.Content" xml:space="preserve">
+    <value>Nochmal versuchen</value>
+  </data>
+  <data name="Status_PendingRestart" xml:space="preserve">
+    <value>Neustart ausstehend</value>
+  </data>
+  <data name="Shell_SearchBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Microsoft Store durchsuchen</value>
+  </data>
+  <data name="CardView_FilterToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Filter anzeigen</value>
+  </data>
+  <data name="CardView_FilterCategory.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Kategorie</value>
+  </data>
+  <data name="CardView_FilterSort.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Sortierreihenfolge</value>
+  </data>
+  <data name="DownloadsPage_CancelBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Download abbrechen</value>
+  </data>
+  <data name="DownloadsPage_MoreOptionsBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Mehr Optionen</value>
+  </data>
+  <data name="UpdatesPage_CancelBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Update abbrechen</value>
+  </data>
+  <data name="UpdatesPage_StopCheck.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Updates-Suche abbrechen</value>
+  </data>
+  <data name="UpdatesPage_ClearFailures.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Alle fehlgeschlagen Updates verwerfen</value>
+  </data>
+  <data name="UpdatesPage_DismissFailure.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Fehlgeschlagenes Update verwerfen</value>
+  </data>
+  <data name="AdvancedSearch_TypeSelector.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Such-Typen</value>
+  </data>
+  <data name="AdvancedSearch_Query.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Anfrage</value>
+  </data>
+  <data name="AdvancedSearch_Action.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Suche</value>
+  </data>
+  <data name="AdvancedSearch_ErrorInfo.Title" xml:space="preserve">
+    <value>Suche fehlgeschlagen</value>
+  </data>
+  <data name="InstallationsPage_MoreOptionsBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Mehr Installation-Optionen</value>
+  </data>
+  <data name="InstallationsPage_ClearBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Pakete leeren</value>
+  </data>
+  <data name="InstallationsPage_ClearFolderBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Ordner leeren</value>
+  </data>
+  <data name="InstallationsPage_ClearDepsBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Abhängigkeiten leeren</value>
+  </data>
+  <data name="InstallationsPage_InstallBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Installieren</value>
+  </data>
+  <data name="InstallationsPage_DropZoneButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Wählen Sie aus oder legen Sie ein Paket ab</value>
+  </data>
+  <data name="AppPage_ShareBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>App teilen</value>
+  </data>
+  <data name="AppPage_MoreOptionsBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Mehr App-Optionen</value>
+  </data>
+  <data name="AppPage_StopBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Download abbrechen</value>
+  </data>
+  <data name="AppPage_ScreenshotsPrev.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Vorheriger Screenshot</value>
+  </data>
+  <data name="AppPage_ScreenshotsNext.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Nächster Screenshot</value>
+  </data>
+  <data name="AppPage_LightboxClose.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Screenshot schließen</value>
+  </data>
+  <data name="AppPage_LightboxPrev.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Vorheriger Screenshot</value>
+  </data>
+  <data name="AppPage_LightboxNext.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Nächster Screenshot</value>
+  </data>
+  <data name="AppPage_ScreenshotThumbnail.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Screenshot öffnen</value>
+  </data>
+  <data name="Settings_UpdaterWinGetContent" xml:space="preserve">
+    <value>Diese Installation wird von WinGet verwaltet. Benutzen Sie winget upgrade um Raven zu aktualisieren, damit WinGet die korrekte Version hat.</value>
+  </data>
+  <data name="Settings_UpdaterPreviousFailure" xml:space="preserve">
+    <value>Das letzte Update von Raven ist fehlgeschlagen. Raven hat versucht, die vorherige Version wiederherzustellen. Überprüfen Sie die Logs von dem Update-Komponente für mehr Details; Wiederherstellungskopien bleiben beibehalten, wenn die Wiederherstellung fehlgeschlagen ist.</value>
+  </data>
+  <data name="AppPage_Error_DownloadFailedTitle" xml:space="preserve">
+    <value>Download fehlgeschlagen</value>
+  </data>
+  <data name="Updates_CheckWarning" xml:space="preserve">
+    <value>Konnte {0} Apps nicht Überprüfen</value>
+  </data>
+  <data name="UpdatesPage_RetryCheck.Content" xml:space="preserve">
+    <value>Erneut versuchen</value>
+  </data>
+  <data name="UpdatesPage_CheckError.Text" xml:space="preserve">
+    <value>Konnte nach Updates nicht suchen. Versuchen Sie erneut.</value>
+  </data>
+  <data name="Settings_UpdaterUnsupportedLocationContent" xml:space="preserve">
+    <value>Dieser Installation-Ort unterstützt keine automatischen Updates (Ordner verknüpft oder ausführbare Datei umbenannt). Laden Sie das aktuellste Version herunter und aktualisieren Sie manuell.</value>
+  </data>
+  <data name="Settings_UpdaterReleasePage.Content" xml:space="preserve">
+    <value>Download-Seite öffnen</value>
+  </data>
+  <data name="Settings_RestartErrorTitle" xml:space="preserve">
+    <value>Konnte nicht neu starten</value>
+  </data>
+  <data name="Settings_RestartFailedContent" xml:space="preserve">
+    <value>Raven konnte nicht automatisch neu starten. Schließen Sie Raven und öffnen Sie es erneut, um Ihre Änderungen anzuwenden.</value>
+  </data>
+  <data name="AppPage_Version_SelectMenu.Text" xml:space="preserve">
+    <value>Version auswählen</value>
+  </data>
+  <data name="AppPage_Version_DialogTitle" xml:space="preserve">
+    <value>Wählen Sie die Version aus aus {0}</value>
+  </data>
+  <data name="AppPage_Version_Subtitle" xml:space="preserve">
+    <value>Wählen Sie die Version für Ihre nächste Installation oder Aktualisierung aus.</value>
+  </data>
+  <data name="AppPage_Version_Footnote" xml:space="preserve">
+    <value>Nur Versionen, die Aktuell vom Store angeboten werden, werden angezeigt. Ihre Auswahl wird zurückgesetzt, wenn Sie diese Seite verlassen.</value>
+  </data>
+  <data name="AppPage_Version_Select" xml:space="preserve">
+    <value>Version benutzen</value>
+  </data>
+  <data name="AppPage_Version_Cancel" xml:space="preserve">
+    <value>Abbrechen</value>
+  </data>
+  <data name="AppPage_Version_Latest" xml:space="preserve">
+    <value>Aktuellste</value>
+  </data>
+  <data name="AppPage_Version_Native" xml:space="preserve">
+    <value>Nativ</value>
+  </data>
+  <data name="AppPage_Version_Compatible" xml:space="preserve">
+    <value>Kompatibel</value>
+  </data>
+  <data name="AppPage_Version_Universal" xml:space="preserve">
+    <value>Universal</value>
+  </data>
+  <data name="AppPage_Version_SummaryFormat" xml:space="preserve">
+    <value>Ausgewählte Versionen: {0}</value>
+  </data>
+  <data name="AppPage_Version_Change.Content" xml:space="preserve">
+    <value>Ändern</value>
+  </data>
+  <data name="AppPage_Version_UseLatest.Content" xml:space="preserve">
+    <value>Aktuellste nutzen</value>
+  </data>
+  <data name="AppPage_Version_Unavailable" xml:space="preserve">
+    <value>Die ausgewählte Version wird vom Store nicht mehr angeboten. Wählen Sie eine andere Version aus oder nutzen Sie die Aktuellste.</value>
+  </data>
+  <data name="AppPage_Version_ListName" xml:space="preserve">
+    <value>Verfügbare Versionen</value>
+  </data>
+  <data name="Install_NotificationTitle" xml:space="preserve">
+    <value>App installiert</value>
+  </data>
+  <data name="AutoUpdate_NotificationUpdatedTitle" xml:space="preserve">
+    <value>Apps aktualisiert</value>
+  </data>
+  <data name="AutoUpdate_NotificationFailedTitle" xml:space="preserve">
+    <value>Einige App-Updates fehlgeschlagen</value>
+  </data>
+  <data name="AutoUpdate_UpdatedApps" xml:space="preserve">
+    <value>Aktualisiert: {0}</value>
+  </data>
+  <data name="AutoUpdate_FailedApps" xml:space="preserve">
+    <value>Konnte nicht aktualisieren: {0}</value>
+  </data>
+  <data name="AutoUpdate_MoreNames" xml:space="preserve">
+    <value>{0} und noch {1}</value>
+  </data>
+  <data name="AutoUpdate_ResultUpToDate" xml:space="preserve">
+    <value>Alles war auf dem neusten Stand</value>
+  </data>
+  <data name="AutoUpdate_CancelledApps" xml:space="preserve">
+    <value>Abgebrochen: {0}</value>
+  </data>
+  <data name="AutoUpdate_ResultCancelledCount" xml:space="preserve">
+    <value>{0} abgebrochen</value>
+  </data>
+  <data name="AutoUpdate_ResultUpdated" xml:space="preserve">
+    <value>{0} aktualisiert, {1} fehlgeschlagen</value>
+  </data>
+  <data name="AutoUpdate_ResultSkippedMeteredConnection" xml:space="preserve">
+    <value>Aufgrund von getakteten Verbindung übersprungen</value>
+  </data>
+  <data name="AutoUpdate_ResultSkippedBatterySaver" xml:space="preserve">
+    <value>Aufgrund von aktivem Akkusparmodus übersprungen</value>
+  </data>
+  <data name="AutoUpdate_ResultCheckFailed" xml:space="preserve">
+    <value>Konnte nicht nach Updates suchen</value>
+  </data>
+  <data name="AutoUpdate_ResultCancelled" xml:space="preserve">
+    <value>Abgebrochen vor dem es Fertig war</value>
+  </data>
+  <data name="AutoUpdate_ResultNotChecked" xml:space="preserve">
+    <value>{0} konnte nicht überprüft werden</value>
+  </data>
+  <data name="AutoUpdate_IntervalMonthly" xml:space="preserve">
+    <value>Jeden Monat</value>
+  </data>
+  <data name="AutoUpdate_IntervalTwelveHours" xml:space="preserve">
+    <value>Jede 12 Std</value>
+  </data>
+  <data name="AutoUpdate_IntervalDaily" xml:space="preserve">
+    <value>Jeden Tag</value>
+  </data>
+  <data name="AutoUpdate_IntervalWeekly" xml:space="preserve">
+    <value>Jede Woche</value>
+  </data>
+  <data name="Settings_PreferenceSaveFailed" xml:space="preserve">
+    <value>Konnte diese Einstellung nicht speichern. Ihre vorherige Einstellung bleibt in Kraft. Versuchen Sie nochmal.</value>
+  </data>
+  <data name="Handover_Waiting" xml:space="preserve">
+    <value>Update im Hintergrund wird abgeschlossen</value>
+  </data>
+  <data name="BackgroundWork_CloseTitle" xml:space="preserve">
+    <value>Downloads sind noch im Gange</value>
+  </data>
+  <data name="BackgroundWork_CloseContent" xml:space="preserve">
+    <value>Raven kann das Herunterladen und Aktualisieren im Hintergrund weiter laufen lassen und beenden, wenn dies abgeschlossen ist.</value>
+  </data>
+  <data name="BackgroundWork_KeepRunning" xml:space="preserve">
+    <value>Im Hintergrund ausführen</value>
+  </data>
+  <data name="BackgroundWork_CancelAndExit" xml:space="preserve">
+    <value>Alle abbrechen und beenden</value>
+  </data>
+  <data name="BackgroundWork_BackToRaven" xml:space="preserve">
+    <value>Zurück zu Raven</value>
+  </data>
+  <data name="BackgroundWork_StopTitle" xml:space="preserve">
+    <value>Laufende Downloads abbrechen?</value>
+  </data>
+  <data name="BackgroundWork_StopContent" xml:space="preserve">
+    <value>Laufende Downloads und Updates werden abgebrochen. Teilweise abgeschlossene Downloads werden beim nächsten Mal fortgesetzt.</value>
+  </data>
+  <data name="BackgroundWork_Continue" xml:space="preserve">
+    <value>Fortsetzen</value>
+  </data>
+  <data name="BackgroundWork_Back" xml:space="preserve">
+    <value>Zurück</value>
+  </data>
+</root>
