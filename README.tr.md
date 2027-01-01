@@ -71,14 +71,12 @@ Raven, Microsoft Store'a tam donanımlı bir alternatif sunan modern ve yerel bi
 - Tüm [sistem gereksinimlerini](#-sistem-gereksinimleri) karşılayın (kendi kendine yeten sürümü çalıştırıyorsanız çalışma zamanları hariç).
 - Sistem mimarinize uygun Raven'ın en son sürümünü [sürümler](https://github.com/mjishnu/Raven/releases) sayfasından indirin.
 - Zip dosyasının içeriğini ayıklayın ve `raven.exe` dosyasını çalıştırın.
-- Yanlış pozitif bir virüsten koruma uyarısıyla karşılaşırsanız [sürümler](https://github.com/mjishnu/Raven/releases) sayfasından `raven_cert.zip` dosyasını indirin, içeriğini ayıklayın ve `raven.cer` dosyasını yükleyin ya da `install_raven_cert.bat` dosyasını çalıştırın.
 
 #### 2. Winget
 - [winget](https://learn.microsoft.com/en-us/windows/package-manager/winget/) yükleyin ve şunu çalıştırın:
 ```ps1
 winget install mjishnu.raven
 ```
-- Yanlış pozitif bir virüsten koruma uyarısıyla karşılaşırsanız [sürümler](https://github.com/mjishnu/Raven/releases) sayfasından `raven_cert.zip` dosyasını indirin, içeriğini ayıklayın ve `raven.cer` dosyasını yükleyin ya da `install_raven_cert.bat` dosyasını çalıştırın.
 - Başlat menüsünde `raven` araması yapın ve çalıştırın.
 
 ### ▶️ Video Kılavuzu

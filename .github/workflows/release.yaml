@@ -198,36 +198,44 @@ jobs:
           path: ./symbols
           if-no-files-found: error
 
-      - name: Decode Certificate
+      - name: Stage Files for Signing
         shell: pwsh
-        env:
-          CERT_BASE64: ${{ secrets.CERT_BASE64 }}
         run: |
-          $pfxCertBytes = [System.Convert]::FromBase64String($env:CERT_BASE64)
-          [System.IO.File]::WriteAllBytes("RavenCert.pfx", $pfxCertBytes)
+          foreach ($pair in @(@('publish_output', 'framework-dependent'), @('publish_output_full', 'self-contained'))) {
+            $dest = Join-Path 'to_sign' $pair[1]
+            New-Item -ItemType Directory -Path $dest -Force | Out-Null
+            Copy-Item -Path (Join-Path $pair[0] 'Raven.exe'), (Join-Path $pair[0] 'Raven.Updater.exe') -Destination $dest
+          }
 
-      - name: Sign App Files and Export Public Certificate
+      - name: Upload Unsigned Files
+        id: upload-unsigned
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Raven-unsigned-${{ matrix.arch }}
+          path: ./to_sign
+          if-no-files-found: error
+
+      - name: Sign with SignPath
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: Raven
+          signing-policy-slug: test-signing
+          github-artifact-id: ${{ steps.upload-unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: ./signed
+
+      - name: Replace Files with Signed Copies
         shell: pwsh
-        env:
-          CERT_PASSWORD: ${{ secrets.CERT_PASSWORD }}
         run: |
-          $cert = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new(
-            "RavenCert.pfx",
-            $env:CERT_PASSWORD
-          )
-
-          $certBytes = $cert.Export([System.Security.Cryptography.X509Certificates.X509ContentType]::Cert)
-          [System.IO.File]::WriteAllBytes("RavenCert.cer", $certBytes)
-          # Trust only the public certificate for validation on this disposable CI runner.
-          Import-Certificate -FilePath "RavenCert.cer" -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
-
-          foreach ($dir in @('./publish_output', './publish_output_full')) {
-            foreach ($name in @('Raven.exe', 'Raven.Updater.exe')) {
-              $file = Join-Path $dir $name
-              $signature = Set-AuthenticodeSignature -FilePath $file -Certificate $cert -HashAlgorithm SHA256 -TimestampServer "http://timestamp.digicert.com"
-              if ($signature.Status -ne 'Valid') {
-                throw "Signing '$file' failed: $($signature.Status) - $($signature.StatusMessage)"
-              }
+          Copy-Item -Path ./signed/framework-dependent/* -Destination ./publish_output -Force
+          Copy-Item -Path ./signed/self-contained/* -Destination ./publish_output_full -Force
+          foreach ($file in Get-ChildItem -Path ./publish_output/Raven*.exe, ./publish_output_full/Raven*.exe) {
+            $signature = Get-AuthenticodeSignature -FilePath $file.FullName
+            if (-not $signature.SignerCertificate) {
+              throw "'$($file.FullName)' is not signed: $($signature.Status) - $($signature.StatusMessage)"
             }
           }
 
@@ -235,19 +243,9 @@ jobs:
         shell: pwsh
         run: |
           # *.pdb: NativeAOT's native symbols (~100 MB) aren't used at runtime; stack traces keep method names without them.
-          Get-ChildItem -Path ./publish_output, ./publish_output_full -Include *.cer,*.pfx,*.pdb -Recurse -File -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+          Get-ChildItem -Path ./publish_output, ./publish_output_full -Include *.pdb -Recurse -File -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
           Compress-Archive -Path ./publish_output/* -DestinationPath "Raven-$($env:RELEASE_TAG)-win-$($env:ARCH).zip"
           Compress-Archive -Path ./publish_output_full/* -DestinationPath "Raven-$($env:RELEASE_TAG)-win-$($env:ARCH)-self-contained.zip"
-
-      - name: Create Auto Install Certificate Zip
-        if: matrix.arch == 'x64'
-        shell: pwsh
-        run: |
-          $bundleDir = Join-Path $PWD "auto_install_cert"
-          New-Item -ItemType Directory -Path $bundleDir -Force | Out-Null
-          Copy-Item -Path "RavenCert.cer" -Destination (Join-Path $bundleDir "raven.cer") -Force
-          Copy-Item -Path ".github/scripts/Install-RavenCert.bat" -Destination (Join-Path $bundleDir "install_raven_cert.bat") -Force
-          Compress-Archive -Path (Join-Path $bundleDir "*") -DestinationPath "raven_cert.zip" -Force
 
       - name: Upload App Artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -256,13 +254,6 @@ jobs:
           path: |
             Raven-${{ needs.prepare.outputs.release_tag }}-win-${{ matrix.arch }}.zip
             Raven-${{ needs.prepare.outputs.release_tag }}-win-${{ matrix.arch }}-self-contained.zip
-
-      - name: Upload Auto Install Certificate Artifact
-        if: matrix.arch == 'x64'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: Auto-Install-Cert
-          path: raven_cert.zip
 
   release:
     name: Create Draft Release
@@ -276,7 +267,7 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: ./artifacts
-          pattern: '{Raven-x64,Raven-x86,Raven-arm64,Auto-Install-Cert}'
+          pattern: '{Raven-x64,Raven-x86,Raven-arm64}'
           merge-multiple: true
 
       - name: Write Release Notes
@@ -306,4 +297,3 @@ jobs:
             ./artifacts/Raven-*-win-x86.zip
             ./artifacts/Raven-*-win-arm64.zip
             ./artifacts/*-self-contained.zip
-            ./artifacts/raven_cert.zip

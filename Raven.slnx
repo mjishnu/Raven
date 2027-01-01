@@ -6,7 +6,6 @@
     <Platform Name="x86" />
   </Configurations>
   <Folder Name="/Solution Items/">
-    <File Path=".github/scripts/Install-RavenCert.bat" />
     <File Path=".github/workflows/discord-release.yml" />
     <File Path=".github/workflows/release.yaml" />
     <File Path=".github/workflows/winget.yml" />
